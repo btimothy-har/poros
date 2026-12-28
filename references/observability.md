@@ -88,7 +88,7 @@ It gives one row when there is no good run, also when nothing arrived at all, an
 
 Once, in Logfire's web app, by the project's owner. The free plan (Personal) has room for ten alerts and sends them by email only, to members of the organization.
 
-1. Create a project and a write token in it. The token goes into the server's env file as `LOGFIRE_TOKEN`. The environment does not: `deploy/compose.yml` itself says `prod` ([deploying](deploying.md#the-env-file)).
+1. Create a project and a write token in it. The token goes into the server's env file as `LOGFIRE_TOKEN`. The environment does not: `compose.yml` itself says `prod` ([deploying](deploying.md#the-env-file)).
 2. Open **Alerts**, then **New alert**, then **Custom query**.
 3. Name it, paste the query, and set the three values from its table.
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.

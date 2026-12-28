@@ -8,10 +8,12 @@ a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` a
 
 - **All working copies on a machine share the two stores,** so don't stop them. `make stores` leaves running ones as
   they are.
+- **They are defined in [`compose.stores.yml`](../compose.stores.yml).** `compose.yml`, beside it, is the server's stack
+  ([deploying](deploying.md)).
 - **Each copy's tests use databases named after its path,** in both stores, so copies can run at the same time. Within
   one copy, run the tests once at a time.
 - **Tests refuse to run when either store is not local** (`tests/conftest.py`), because they create and drop databases.
-- **The versions of the stores** are in `compose.yml`, `deploy/compose.yml` and `.github/workflows/check.yml`. Change all
+- **The versions of the stores** are in `compose.stores.yml`, `compose.yml` and `.github/workflows/check.yml`. Change all
   three together.
 
 | A test that needs | Uses |

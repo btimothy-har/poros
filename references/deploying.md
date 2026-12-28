@@ -1,6 +1,6 @@
 # Deploying
 
-The server's stack is one compose file, [`deploy/compose.yml`](../deploy/compose.yml), run by podman-compose without
+The server's stack is one compose file, [`compose.yml`](../compose.yml), run by podman-compose without
 root. It has been tried on a Mac only. The server, the delivery of its secrets and the deploy itself are not built yet.
 
 ## The stack
@@ -22,7 +22,7 @@ triggerer.
 
 ## The DAG
 
-`daily`, in [`deploy/dags/daily.py`](../deploy/dags/daily.py), has one task, `capture`. It starts a container of the
+`daily`, in [`airflow/dags/daily.py`](../airflow/dags/daily.py), has one task, `capture`. It starts a container of the
 Poros image that runs `poros capture --missing` ([landing](landing.md)).
 
 - **When:** every day, weekends too, at 08:00 New York time unless `POROS_CAPTURE_TIME` and `POROS_CAPTURE_TIME_ZONE`
@@ -40,7 +40,7 @@ Poros image that runs `poros capture --missing` ([landing](landing.md)).
 ## The env file
 
 Every setting and secret comes from one file, named by `podman-compose --env-file`.
-[`deploy/server.env.example`](../deploy/server.env.example) has every name.
+[`server.env.example`](../server.env.example) has every name.
 
 - **On the server** it is `/run/drydock/secrets/app-poros/secrets.env`, which drydock writes. It is gone after a reboot
   until drydock writes it again.
@@ -77,17 +77,18 @@ not change it there.
 
 ## On a Mac
 
-[`deploy/stand-in`](../deploy/stand-in) adds a stand-in for EODHD to the stack. It answers invented rows to the example
+[`compose.stand-in.yml`](../compose.stand-in.yml) adds a stand-in for EODHD to the stack,
+[`tests/stand_in/eodhd.py`](../tests/stand_in/eodhd.py). It answers invented rows to the example
 file's key and refuses any other, so no real call is made. Its containers and ports are apart from those of
 `make stores`.
 
 ```sh
-mkdir -p var && cp deploy/server.env.example var/server.env
+mkdir -p var && cp server.env.example var/server.env
 # In var/server.env, set POROS_ROOT to a full path under your home folder, such as this copy's var/server,
 # and POROS_PODMAN_SOCKET to what this prints:
 podman machine ssh 'echo $XDG_RUNTIME_DIR/podman/podman.sock'
 
-stack() { podman-compose --env-file var/server.env -f deploy/compose.yml -f deploy/stand-in/compose.yml "$@"; }
+stack() { podman-compose --env-file var/server.env -f compose.yml -f compose.stand-in.yml "$@"; }
 
 stack up --detach --wait --build                                                  # build and start everything
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now

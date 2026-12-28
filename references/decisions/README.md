@@ -63,6 +63,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 15. [The licence is AGPL-3.0-only](015-agpl-3-0-only.md)
 - 20. [Poros is built in public](020-poros-is-built-in-public.md)
 - 29. [A slice of work ships as a minor version](029-a-slice-ships-as-a-minor-version.md)
+- 33. [A top-level folder is named for the part it holds](033-a-top-level-folder-is-named-for-its-part.md)
 
 ### The data side
 
@@ -83,7 +84,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 7. [Python for the data side, Rust for the trading side](007-python-for-data-and-rust-for-trading.md)
 - 8. [Django stays and defines every Postgres table, and Rust goes through its API](008-django-defines-every-table.md): `poros/project`, `poros/warehouse`
 - 9. [A private server of its own, in Singapore](009-a-server-of-its-own-in-singapore.md)
-- 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `deploy`
+- 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `airflow`
 - 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `poros/warehouse/management`
 
 ### The trading side

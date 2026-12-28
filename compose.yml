@@ -22,7 +22,7 @@ x-airflow-settings: &airflow-settings
   AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?is the env file there?}
   AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY:?is the env file there?}
   AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
-  # What deploy/dags/daily.py reads
+  # What airflow/dags/daily.py reads
   POROS_CAPTURE_TIME: ${POROS_CAPTURE_TIME:-08:00}
   POROS_CAPTURE_TIME_ZONE: ${POROS_CAPTURE_TIME_ZONE:-America/New_York}
   POROS_IMAGE: ${POROS_IMAGE:-localhost/poros:dev}
@@ -33,7 +33,7 @@ x-airflow-settings: &airflow-settings
 x-logfire-environment: &logfire-environment prod
 
 services:
-  # The versions of the two stores are also in compose.yml and .github/workflows/check.yml.
+  # The versions of the two stores are also in compose.stores.yml and .github/workflows/check.yml.
   postgres:
     image: docker.io/library/postgres:17.12-alpine
     userns_mode: "keep-id:uid=70,gid=70"
@@ -46,7 +46,7 @@ services:
     volumes:
       - ${POROS_ROOT:?is the env file there?}/postgres:/var/lib/postgresql/data
       # Runs once, when the folder above is empty.
-      - ./postgres/airflow.sh:/docker-entrypoint-initdb.d/airflow.sh:ro
+      - ./airflow/database.sh:/docker-entrypoint-initdb.d/airflow.sh:ro
     healthcheck:
       # Over TCP: while it initialises, Postgres answers on its socket only and then restarts.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U poros"]
@@ -111,7 +111,7 @@ services:
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
     volumes:
-      - ./dags:/opt/airflow/dags:ro
+      - ./airflow/dags:/opt/airflow/dags:ro
       - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
       # Never read here. It makes sure that the folder is there for the task's container.
       - ${POROS_ROOT:?is the env file there?}/archive:/archive:ro
@@ -136,7 +136,7 @@ services:
     environment:
       <<: *airflow-settings
     volumes:
-      - ./dags:/opt/airflow/dags:ro
+      - ./airflow/dags:/opt/airflow/dags:ro
       - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
     depends_on:
       airflow-api:
@@ -153,7 +153,7 @@ services:
     profiles: [commands]
     image: ${POROS_IMAGE:-localhost/poros:dev}
     build:
-      context: ..
+      context: .
       dockerfile: Containerfile
     userns_mode: "keep-id:uid=1000,gid=1000"
     environment:
@@ -175,7 +175,7 @@ services:
 
 networks:
   default:
-    # deploy/dags/daily.py puts the task's container on it by this name.
+    # airflow/dags/daily.py puts the task's container on it by this name.
     name: poros-server
 
 # One pod would share one user mapping, and each container here needs its own.
