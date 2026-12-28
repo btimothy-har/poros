@@ -8,13 +8,14 @@ import logging
 import os
 import traceback
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 import httpx
 import pytest
 from django.core.management import CommandError, call_command
+from pytest_django.fixtures import Settings
 
 from poros.warehouse.capture import landing
 from poros.warehouse.capture.datasets import DATASETS
@@ -187,6 +188,13 @@ def test_an_answer_other_than_200_fails_with_its_status_and_lands_nothing(
 
 
 @pytest.mark.parametrize(
+    "which",
+    [
+        pytest.param(["bars", "--session", "2027-01-04"], id="one session"),
+        pytest.param(["--missing"], id="missing"),
+    ],
+)
+@pytest.mark.parametrize(
     "answer",
     [
         pytest.param(says(ROWS), id="success"),
@@ -199,13 +207,18 @@ def test_the_key_reaches_no_file_log_or_error(
     provider: Provider,
     caplog: pytest.LogCaptureFixture,
     capfd: pytest.CaptureFixture[str],
+    settings: Settings,
     answer: Answer,
+    which: list[str],
 ) -> None:
+    settings.CAPTURE_START = datetime.now(UTC).date() - timedelta(days=7)
     caplog.set_level(logging.DEBUG)
     provider(answer)
+    output = io.StringIO()
     shown = ""
     try:
-        shown = capture_bars()
+        call_command("capture", *which, stdout=output)
+        shown = output.getvalue()
     except CommandError as error:
         shown = "".join(traceback.format_exception(error))
         # The errors behind an error are kept with it, also when a traceback leaves them out.
@@ -213,7 +226,7 @@ def test_the_key_reaches_no_file_log_or_error(
         while cause:
             shown += repr(cause)
             cause = cause.__context__
-    assert "bars for 2027-01-04" in shown
+    assert "bars for 20" in shown
 
     landed = b"".join(
         gzip.decompress(content) if path.suffix == ".gz" else content

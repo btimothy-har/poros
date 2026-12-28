@@ -1,7 +1,7 @@
 # Architecture
 
-How Poros is meant to work. Only landing a session's daily bars is built ([landing](landing.md)), so read the present
-tense as the design. The rules that hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the
+How Poros is meant to work. Only landing daily bars and splits is built ([landing](landing.md)), run by hand, so read
+the present tense as the design. The rules that hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the
 decisions](decisions/README.md), and what is still open in the [roadmap](../docs/roadmap.md).
 
 ## The loop
@@ -57,7 +57,8 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 - **v1 fetches three things:** daily bars and daily splits for the whole market, from about 2005 on, and the trading
   calendar (decisions [24](decisions/024-raw-is-wide-and-models-are-narrow.md) and
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md)).
-- **History comes through the same daily requests,** one past session at a time, by the daily job catching up.
+- **History comes through the same daily requests,** one past session at a time, by the daily job catching up:
+  `poros capture --missing`.
 - **The trading calendar** comes from EODHD's exchange details.
 - **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is

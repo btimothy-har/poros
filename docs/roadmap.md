@@ -1,6 +1,6 @@
 # Roadmap
 
-Built so far: the Python package, the test stores, the check command, and `poros capture bars`, which lands a session's daily bars. It does not run on a server yet. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
+Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars and splits and catches up on missing sessions. It does not run on a server yet. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
 
 | Milestone | Done when | Target |
 | --- | --- | --- |

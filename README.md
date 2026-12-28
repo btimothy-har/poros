@@ -15,7 +15,7 @@ A data warehouse for its own sake, a fixed strategy, intraday trading in v1, or 
 
 ## Where it stands
 
-As of 28 December 2026, one command, `poros capture bars`, fetches a session's daily bars for the whole US market and keeps the response unchanged. Nothing loads that data, runs on a schedule or trades yet. Poros is built in public.
+As of 28 December 2026, one command, `poros capture`, fetches the daily bars and splits of the whole US market and keeps each response unchanged. With `--missing` it catches up on every session it doesn't have yet. Nothing loads that data, runs on a schedule or trades yet. Poros is built in public.
 
 ## Documentation
 

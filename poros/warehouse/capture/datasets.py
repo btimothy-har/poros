@@ -19,7 +19,7 @@ DATASETS = {
     for dataset in [
         # The whole US market's daily bars.
         Dataset("bars", "eodhd", "/eod-bulk-last-day/US", {"fmt": "json"}),
-        # The splits of the whole US market that took effect that day.
+        # The whole US market's splits.
         Dataset("splits", "eodhd", "/eod-bulk-last-day/US", {"type": "splits", "fmt": "json"}),
     ]
 }
