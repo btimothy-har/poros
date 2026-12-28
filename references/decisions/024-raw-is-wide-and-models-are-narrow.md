@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/warehouse/capture, poros/warehouse/raw]
+areas: [core/poros/warehouse/capture, core/poros/warehouse/raw]
 amends: [16]
 amended_by: [30]
 ---

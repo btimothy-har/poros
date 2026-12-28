@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/warehouse/management]
+areas: [core/poros/warehouse/management]
 ---
 
 ## 32. Logs and alerts go to Pydantic Logfire

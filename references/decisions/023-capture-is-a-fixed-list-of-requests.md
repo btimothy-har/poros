@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/warehouse/capture, poros/warehouse/providers]
+areas: [core/poros/warehouse/capture, core/poros/warehouse/providers]
 ---
 
 ## 23. Capture is a fixed list of requests

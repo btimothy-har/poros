@@ -51,7 +51,7 @@ jobs:
         with:
           version: "0.13.13"
           enable-cache: false
-      - run: uv sync --frozen
+      - run: uv sync --frozen --project core
       - run: make check
 
   # Only shows that the image builds and starts. Nothing is published.
@@ -62,5 +62,5 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: podman build --tag localhost/poros:ci .
+      - run: podman build --tag localhost/poros:ci core
       - run: podman run --rm localhost/poros:ci check

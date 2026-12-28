@@ -2,7 +2,6 @@
 name = "poros"
 version = "0.2.0"
 description = "A paper-trading AI harness"
-readme = "README.md"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
