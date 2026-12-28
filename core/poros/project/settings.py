@@ -10,7 +10,8 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, unquote, urlsplit
 
-BASE_DIR = Path(__file__).resolve().parents[2]
+# The repository's root, not `core/`: the default archive is there.
+BASE_DIR = Path(__file__).resolve().parents[3]
 
 
 def _store_url(variable: str, default: str, schemes: set[str]) -> SplitResult:

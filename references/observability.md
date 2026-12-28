@@ -36,7 +36,7 @@ Logfire's SDK adds the environment, the version of Poros, the line of code that 
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`tests/test_capture_records.py` checks this over every byte that would have been sent.
+`core/tests/test_capture_records.py` checks this over every byte that would have been sent.
 
 ## The alerts
 

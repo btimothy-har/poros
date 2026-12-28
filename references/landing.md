@@ -3,9 +3,9 @@
 Landing is where every provider response is kept, unchanged. `poros capture` writes it and never reads a response's content. Everything downstream is rebuilt from it, so its layout is fixed for good.
 
 ```sh
-uv run --env-file .env poros capture --missing                    # every dataset, every session not here yet
-uv run --env-file .env poros capture bars --missing               # the same, for one dataset
-uv run --env-file .env poros capture bars --session 2027-01-04    # one session, also when it is here already
+uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
+uv run --project core --env-file .env poros capture bars --missing               # the same, for one dataset
+uv run --project core --env-file .env poros capture bars --session 2027-01-04    # one session, also when it is here already
 ```
 
 ## Keeping it up to date
@@ -96,7 +96,7 @@ for capture in captures(settings.ARCHIVE_DIR, DATASETS["bars"]):
 
 ## Datasets
 
-The list is in `poros/warehouse/capture/datasets.py`. Another dataset is one more entry there, and its name can never change once it has landed something.
+The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is one more entry there, and its name can never change once it has landed something.
 
 | Dataset | Request | Holds |
 | --- | --- | --- |

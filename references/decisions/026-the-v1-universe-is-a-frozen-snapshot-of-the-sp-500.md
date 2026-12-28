@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/warehouse/identity]
+areas: [core/poros/warehouse/identity]
 supersedes: [19]
 amends: [16]
 amended_by: [30]

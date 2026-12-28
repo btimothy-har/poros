@@ -15,35 +15,35 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-One Python package, `poros`, and the stack that will run it on a server, `compose.yml` with `airflow`, are all there is
-so far. The package lands the whole market's daily bars and splits, and catches up on the sessions that are missing.
-`raw` and `identity` are still empty.
+The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
+server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
+market's daily bars and splits, and catches up on the sessions that are missing. `raw` and `identity` are still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
-| `poros/project` | Django's settings and the `poros` command | |
-| `poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire | All below |
-| `poros/warehouse/identity` | Security IDs | `raw` and below |
-| `poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
-| `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
-| `poros/warehouse/providers` | A client for each data provider | None of the above |
-| `tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
+| `core/poros/project` | Django's settings and the `poros` command | |
+| `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
+| `core/poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire | All below |
+| `core/poros/warehouse/identity` | Security IDs | `raw` and below |
+| `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
+| `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
+| `core/poros/warehouse/providers` | A client for each data provider | None of the above |
+| `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
 | `airflow` | Airflow's DAG, and the script that makes its database | Nothing of `poros`: the DAG starts its image |
 
 **How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
 design:
 
 ```text
-poros/warehouse/management   a command starts it
+core/poros/warehouse/management   a command starts it
   │
-poros/warehouse/capture      one plain request, through poros/warehouse/providers
+core/poros/warehouse/capture      one plain request, through core/poros/warehouse/providers
   ▼
 landing   files              each response as received, with a manifest, under POROS_ARCHIVE_DIR
-  │ poros/warehouse/raw
+  │ core/poros/warehouse/raw
   ▼
 bronze    ClickHouse         the same, typed, nothing removed
-  │ dbt, from the universe's members and their security IDs (poros/warehouse/identity)
+  │ dbt, from the universe's members and their security IDs (core/poros/warehouse/identity)
   ▼
 silver    ClickHouse         one clean row for each security and session
   │ dbt
@@ -53,14 +53,16 @@ gold      ClickHouse         only what a seat or the scorecard reads
 
 **Where a change goes, by example:**
 
-- **Another dataset from the provider:** one more entry in `poros/warehouse/capture/datasets.py`, its row in
+- **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`.
-- **A new setting:** `poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
+- **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/daily.py` that the task's container gets.
 
 ## Structure
 
-- **A top-level folder is named for the part it holds,** never for an activity.
+- **A program of ours is named for its job,** such as `core`, which everything else ties back to. **A folder of set-up for
+  somebody else's tool is named for the tool,** such as `airflow`.
+- **Tests live with their part,** in a `tests/` folder beside the package, and not beside each module.
 - **Imports run one way,** in the order of the map. `make imports` checks it.
 - **The EODHD client, the archive writer and the ID rules import no Django,** so they are tested without a database.
 - **Django is the only program that opens Poros's Postgres database.** It defines every table once, runs every migration,
@@ -91,10 +93,10 @@ These hold for every agent and every ticket. (A ticket is one unit of work. Tick
 You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
 
 ```sh
-uv sync --frozen   # set up: install the locked dependencies into .venv
-make stores        # start Postgres and ClickHouse for the tests
-make check         # what CI runs: format, lint, import rule, types, Django's system check and tests
-uv run poros       # Django's command runner: `poros check`, `poros migrate`
+uv sync --frozen --project core   # set up: install the locked dependencies into core/.venv
+make stores                       # start Postgres and ClickHouse for the tests
+make check                        # what CI runs: format, lint, import rule, types, Django's system check and tests
+uv run --project core poros       # Django's command runner: `poros check`, `poros migrate`
 ```
 
 1. **Read the decisions of the area first,** before you change how something behaves:

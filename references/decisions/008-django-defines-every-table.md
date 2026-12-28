@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/project, poros/warehouse]
+areas: [core/poros/project, core/poros/warehouse]
 ---
 
 ## 8. Django stays and defines every Postgres table, and Rust goes through its API
