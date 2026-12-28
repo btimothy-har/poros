@@ -1,0 +1,20 @@
+# Secrets
+.env
+
+# The archive of provider responses
+/var/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+dist/
+
+# Tool caches
+.import_linter_cache/
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store

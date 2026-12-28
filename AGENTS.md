@@ -1,8 +1,24 @@
 # Rules for changing Poros
 
-These are for anyone, human or agent, who changes this repository. Poros is a paper-trading AI harness; [README.md](README.md) says what it is for. There are no commands to list yet, because there is no code.
+These are for anyone, human or agent, who changes this repository. Poros is a paper-trading AI harness; [README.md](README.md) says what it is for.
 
 Where something in the docs seems wrong or missing, ask Brian, the project's owner.
+
+## Commands
+
+You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
+
+```sh
+uv sync --frozen   # set up: install the locked dependencies into .venv
+make stores        # start Postgres and ClickHouse for the tests
+make check         # format, lint, import rule, types, Django's system check and tests
+uv run poros       # Django's command runner: `poros check`, `poros migrate`
+```
+
+- `make check` is what CI runs. Each part is also a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` and `test`. The first two only report; `uv run ruff format` and `uv run ruff check --fix` change files.
+- All working copies on a machine share the two stores, so don’t stop them. Each copy’s tests use databases named after its path, so copies can run at the same time. Within one copy, run the tests once at a time.
+- A test reaches Postgres with `@pytest.mark.django_db` and ClickHouse with the `clickhouse` fixture. Tests refuse to run when either store is not local.
+- The settings come from the environment, and [`.env.example`](.env.example) lists every variable. The defaults are the local stores, so no `.env` is needed. `make` reads one if it is there; for `poros`, use `uv run --env-file .env poros`.
 
 ## Hard limits
 

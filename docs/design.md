@@ -1,6 +1,6 @@
 # Design
 
-This is how Poros is meant to work. None of it is built yet, so read the present tense as the design. The rules that must hold while building it are in [AGENTS.md](../AGENTS.md), and the reasons something is fixed or still open are in [decisions.md](decisions.md).
+This is how Poros is meant to work. Only its empty frame is built so far, so read the present tense as the design. The rules that must hold while building it are in [AGENTS.md](../AGENTS.md), and the reasons something is fixed or still open are in [decisions.md](decisions.md).
 
 ## The loop
 
