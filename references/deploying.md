@@ -128,7 +128,7 @@ ssh app-poros@<server> 'cat /data/poros/release-version'    # what runs
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
 | `airflow-dag-processor` | The same | Reads the DAG's file |
-| `poros` | [`Containerfile`](../Containerfile) | One-off commands. Not started with the rest |
+| `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
 
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
@@ -198,8 +198,8 @@ not change it there.
 
 ## On a Mac
 
-[`compose.stand-in.yml`](../compose.stand-in.yml) adds a stand-in for EODHD to the stack,
-[`tests/stand_in/eodhd.py`](../tests/stand_in/eodhd.py). It answers invented rows to the example file's key and refuses
+[`core/tests/stand_in/compose.yml`](../core/tests/stand_in/compose.yml) adds a stand-in for EODHD to the stack,
+[`eodhd.py`](../core/tests/stand_in/eodhd.py) beside it. It answers invented rows to the example file's key and refuses
 any other, so no real call is made. Its containers and ports are apart from those of `make stores`.
 
 ```sh
@@ -208,7 +208,7 @@ mkdir -p var && cp server.env.example var/server.env
 # and POROS_PODMAN_SOCKET to what this prints:
 podman machine ssh 'echo $XDG_RUNTIME_DIR/podman/podman.sock'
 
-stack() { podman-compose --env-file var/server.env -f compose.yml -f compose.stand-in.yml "$@"; }
+stack() { podman-compose --env-file var/server.env -f compose.yml -f core/tests/stand_in/compose.yml "$@"; }
 
 stack up --detach --wait --build                                                  # build and start everything
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now

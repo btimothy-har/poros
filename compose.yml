@@ -153,7 +153,7 @@ services:
     profiles: [commands]
     image: ${POROS_IMAGE:-localhost/poros:dev}
     build:
-      context: .
+      context: ./core
       dockerfile: Containerfile
     userns_mode: "keep-id:uid=1000,gid=1000"
     environment:

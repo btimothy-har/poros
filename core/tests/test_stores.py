@@ -5,7 +5,7 @@ import pytest
 from clickhouse_connect.driver.client import Client
 from django.db import connection
 
-_COPY = hashlib.sha256(str(Path(__file__).resolve().parents[1]).encode()).hexdigest()[:12]
+_COPY = hashlib.sha256(str(Path(__file__).resolve().parents[2]).encode()).hexdigest()[:12]
 
 
 @pytest.mark.django_db

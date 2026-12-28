@@ -49,7 +49,7 @@ jobs:
             echo "$VERSION is published already, and is used as it is"
             exit 0
           fi
-          podman build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$IMAGE" version
+          podman build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$IMAGE" version/core
           podman push "$IMAGE"
       - name: The server can pull it without a login
         run: |

@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [poros/warehouse/capture, poros/warehouse/raw]
+areas: [core/poros/warehouse/capture, core/poros/warehouse/raw]
 supersedes: [18]
 ---
 

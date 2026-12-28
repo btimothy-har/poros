@@ -53,8 +53,11 @@ while IFS= read -r line || [ -n "$line" ]; do
   export "$name=$value"
 done <"$settings"
 [[ $POROS_CAPTURE_MAX_REQUESTS =~ ^[0-9]*$ ]] || fail "POROS_CAPTURE_MAX_REQUESTS is not a whole number, or empty"
-[[ ${AIRFLOW_PORT:-} =~ ^[0-9]+$ ]] || fail "AIRFLOW_PORT in the settings file is not a number"
-[[ ${POROS_CAPTURE_TIME:-08:00} =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "POROS_CAPTURE_TIME is not a time such as 08:00"
+# What compose.yml has a default for may be left out.
+port=${AIRFLOW_PORT:-8080}
+[[ $port =~ ^[1-9][0-9]{3,4}$ ]] && [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] ||
+  fail "AIRFLOW_PORT is not a port from 1024 to 65535"
+[[ ${POROS_CAPTURE_TIME:-08:00} =~ ^([01]?[0-9]|2[0-3]):[0-5]?[0-9]$ ]] || fail "POROS_CAPTURE_TIME is not a time such as 08:00"
 [ -d "${POROS_ROOT:-}" ] || fail "POROS_ROOT in the settings file is not a folder"
 export POROS_IMAGE=$image
 log=$POROS_ROOT/deploy.log
@@ -84,7 +87,7 @@ fi
 compose_in() {
   compose=(podman-compose --env-file "$secrets" -f "$1/compose.yml")
   # For a trial on a Mac
-  if [ "${POROS_STAND_IN:-}" = yes ]; then compose+=(-f "$1/compose.stand-in.yml"); fi
+  if [ "${POROS_STAND_IN:-}" = yes ]; then compose+=(-f "$1/core/tests/stand_in/compose.yml"); fi
 }
 compose_in "$files"
 if ! checked=$("${compose[@]}" config --quiet 2>&1); then

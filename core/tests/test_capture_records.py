@@ -22,7 +22,7 @@ pytestmark = pytest.mark.usefixtures("archive")
 
 HEADER = "a header of the provider"
 WORDS = "the provider's own words"
-OBSERVABILITY = Path(__file__).parents[1] / "references" / "observability.md"
+OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
 
 def lands(request: httpx.Request) -> httpx.Response:

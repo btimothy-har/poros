@@ -1,20 +1,25 @@
-# --locked fails when uv.lock no longer matches pyproject.toml.
-RUN := uv run --locked
+# The tools run in core/, where their settings are. --locked fails when uv.lock no longer matches
+# pyproject.toml.
+RUN := uv run --locked --directory core
 
-# uv reads .env when there is one. A variable that is already set wins over it.
+# uv reads .env when there is one. A variable that is already set wins over it. The path starts in
+# core/, and is not a full one, because uv splits this variable at spaces.
 ifneq ($(wildcard .env),)
-export UV_ENV_FILE := .env
+export UV_ENV_FILE := ../.env
 endif
+
+# Airflow's DAG has no settings of its own, so ruff checks it with core's.
+CHECKED := --config pyproject.toml . ../airflow
 
 .PHONY: check format lint imports types django-check test stores
 
 check: format lint imports types django-check test
 
 format:
-	$(RUN) ruff format --check
+	$(RUN) ruff format --check $(CHECKED)
 
 lint:
-	$(RUN) ruff check
+	$(RUN) ruff check $(CHECKED)
 
 imports:
 	$(RUN) lint-imports

@@ -28,9 +28,9 @@ down.** Ask Brian, and do not guess one.
 ```yaml
 ---
 status: active
-areas: [poros/warehouse/raw]  # the folders that the decision binds
-supersedes: [18]              # this one replaced these as a whole
-superseded_by: 22             # only on a superseded one
+areas: [core/poros/warehouse/raw]  # the folders that the decision binds
+supersedes: [18]                   # this one replaced these as a whole
+superseded_by: 22                  # only on a superseded one
 amends: [16]                  # takes back or changes a part of these
 amended_by: [24]
 ---
@@ -63,7 +63,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 15. [The licence is AGPL-3.0-only](015-agpl-3-0-only.md)
 - 20. [Poros is built in public](020-poros-is-built-in-public.md)
 - 29. [A slice of work ships as a minor version](029-a-slice-ships-as-a-minor-version.md)
-- 33. [A top-level folder is named for the part it holds](033-a-top-level-folder-is-named-for-its-part.md)
+- 35. [A program is named for its job, and a tool's set-up for the tool](035-a-program-is-named-for-its-job.md)
 
 ### The data side
 
@@ -71,21 +71,21 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 16. [History is fetched fresh](016-history-is-fetched-fresh.md)
 - 17. [EODHD is the data provider](017-eodhd-is-the-data-provider.md)
 - 21. [The warehouse has four layers](021-the-warehouse-has-four-layers.md)
-- 22. [Landing is compressed files, each with a manifest](022-landing-is-files-with-manifests.md): `poros/warehouse/capture`, `poros/warehouse/raw`
-- 23. [Capture is a fixed list of requests](023-capture-is-a-fixed-list-of-requests.md): `poros/warehouse/capture`, `poros/warehouse/providers`
-- 24. [Raw is wide, and models are narrow](024-raw-is-wide-and-models-are-narrow.md): `poros/warehouse/capture`, `poros/warehouse/raw`
+- 22. [Landing is compressed files, each with a manifest](022-landing-is-files-with-manifests.md): `core/poros/warehouse/capture`, `core/poros/warehouse/raw`
+- 23. [Capture is a fixed list of requests](023-capture-is-a-fixed-list-of-requests.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`
+- 24. [Raw is wide, and models are narrow](024-raw-is-wide-and-models-are-narrow.md): `core/poros/warehouse/capture`, `core/poros/warehouse/raw`
 - 25. [Silver starts from an allow-list, not a filter](025-silver-starts-from-an-allow-list.md)
-- 26. [The v1 universe is a frozen snapshot of the S&P 500](026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md): `poros/warehouse/identity`
+- 26. [The v1 universe is a frozen snapshot of the S&P 500](026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md): `core/poros/warehouse/identity`
 - 27. [The trading calendar comes from EODHD's exchange details](027-the-trading-calendar-comes-from-eodhd.md)
-- 30. [Data starts around 2005, and a dataset keeps one endpoint](030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md): `poros/warehouse/capture`, `poros/warehouse/providers`
+- 30. [Data starts around 2005, and a dataset keeps one endpoint](030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`
 
 ### The two sides and the server
 
 - 7. [Python for the data side, Rust for the trading side](007-python-for-data-and-rust-for-trading.md)
-- 8. [Django stays and defines every Postgres table, and Rust goes through its API](008-django-defines-every-table.md): `poros/project`, `poros/warehouse`
+- 8. [Django stays and defines every Postgres table, and Rust goes through its API](008-django-defines-every-table.md): `core/poros/project`, `core/poros/warehouse`
 - 9. [A private server of its own, in Singapore](009-a-server-of-its-own-in-singapore.md)
 - 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `airflow`
-- 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `poros/warehouse/management`
+- 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `core/poros/warehouse/management`
 - 34. [A deploy is a workflow started by hand, for a tag](034-a-deploy-is-a-workflow-started-by-hand.md): `.github/workflows`, `.github/deploy`
 
 ### The trading side
@@ -102,3 +102,4 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 
 - 18. [Each capture has a row in Postgres](018-captures-are-rows-in-postgres.md)
 - 19. [The v1 list is SPY and about 50 names](019-the-v1-list-is-spy-and-about-50-names.md)
+- 33. [A top-level folder is named for the part it holds](033-a-top-level-folder-is-named-for-its-part.md)

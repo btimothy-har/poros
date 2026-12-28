@@ -15,6 +15,6 @@ refuse() {
 git fetch --quiet --no-tags origin "refs/tags/$tag" 2>/dev/null || refuse "There is no tag $tag."
 mkdir "$folder"
 git archive FETCH_HEAD | tar -x -C "$folder"
-for file in Containerfile compose.yml airflow; do
+for file in core/Containerfile compose.yml airflow; do
   [ -e "$folder/$file" ] || refuse "$tag has no $file, so it cannot run on the server."
 done

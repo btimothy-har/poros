@@ -1,15 +1,16 @@
 # Added to compose.yml for a trial without EODHD: a stand-in that the capture can reach.
+# Paths here start at the repository's root, where compose.yml is.
 services:
   eodhd:
     image: ${POROS_IMAGE:-localhost/poros:dev}
     build:
-      context: .
+      context: ./core
       dockerfile: Containerfile
     entrypoint: ["python", "/eodhd.py"]
     # So that it can read the file below, whoever may.
     userns_mode: "keep-id:uid=1000,gid=1000"
     volumes:
-      - ./tests/stand_in/eodhd.py:/eodhd.py:ro
+      - ./core/tests/stand_in/eodhd.py:/eodhd.py:ro
     healthcheck:
       test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000))"]
       interval: 5s
