@@ -99,6 +99,7 @@ uv run poros       # Django's command runner: `poros check`, `poros migrate`
    provider) never enter it, in a fixture, a commit or a pull request. Limits and records live in Django's database, and
    tests use invented data. The S&P 500 member list is not secret and may be here.
 5. **Leave the stores running.** All working copies on a machine share them.
+6. **A tag, a release and a deploy each wait for the owner's yes,** every time. A merge does none of them.
 
 ## Where more is
 
@@ -109,6 +110,7 @@ uv run poros       # Django's command runner: `poros check`, `poros migrate`
 | What does this word mean? | [references/glossary.md](references/glossary.md) |
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
+| How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |
 | What comes next, and what is not decided? | [docs/roadmap.md](docs/roadmap.md) |
 

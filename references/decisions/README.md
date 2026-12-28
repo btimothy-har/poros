@@ -62,6 +62,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 14. [The name is Poros](014-the-name-is-poros.md)
 - 15. [The licence is AGPL-3.0-only](015-agpl-3-0-only.md)
 - 20. [Poros is built in public](020-poros-is-built-in-public.md)
+- 29. [A slice of work ships as a minor version](029-a-slice-ships-as-a-minor-version.md)
 
 ### The data side
 
