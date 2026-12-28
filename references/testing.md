@@ -28,3 +28,6 @@ stores, so no `.env` is needed. `make` reads one if it is there. For `poros`, us
 
 It never calls a real provider or a real model (hard limit 6 in [AGENTS.md](../AGENTS.md#hard-limits)). It uses a fake
 transport and invented rows, never real EODHD data: the repository is public.
+
+Nothing is sent to Logfire either, token or not: `tests/conftest.py` answers in its place for the whole test run. The
+`sent` fixture holds what would have gone there.

@@ -84,6 +84,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 8. [Django stays and defines every Postgres table, and Rust goes through its API](008-django-defines-every-table.md): `poros/project`, `poros/warehouse`
 - 9. [A private server of its own, in Singapore](009-a-server-of-its-own-in-singapore.md)
 - 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `deploy`
+- 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `poros/warehouse/management`
 
 ### The trading side
 

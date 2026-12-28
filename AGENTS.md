@@ -22,7 +22,7 @@ lands the whole market's daily bars and splits, and catches up on the sessions t
 | --- | --- | --- |
 | `poros/project` | Django's settings and the `poros` command | |
 | `poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `poros/warehouse/management` | The commands, such as `poros capture` | All below |
+| `poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire | All below |
 | `poros/warehouse/identity` | Security IDs | `raw` and below |
 | `poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
 | `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
@@ -115,6 +115,7 @@ uv run poros       # Django's command runner: `poros check`, `poros migrate`
 | What does this word mean? | [references/glossary.md](references/glossary.md) |
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
+| What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How does the server's stack come up, and what is in it? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |
