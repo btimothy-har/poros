@@ -1,0 +1,90 @@
+# Architecture
+
+How Poros is meant to work. Only landing a session's daily bars is built ([landing](landing.md)), so read the present
+tense as the design. The rules that hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the
+decisions](decisions/README.md), and what is still open in the [roadmap](../docs/roadmap.md).
+
+## The loop
+
+Airflow runs one DAG, which runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
+scores. Every step lands in an append-only event log.
+
+1. Capture last session's bars and splits
+2. Fill the last run's approved orders at that session's open
+3. Regime decides: trade, reduce or stand down
+4. Position manager decides: hold, trail or close
+5. Trader proposes entries, each with a stop, target, time limit and thesis
+6. Code sizes each entry and approves or rejects it
+7. Approved orders wait for the next open
+8. Scorecard compares the book with SPY
+
+Daily bars are the truth. When a day holds both the stop and the target, the stop counts first and the exit is marked
+ambiguous (decision [28](decisions/028-daily-bars-are-the-truth.md)).
+
+## Seats
+
+| Seat | Returns | v1 filler |
+| --- | --- | --- |
+| Regime | Trade, reduce or stand down; a risk scale from 0 to 1; a reason | Always trade at full risk |
+| Trader | Entries with security ID, stop, target, time limit in bars, thesis and hypothesis ID; never a size | Seeded random, long only |
+| Position manager | Hold, trail with a new stop, or close; a reason | Close at the stop, target or time limit |
+
+Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-each-entry.md).
+
+## v1 scope
+
+**In v1:** the S&P 500 as it stood on one day, about 503 tickers (decision
+[26](decisions/026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md)), rules in every seat (the Trader is a seeded
+random one), two baselines (SPY buy-and-hold and always flat), simulated fills in USD, and 20 forward sessions run
+unattended.
+
+**Not in v1:** models in any seat, any agent runtime, hypothesis tracking, a Regime that stands down, shorting, IBKR,
+intraday, fundamentals, dividends, SGD conversion.
+
+## The warehouse
+
+Four layers, each made from the one before (decision [21](decisions/021-the-warehouse-has-four-layers.md)):
+
+| Layer | Where | Holds | Which securities |
+| --- | --- | --- | --- |
+| Landing | Compressed files, each with a manifest | Each response as received | The whole market |
+| Bronze | ClickHouse, loaded from the files | The same, typed, nothing removed | The whole market |
+| Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
+| Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
+
+- **Capture** is a fixed list of plain requests. One that fails fails the run
+  (decision [23](decisions/023-capture-is-a-fixed-list-of-requests.md)).
+- **v1 fetches three things:** daily bars and daily splits for the whole market, from about 2005 on, and the trading
+  calendar (decisions [24](decisions/024-raw-is-wide-and-models-are-narrow.md) and
+  [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md)).
+- **History comes through the same daily requests,** one past session at a time, by the daily job catching up.
+- **The trading calendar** comes from EODHD's exchange details.
+- **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
+- **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
+  in no universe, so no seat may trade it.
+
+## Stores
+
+| Store | Holds | If lost |
+| --- | --- | --- |
+| Archive files | Landing: every provider response, unchanged | Restore from the off-site copy |
+| ClickHouse | Bronze, silver and gold | Rebuild from the archive |
+| Postgres | Security IDs, universe membership, event log, config, ledger, scorecard. Airflow's own data sits in a separate database beside it | Restore from the nightly backup |
+
+## Two sides
+
+- **Data side, Python and Django, from M1:** capture, the archive, the loaders, security IDs, the dbt models, Airflow,
+  and every Postgres table with its migrations.
+- **Trading side, Rust, from M2:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
+  session. Its workspace will be in `trade/`.
+
+Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
+
+## Traps
+
+- **Raw tables are keyed by the provider's code, not by `security_id`.** An ID can move when securities merge or a
+  ticker is reused, and raw rows are never updated. The dbt models do the lookup.
+- **A replayed session cannot use the "known at the time" filter.** History is fetched long after its sessions, from
+  early 2027, so that filter would hide all of it. How silver serves both live runs and replays is open.
+- **A security ID starts when its name is admitted.** Every bar before that has no ID version of its own, so dates
+  before a code's first version belong to that first version.

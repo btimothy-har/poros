@@ -15,14 +15,14 @@ A data warehouse for its own sake, a fixed strategy, intraday trading in v1, or 
 
 ## Where it stands
 
-As of 28 December 2026, there is an empty frame: the Python package, stores to test against and one check command. Nothing trades or captures data yet. Poros is built in public.
+As of 28 December 2026, one command, `poros capture bars`, fetches a session's daily bars for the whole US market and keeps the response unchanged. Nothing loads that data, runs on a schedule or trades yet. Poros is built in public.
 
 ## Documentation
 
-- [Design](docs/design.md): how Poros is meant to work
-- [Roadmap](docs/roadmap.md): milestones and what has to be true for v1
-- [Decisions](docs/decisions.md): what is settled, what is open, and the decision log
-- [AGENTS.md](AGENTS.md): the commands, and the rules for anyone who changes this repository
+- [Roadmap](docs/roadmap.md): milestones, what has to be true for v1, and the questions that are still open
+- [Architecture](references/architecture.md): how Poros is meant to work
+- [Decisions](references/decisions/README.md): what is settled, and why
+- [AGENTS.md](AGENTS.md): the map, the commands and the rules for anyone who changes this repository
 
 ## Licence
 

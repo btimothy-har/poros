@@ -1,0 +1,49 @@
+# The words
+
+## The loop
+
+| Word | Meaning |
+| --- | --- |
+| Session | One day on which the US market trades. The loop runs once for each |
+| Loop | What happens for one session, from capture to the scorecard: [architecture](architecture.md#the-loop) |
+| Seat | A decision-making role in the loop whose decisions can be scored on their own: Regime, Trader, Position manager, later a Researcher |
+| Regime | The seat that says trade, reduce or stand down |
+| Risk scale | Regime's number from 0 to 1, which sizing multiplies by |
+| Stand down | To decide that it is not the right time to trade. It is scored like any other decision |
+| Thesis | The Trader's reason for an entry. Every entry carries one |
+| Scorecard | The code that compares the book with SPY and says whether there is an edge |
+| Book | All that Poros holds on paper: positions and cash |
+| Event log | The append-only record of every step of the loop. The ledger can be rebuilt from it |
+| Ledger | The account of cash and positions |
+| Replay | The loop run again over past sessions. It proves mechanics, never edge |
+| Forward | Decided before the outcome was known. Only forward results count |
+
+## The data
+
+| Word | Meaning |
+| --- | --- |
+| Capture | One request to a provider and the response to it, landed. A second fetch is a new capture. Also the folder that does it |
+| Landing | The first layer: each response as received, in compressed files. Once written, a file never changes |
+| Archive | The folder that landing is in, `POROS_ARCHIVE_DIR` |
+| Manifest | The small file beside each landed response that says what it is |
+| Bronze | The second layer: what landing holds, typed, with nothing removed |
+| Raw tables | The ClickHouse tables that the loaders fill, as against the dbt models built from them |
+| Silver | The third layer: one clean row for each security and session, for the universe's members and SPY |
+| Gold | The fourth layer: only what a seat or the scorecard reads |
+| Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
+| Universe | The securities that Poros may trade, with the dates of their membership. In v1, a frozen snapshot of the S&P 500 |
+| Admitted | A name is admitted when it has passed the checks. It gets its security ID then |
+| Security ID | Poros's own lasting number for a security. The provider's codes can be reused, and this never is |
+| Intraday | Within a session: anything finer than daily bars |
+
+## Names
+
+| Name | What it is |
+| --- | --- |
+| EODHD | The provider of market data |
+| SPY | An exchange-traded fund that tracks the S&P 500. The benchmark, never traded |
+| IBKR | Interactive Brokers, only ever a broker and not in v1 |
+| Airflow, DAG | The scheduler, and its word for a graph of tasks |
+| Hopper | The separate tool that holds the tickets, one for each unit of work |
+| drydock | The separate tool that supplies the bare server |
+| Argus | The repository before Poros, with its history: [what may be taken from it](argus.md) |
