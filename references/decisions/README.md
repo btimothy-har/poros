@@ -1,0 +1,98 @@
+# Decisions
+
+A decision is a choice about how Poros behaves or is built that had a real alternative, that the code does not explain
+by itself, and that somebody would undo or propose again without knowing the reason. Its file says what was chosen, what
+else was weighed, why, and what it costs.
+
+Not a decision, and where it goes instead:
+
+- **A rule for working here:** in [AGENTS.md](../../AGENTS.md).
+- **How something works:** the code says it first, and `references/` has its core elements.
+- **What a word or a name means:** in the [glossary](../glossary.md).
+- **What is not settled:** in no file here. It is an open question in the [roadmap](../../docs/roadmap.md).
+
+Brian, the project's owner, made all of these. They were settled between 16 and 28 December 2026 and written down
+afterwards, from a list that often gave no reason. **Where a record has no reason, alternative or cost, none was written
+down.** Ask Brian, and do not guess one.
+
+## What a status tells you
+
+- **`active`:** in force. Follow it, or say why it should change first. One with `amended_by` still holds, but for what
+  the later one changed, so read that one too.
+- **`superseded`:** another one took its place, named in `superseded_by`. Do not follow it, and do not propose it again
+  without a new reason.
+- **`retired`:** reversed with nothing in its place. Do not follow it, and do not propose it again without a new reason.
+
+## The front matter
+
+```yaml
+---
+status: active
+areas: [poros/warehouse/raw]  # the folders that the decision binds
+supersedes: [18]              # this one replaced these as a whole
+superseded_by: 22             # only on a superseded one
+amends: [16]                  # takes back or changes a part of these
+amended_by: [24]
+---
+```
+
+`status` is always there. A field with nothing to say is left out, and so is `areas` when the decision binds the whole
+repository or a part that has no folder yet. Links go both ways.
+
+## Writing one
+
+1. Take the number after the highest one. The file is `NNN-short-title.md`, the number padded to three digits.
+2. Start with the front matter, then `## N. Title`, then what was settled and why, in short, with the date.
+3. Add it to the index below, by hand.
+
+A change to what a decision says goes into its own file, when it is the same decision said better or brought up to
+date. When a choice is reversed, the old file keeps its words, under one line that says what took its place:
+
+- **Superseding:** write the new one with `supersedes`, and give the old one `status: superseded` and `superseded_by`.
+- **Changing a part:** give the new one `amends` and the old one `amended_by`. The old one stays `active`.
+- **Retiring:** give it `status: retired`, and one line under the title that says why and when.
+
+## Active
+
+### The whole repository
+
+- 5. [Poros is a fresh repository](005-a-fresh-repository.md)
+- 11. [What never enters the repository](011-what-never-enters-the-repository.md)
+- 13. [Data stays thin](013-data-stays-thin.md)
+- 14. [The name is Poros](014-the-name-is-poros.md)
+- 15. [The licence is AGPL-3.0-only](015-agpl-3-0-only.md)
+- 20. [Poros is built in public](020-poros-is-built-in-public.md)
+
+### The data side
+
+- 6. [ClickHouse, dbt, Airflow and a small Postgres](006-clickhouse-dbt-airflow-and-a-small-postgres.md)
+- 16. [History is fetched fresh](016-history-is-fetched-fresh.md)
+- 17. [EODHD is the data provider](017-eodhd-is-the-data-provider.md)
+- 21. [The warehouse has four layers](021-the-warehouse-has-four-layers.md)
+- 22. [Landing is compressed files, each with a manifest](022-landing-is-files-with-manifests.md): `poros/warehouse/capture`, `poros/warehouse/raw`
+- 23. [Capture is a fixed list of requests](023-capture-is-a-fixed-list-of-requests.md): `poros/warehouse/capture`, `poros/warehouse/providers`
+- 24. [Raw is wide, and models are narrow](024-raw-is-wide-and-models-are-narrow.md): `poros/warehouse/capture`, `poros/warehouse/raw`
+- 25. [Silver starts from an allow-list, not a filter](025-silver-starts-from-an-allow-list.md)
+- 26. [The v1 universe is a frozen snapshot of the S&P 500](026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md): `poros/warehouse/identity`
+- 27. [The trading calendar comes from EODHD's exchange details](027-the-trading-calendar-comes-from-eodhd.md)
+
+### The two sides and the server
+
+- 7. [Python for the data side, Rust for the trading side](007-python-for-data-and-rust-for-trading.md)
+- 8. [Django stays and defines every Postgres table, and Rust goes through its API](008-django-defines-every-table.md): `poros/project`, `poros/warehouse`
+- 9. [A private server of its own, in Singapore](009-a-server-of-its-own-in-singapore.md)
+
+### The trading side
+
+- 1. [A seat exists only if its decisions can be scored on their own](001-a-seat-exists-only-if-it-can-be-scored.md)
+- 2. [Code sizes each entry, and no seat gives a size](002-code-sizes-each-entry.md)
+- 3. [No entry without an exit](003-no-entry-without-an-exit.md)
+- 4. [Daily and long only](004-daily-and-long-only.md)
+- 10. [Models are plain calls through OpenRouter, with a cap](010-models-through-openrouter-with-a-cap.md)
+- 12. [Seat prompts are files in the repository](012-seat-prompts-are-files-in-the-repository.md)
+- 28. [Daily bars are the truth, with no nightly intraday](028-daily-bars-are-the-truth.md)
+
+## Superseded
+
+- 18. [Each capture has a row in Postgres](018-captures-are-rows-in-postgres.md)
+- 19. [The v1 list is SPY and about 50 names](019-the-v1-list-is-spy-and-about-50-names.md)

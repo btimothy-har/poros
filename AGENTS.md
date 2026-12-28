@@ -1,24 +1,69 @@
-# Rules for changing Poros
+# Poros
 
-These are for anyone, human or agent, who changes this repository. Poros is a paper-trading AI harness; [README.md](README.md) says what it is for.
+Poros is a paper-trading AI harness. A model trades US shares on paper inside limits that it cannot override, and the
+harness says plainly whether it has an edge. This file gives the direction, the map and the rules for whoever changes
+the repository, human or agent, and `references/` has the detail.
 
-Where something in the docs seems wrong or missing, ask Brian, the project's owner.
+## Direction
 
-## Commands
+- **The harness is the product, not a strategy.** v1 is the thinnest loop that runs unattended and scores itself
+  honestly. "No edge" is a valid result.
+- **Only forward results count.** Backtests and replays prove mechanics, never edge.
+- **Data stays thin.** Earlier attempts failed on scope creep and on too much data, so nothing is modelled until a seat
+  (a decision-making role in the loop) or the scorecard needs it.
+- **Brian owns Poros and decides.** Where something here seems wrong, missing or not settled, ask, and do not guess.
 
-You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
+## Map
 
-```sh
-uv sync --frozen   # set up: install the locked dependencies into .venv
-make stores        # start Postgres and ClickHouse for the tests
-make check         # format, lint, import rule, types, Django's system check and tests
-uv run poros       # Django's command runner: `poros check`, `poros migrate`
+One Python package, `poros`, is all there is so far. Most of its folders are still empty.
+
+| Folder | What lives there | What it may import |
+| --- | --- | --- |
+| `poros/project` | Django's settings and the `poros` command | |
+| `poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
+| `poros/warehouse/management` | The commands, such as `poros capture` will be | All below |
+| `poros/warehouse/identity` | Security IDs | `raw` and below |
+| `poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
+| `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
+| `poros/warehouse/providers` | A client for each data provider | None of the above |
+| `tests` | The tests, and the fixtures that reach the stores | |
+
+**How a session's prices get from the provider to a seat.** This is the design, and most of it is not built:
+
+```text
+poros/warehouse/management   a command starts it
+  │
+poros/warehouse/capture      one plain request, through poros/warehouse/providers
+  ▼
+landing   files              each response as received, with a manifest, under POROS_ARCHIVE_DIR
+  │ poros/warehouse/raw
+  ▼
+bronze    ClickHouse         the same, typed, nothing removed
+  │ dbt, from the universe's members and their security IDs (poros/warehouse/identity)
+  ▼
+silver    ClickHouse         one clean row for each security and session
+  │ dbt
+  ▼
+gold      ClickHouse         only what a seat or the scorecard reads
 ```
 
-- `make check` is what CI runs. Each part is also a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` and `test`. The first two only report; `uv run ruff format` and `uv run ruff check --fix` change files.
-- All working copies on a machine share the two stores, so don’t stop them. Each copy’s tests use databases named after its path, so copies can run at the same time. Within one copy, run the tests once at a time.
-- A test reaches Postgres with `@pytest.mark.django_db` and ClickHouse with the `clickhouse` fixture. Tests refuse to run when either store is not local.
-- The settings come from the environment, and [`.env.example`](.env.example) lists every variable. The defaults are the local stores, so no `.env` is needed. `make` reads one if it is there; for `poros`, use `uv run --env-file .env poros`.
+**Where a change goes, by example:**
+
+- **Another dataset from the provider:** one more entry in the fixed list in `capture`, and a loader in `raw`.
+- **A new setting:** `poros/project/settings.py`, and a line in `.env.example`.
+
+## Structure
+
+- **Imports run one way,** in the order of the map. `make imports` checks it.
+- **The EODHD client, the archive writer and the ID rules import no Django,** so they are tested without a database.
+- **Django is the only program that opens Poros's Postgres database.** It defines every table once, runs every migration,
+  shows them in its admin, and later serves the internal API. It stores and shows what was decided, and holds no
+  trading rules.
+- **Rust never opens Postgres** and never gets its password. From M2 it holds the trading rules, reads prices from the
+  dbt models in ClickHouse with a read-only user, reads and writes state through Django's API, and has its types
+  generated from that API.
+- **ClickHouse never goes through Django's ORM.** Numbered SQL files define the raw tables, and dbt defines the models.
+- **Airflow has its own database and its own user** on the same Postgres server, and never opens Poros's.
 
 ## Hard limits
 
@@ -34,21 +79,37 @@ These hold for every agent and every ticket. (A ticket is one unit of work. Tick
 8. **No peeking.** Whatever a seat reads was dated, and known, at or before the moment it decides.
 9. **Security IDs are never reissued.** No build empties their table.
 
-## Two sides, one repo
+## Working here
 
-Poros has a data side in Python and a trading side in Rust ([design](docs/design.md#two-sides)). These rules keep them apart.
+You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
 
-- **Django is the only program that opens Poros’s Postgres database.** It defines every table once, runs every migration, shows them in its admin, and later serves the internal API. It stores and shows what was decided, and holds no trading rules.
-- **Rust never opens Postgres** and never gets its password. It reads prices from the dbt models in ClickHouse with a read-only user, reads and writes state through Django’s API, and has its types generated from that API.
-- **ClickHouse never goes through Django’s ORM.** Numbered SQL files define the raw tables, and dbt defines the models.
-- **Airflow** has its own database and its own user on the same Postgres server, and never opens Poros’s.
+```sh
+uv sync --frozen   # set up: install the locked dependencies into .venv
+make stores        # start Postgres and ClickHouse for the tests
+make check         # what CI runs: format, lint, import rule, types, Django's system check and tests
+uv run poros       # Django's command runner: `poros check`, `poros migrate`
+```
 
-## Private parts
+1. **Read the decisions of the area first,** before you change how something behaves:
+   [the index](references/decisions/README.md) lists them. One is reopened only with a new reason, in writing.
+2. **Build only what the ticket names.** A new idea becomes a ticket, with no work started. Build nothing that depends on
+   a question that is still open in the [roadmap](docs/roadmap.md).
+3. **Test what the acceptance criteria name,** and don't pile on more.
+4. **This repository is public.** API keys, limits, trading records and real EODHD data (EODHD is the market data
+   provider) never enter it, in a fixture, a commit or a pull request. Limits and records live in Django's database, and
+   tests use invented data. The S&P 500 member list is not secret and may be here.
+5. **Leave the stores running.** All working copies on a machine share them.
 
-The repository is public. API keys, limits, the stock list, trading records and real EODHD data (EODHD is the market data provider) never enter it. Limits and records live in Django’s database, and tests use invented data.
+## Where more is
 
-## Working rules
+| Your question | Read |
+| --- | --- |
+| Why is it like this, and was something else tried? | [references/decisions](references/decisions/README.md) |
+| How is Poros meant to work? | [references/architecture.md](references/architecture.md) |
+| What does this word mean? | [references/glossary.md](references/glossary.md) |
+| How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
+| What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
+| What may be taken from the old repository? | [references/argus.md](references/argus.md) |
+| What comes next, and what is not decided? | [docs/roadmap.md](docs/roadmap.md) |
 
-- Build only what the ticket names. A new idea becomes a ticket, with no work started.
-- Test what the acceptance criteria name, and don’t pile on more.
-- Never put real EODHD data in a fixture or a commit.
+`references/` is for agents. `docs/` is for people.

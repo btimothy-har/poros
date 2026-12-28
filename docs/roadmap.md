@@ -1,6 +1,6 @@
 # Roadmap
 
-Only the empty frame is built so far: the Python package, the test stores and the check command. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line in the [decision log](decisions.md#decision-log).
+Only the empty frame is built so far: the Python package, the test stores and the check command. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
 
 | Milestone | Done when | Target |
 | --- | --- | --- |
@@ -15,6 +15,60 @@ Only the empty frame is built so far: the Python package, the test stores and th
 
 A replay of 60 past sessions gives the same checksums twice, the ledger reconciles every session and rebuilds from the event log, buy-and-hold tracks SPY within costs, always flat keeps its starting value, the random trader is scored “no edge”, the over-limit and drawdown drills pass, and 20 forward sessions have run unattended.
 
+## Open questions
+
+**Nothing in this section is decided.** "Starting point" is a suggestion to argue with, not an instruction. Build nothing
+that depends on one of these before Brian, the project's owner, has settled it. Each is raised with him before the work
+that needs it, and a settled one becomes a [decision](../references/decisions/README.md).
+
+### M1, deploy and capture
+
+| Topic | Question | Starting point | Needed for |
+| --- | --- | --- | --- |
+| Loop timing | When does the daily run start? | 08:00 New York time: 21:00 SGT (Singapore time), or 20:00 SGT in US summer time. It is before the open all year, and the previous session’s data has had the night to settle. The time is read from the settings file, so that part can be built before this is settled | Scheduling the daily run |
+| News from M1 | Do we store news before any seat reads it? | Yes, capture only. EODHD’s [pricing page](https://eodhd.com/pricing) lists news on every plan, the current one included, at 5 calls a request. One real call would confirm it | News capture |
+| Server | Do Vultr’s price and its Singapore volume tier hold, and does the tailnet work? | About US$85 a month for the VM and the volume. The first deploy works around drydock’s missing secrets delivery ([below](#what-drydock-can-do-for-m0)) | The first deploy |
+| dbt | dbt v2, or the Python adapter? | None yet | The first dbt model |
+| Admission checks | Which checks does a name pass before it is admitted to the universe? | None yet | Admitting the S&P 500 |
+| Two reads in silver | How does silver serve both live runs and replays? | Two reads: as known at a moment for live runs, and as dated to it for replays. All history is fetched in one go, so a filter on what was known would hide every session before that | The first silver model |
+| Real EODHD calls | Is the spend of calls fine? | About 200 a session, out of 100,000 a day. The one-off count for history, about 105, was made for a list of 50 names and has to be made again for about 503 | The first real captures and the daily run |
+| Backup home | Where do backups go? | A private Cloudflare R2 (object storage) bucket, at [US$0.0185 a GB each month](https://developers.cloudflare.com/r2/pricing) after 10 GB free, so 40 GB is under US$1 | Backups |
+
+### Before M2, the harness core
+
+| Topic | Question | Starting point |
+| --- | --- | --- |
+| Paper capital | How much, and in which currency? | The amount Brian would really start with. v1 books in USD |
+| Risk and limits | Risk per trade, and the values for position, sector, exposure, daily loss and drawdown | None yet |
+| Trading costs | What slippage and commission does the simulated broker charge? | Fixed slippage a side, and IBKR’s published commission |
+| Trading tables | When are Django’s trading tables and the API’s description written, and with which API library? | At the start of M2, because the Rust types are generated from them. The library is open |
+| Rust layout | How is the workspace split, and how much of [Hopper](https://github.com/btimothy-har/hopper)’s (the ticket tool’s) shape carries over? | Pure rules in one crate with no input or output, and the clients around it |
+| March target | Rust makes M2 the largest milestone. What gives if it slips? | Move the date before cutting the v1 done test |
+
+### Before M4, the runner and scorecard
+
+| Topic | Question | Starting point |
+| --- | --- | --- |
+| Internal API | When does it run, and how does Rust prove who it is? | It runs from M4, on the server only, with a token |
+| Scorecard | What exactly counts as “no edge” in v1, and how is each seat scored? | None yet |
+| Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
+| Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages in Phase 6 |
+
+### After v1
+
+| Topic | Question | Starting point | Needed by |
+| --- | --- | --- | --- |
+| Sharpe convention | Which returns and which risk-free rate? | Daily SGD returns over the 3-month SGD T-bill, for the book and the S&P 500 alike | Phase 2 |
+| Delisted shares | Is EODHD’s price history for them complete enough? | Test a sample before the universe grows. Massive Starter (another data provider’s plan) is the fallback | Phase 2 |
+| Attempt penalty | How is trying many ideas counted against a result? | None yet | Phase 3 |
+| Standing down | What are Regime’s first real rules? | Index trend and volatility, in shadow from v1, because 40 logged sessions are needed. M4 has to leave room for that | Phase 4, but decide before M4 |
+| Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet | Phase 5 |
+| Discovery | What may the model explore? | Daily bars of US common stock | Phase 5 |
+| Researcher | How does it run, and how does it write? | Its own process on the Pi SDK, with one way in: logging a hypothesis through Django’s API | After Phase 5 |
+| Broker connection | Which IBKR client, and does Rust become a server? | A server only if the connection has to stay up. No official Rust client is known | Phase 7 |
+
+Going live with real money is Brian's decision alone, and no ticket prepares it.
+
 ## What drydock can do for M0
 
 [drydock](https://github.com/btimothy-har/drydock) is a separate tool that supplies the bare server. This is read from its code at version 0.5.0 (commit `0284a01`) in late December 2026. Nothing was run, and whether the VM exists was not checked.
@@ -28,7 +82,7 @@ Name the server and the app differently (`poros-vm` and `poros`), since both nam
 
 ## Later phases
 
-After v1, the work is counted in phases. **None of them is planned yet.** This is only what is already said about them; the questions are open and listed in [decisions.md](decisions.md#open-not-decided).
+After v1, the work is counted in phases. **None of them is planned yet.** This is only what is already said about them; the questions are [open](#after-v1).
 
 | Phase | What is named so far |
 | --- | --- |
@@ -39,4 +93,4 @@ After v1, the work is counted in phases. **None of them is planned yet.** This i
 | 6 | Proper admin pages (a starting point, not decided) |
 | 7 | The broker connection question is needed by then |
 
-A Researcher seat comes later, with no phase fixed for it. Going live with real money is not a phase: see [decisions.md](decisions.md#open-not-decided).
+A Researcher seat comes later, with no phase fixed for it. Going live with real money is not a phase.
