@@ -15,14 +15,14 @@ A data warehouse for its own sake, a fixed strategy, intraday trading in v1, or 
 
 ## Where it stands
 
-As of 28 December 2026, nothing is built. The repository holds the licence and these documents. Poros is built in public.
+As of 28 December 2026, there is an empty frame: the Python package, stores to test against and one check command. Nothing trades or captures data yet. Poros is built in public.
 
 ## Documentation
 
 - [Design](docs/design.md): how Poros is meant to work
 - [Roadmap](docs/roadmap.md): milestones and what has to be true for v1
 - [Decisions](docs/decisions.md): what is settled, what is open, and the decision log
-- [AGENTS.md](AGENTS.md): the rules for anyone who changes this repository
+- [AGENTS.md](AGENTS.md): the commands, and the rules for anyone who changes this repository
 
 ## Licence
 

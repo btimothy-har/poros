@@ -1,0 +1,72 @@
+"""Django settings, read from the environment.
+
+`.env.example` lists every variable. The defaults are the local stores that `make stores` starts.
+"""
+
+import hashlib
+import os
+from pathlib import Path
+from typing import Any
+from urllib.parse import SplitResult, unquote, urlsplit
+
+BASE_DIR = Path(__file__).resolve().parents[2]
+
+
+def _store_url(variable: str, default: str, schemes: set[str]) -> SplitResult:
+    """Parse a store's URL. Errors name the variable and never its value, which holds a password."""
+    url = urlsplit(os.environ.get(variable) or default)
+    if url.scheme not in schemes:
+        raise ValueError(f"{variable} must start with one of: {', '.join(sorted(schemes))}")
+    if not (url.hostname and url.username and url.path.strip("/")):
+        raise ValueError(f"{variable} must name a user, a host and a database")
+    # libpq reads a query's `host` or `hostaddr` in place of the host that the tests check.
+    if url.query or url.fragment:
+        raise ValueError(f"{variable} must have no query or fragment")
+    return url
+
+
+# Working copies share one Postgres and one ClickHouse, so each has test databases of its own.
+TEST_DATABASE = f"test_poros_{hashlib.sha256(str(BASE_DIR).encode()).hexdigest()[:12]}"
+
+_postgres = _store_url(
+    "POROS_DATABASE_URL",
+    "postgresql://poros:poros@127.0.0.1:15432/poros",
+    {"postgres", "postgresql"},
+)
+DATABASES = {
+    "default": {
+        "ENGINE": "django.db.backends.postgresql",
+        "HOST": _postgres.hostname,
+        "PORT": _postgres.port or 5432,
+        "USER": unquote(_postgres.username or ""),
+        "PASSWORD": unquote(_postgres.password or ""),
+        "NAME": unquote(_postgres.path.strip("/")),
+        "TEST": {"NAME": TEST_DATABASE},
+    }
+}
+
+# ClickHouse never goes through the ORM. These are `clickhouse_connect.get_client`'s arguments.
+_clickhouse = _store_url(
+    "POROS_CLICKHOUSE_URL",
+    "http://poros:poros@127.0.0.1:18123/poros",
+    {"http", "https"},
+)
+CLICKHOUSE: dict[str, Any] = {
+    "interface": _clickhouse.scheme,
+    "host": _clickhouse.hostname,
+    "port": _clickhouse.port or (8443 if _clickhouse.scheme == "https" else 8123),
+    "username": unquote(_clickhouse.username or ""),
+    "password": unquote(_clickhouse.password or ""),
+    "database": unquote(_clickhouse.path.strip("/")),
+}
+
+# Every provider response, unchanged. A relative path starts at the repository's root.
+ARCHIVE_DIR = BASE_DIR / (os.environ.get("POROS_ARCHIVE_DIR") or "var/archive")
+
+EODHD_API_KEY = os.environ.get("EODHD_API_KEY", "")
+
+INSTALLED_APPS = ["poros.warehouse"]
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+TIME_ZONE = "UTC"
+USE_TZ = True

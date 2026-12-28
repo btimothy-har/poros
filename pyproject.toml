@@ -1,0 +1,101 @@
+[project]
+name = "poros"
+version = "0.1.0"
+description = "A paper-trading AI harness"
+readme = "README.md"
+license = "AGPL-3.0-only"
+license-files = ["LICENSE"]
+requires-python = ">=3.13,<3.14"
+dependencies = [
+    "clickhouse-connect==1.14.0",
+    "django==6.1.4",
+    "psycopg[binary]==3.3.11",
+]
+
+[project.scripts]
+poros = "poros.project.cli:main"
+
+[dependency-groups]
+dev = [
+    "django-stubs==6.1.4",
+    "import-linter==2.18",
+    "mypy==2.5.0",
+    "pytest==9.2.0",
+    "pytest-django==4.14.0",
+    "ruff==0.17.8",
+]
+
+[build-system]
+requires = ["hatchling==1.33.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["poros"]
+
+[tool.ruff]
+target-version = "py313"
+line-length = 100
+extend-exclude = ["migrations"]
+
+[tool.ruff.lint]
+select = [
+    "E",     # pycodestyle
+    "W",     # pycodestyle
+    "F",     # Pyflakes
+    "ASYNC", # flake8-async
+    "N",     # pep8-naming
+    "UP",    # pyupgrade
+    "YTT",   # flake8-2020
+    "DTZ",   # flake8-datetimez
+    "A",     # flake8-builtins
+    "B",     # flake8-bugbear
+    "FBT",   # flake8-boolean-trap
+    "I",     # isort
+    "PLC",   # Pylint convention
+    "PLE",   # Pylint error
+    "PLW",   # Pylint warning
+    "TRY",   # tryceratops
+    "C4",    # flake8-comprehensions
+    "ICN",   # flake8-import-conventions
+    "Q",     # flake8-quotes
+    "ARG",   # flake8-unused-arguments
+    "PERF",  # Perflint
+]
+ignore = [
+    "TRY003", # Allow inline exception messages at raise sites
+]
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "poros.project.settings"
+testpaths = ["tests"]
+
+[tool.mypy]
+files = ["poros", "tests"]
+python_version = "3.13"
+plugins = ["mypy_django_plugin.main"]
+show_error_codes = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+check_untyped_defs = true
+disallow_untyped_defs = true
+# The Django plugin reads the settings, and a cached result does not notice when they change.
+incremental = false
+
+[tool.django-stubs]
+django_settings_module = "poros.project.settings"
+
+[tool.importlinter]
+root_package = "poros"
+
+# A layer may import the ones below it, never one above. "Commands" are Django's management commands.
+[[tool.importlinter.contracts]]
+name = "warehouse imports run one way"
+type = "layers"
+layers = [
+    "poros.warehouse.management",
+    "poros.warehouse.identity",
+    "poros.warehouse.raw",
+    "poros.warehouse.capture",
+    "poros.warehouse.providers",
+]
