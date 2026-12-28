@@ -21,7 +21,8 @@ What a run does:
 1. **Builds the image** from the tag and publishes it as `ghcr.io/btimothy-har/poros:<tag>`. A version that is published
    already is used as it is.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as `app-poros`.
-3. **Checks, while the old version still runs:** the secrets, the settings, and that the image can be pulled.
+3. **Checks, while the old version still runs:** the secrets, that the new version can use the settings, and that every
+   image is there.
 4. **Stops the old version,** a capture that is running too. What it landed stays, and the next run goes on from there.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
@@ -50,9 +51,9 @@ In this order. `<server>` is the server's name on the tailnet.
    ssh app-poros@<server> 'cut -d= -f1 /run/drydock/secrets/app-poros/secrets.env'   # the names, not the values
    ```
 
-3. **The settings, the cap first of all.** The first start runs a capture at once, with real requests to EODHD, and about
-   11,500 are missing. `POROS_CAPTURE_MAX_REQUESTS` is how many one run may make. At 100 of the 100,000 call units a day
-   each, 900 is close to the most that a day allows. The deploy refuses settings that do not name it.
+3. **The settings, the cap first of all.** The first start can run a capture at once, with real requests to EODHD, and
+   about 11,500 are missing. `POROS_CAPTURE_MAX_REQUESTS` is how many one run may make. At 100 of the 100,000 call units
+   a day each, 900 is close to the most that a day allows. The deploy refuses settings that do not name it.
 
    ```sh
    ssh app-poros@<server> 'cat > /data/poros/settings.env' <<'END'
@@ -86,8 +87,9 @@ In this order. `<server>` is the server's name on the tailnet.
 7. **Run the deploy.** GitHub may start a new package as private. Then the first run stops after publishing, before it
    touches the server, and says so. Open the package `poros` on GitHub, **Package settings**, **Change visibility**,
    **Public**, and run the deploy again. The image holds only what is in this repository.
-8. **Look.** Airflow's screen is at the app's private address, login `admin`. The run of `daily` that started by itself is
-   there. When it has ended well, raise the cap: [changing a setting](#changing-a-setting).
+8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
+   24 minutes after the capture time, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or wait
+   for the next capture time. When it has ended well, raise the cap: [changing a setting](#changing-a-setting).
 
 **If GitHub refuses the job because `main` is not allowed to deploy to `production`:** that environment lets only
 protected branches deploy, and `main` is protected by a ruleset, which may not count. In the repository's **Settings**,
@@ -141,8 +143,9 @@ Poros image that runs `poros capture --missing` ([landing](landing.md)).
 
 - **When:** every day, weekends too, at 08:00 New York time unless `POROS_CAPTURE_TIME` and `POROS_CAPTURE_TIME_ZONE`
   say otherwise. It is switched on from the start.
-- **Bringing the stack up for the first time starts a run at once,** for the newest 08:00 that has passed. On the server
-  that means real requests to EODHD, as many as `POROS_CAPTURE_MAX_REQUESTS` allows.
+- **Bringing the stack up for the first time can start a run at once:** Airflow makes up for the newest 08:00 when no
+  more than a tenth of a day has passed since, which is 2 hours and 24 minutes. On the server that means real requests
+  to EODHD, as many as `POROS_CAPTURE_MAX_REQUESTS` allows.
 - **Never twice at once:** Airflow allows one run at a time, and the container's name, `poros-capture`, is fixed, so
   Podman refuses a second one.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run, and
@@ -177,7 +180,7 @@ folders that are missing.
 | `postgres` | Poros's and Airflow's databases, the record of past runs included |
 | `clickhouse` | ClickHouse's data |
 | `airflow-logs` | The log of each task |
-| `settings.env` | The plain settings, only on the server. One `NAME=value` a line, read as text: nothing in it is run |
+| `settings.env` | The plain settings, only on the server. One `NAME=value` a line, read as text: nothing in it is run. A remark may follow a value, after a space and `#` |
 | `release` | The files of the version that runs. Each deploy replaces them, and writes its name to `release-version` |
 | `deploy.log` | What podman said during the deploys |
 

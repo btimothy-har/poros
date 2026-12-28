@@ -32,7 +32,7 @@ trap '[ $? = 0 ] || [ $told = yes ] || say "FAILED: something unexpected. deploy
 [ -s "$secrets" ] || fail "the secrets file is missing or empty. drydock writes it: $secrets"
 [ -s "$settings" ] || fail "the settings file is missing or empty: $settings"
 grep -q '^POROS_CAPTURE_MAX_REQUESTS=' "$settings" ||
-  fail "the settings file does not name POROS_CAPTURE_MAX_REQUESTS, and the first start captures at once"
+  fail "the settings file does not name POROS_CAPTURE_MAX_REQUESTS, and a first start can capture at once"
 # Read as text and never run, so a slip in the file is not taken for a command.
 number=0
 while IFS= read -r line || [ -n "$line" ]; do
@@ -41,9 +41,20 @@ while IFS= read -r line || [ -n "$line" ]; do
   [[ $line =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || fail "line $number of the settings file is not NAME=value"
   name=${BASH_REMATCH[1]}
   value=${BASH_REMATCH[2]}
-  if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
+  # As a shell takes it: quotes go, and so does a remark after the value.
+  if [[ $value =~ ^\"([^\"]*)\"[[:space:]]*(#.*)?$ || $value =~ ^\'([^\']*)\'[[:space:]]*(#.*)?$ ]]; then
+    value=${BASH_REMATCH[1]}
+  elif [[ $value =~ ^[\"\'] ]]; then
+    fail "line $number of the settings file has a quote that does not fit"
+  else
+    value=${value%%[[:space:]]#*}
+    value=${value%"${value##*[![:space:]]}"}
+  fi
   export "$name=$value"
 done <"$settings"
+[[ $POROS_CAPTURE_MAX_REQUESTS =~ ^[0-9]*$ ]] || fail "POROS_CAPTURE_MAX_REQUESTS is not a whole number, or empty"
+[[ ${AIRFLOW_PORT:-} =~ ^[0-9]+$ ]] || fail "AIRFLOW_PORT in the settings file is not a number"
+[[ ${POROS_CAPTURE_TIME:-08:00} =~ ^([01]?[0-9]|2[0-3]):[0-5][0-9]$ ]] || fail "POROS_CAPTURE_TIME is not a time such as 08:00"
 [ -d "${POROS_ROOT:-}" ] || fail "POROS_ROOT in the settings file is not a folder"
 export POROS_IMAGE=$image
 log=$POROS_ROOT/deploy.log
@@ -81,10 +92,19 @@ if ! checked=$("${compose[@]}" config --quiet 2>&1); then
   missing=$(grep -oE 'required variable [A-Z_]+' <<<"$checked" | sort -u | tr '\n' ' ' || true)
   fail "the compose file cannot be used. ${missing:-Its own message is not shown here}"
 fi
-if ! podman image exists "$image"; then
-  say "pulling the image"
-  podman pull "$image" >>"$log" 2>&1 || fail "the image could not be pulled. What runs was not touched"
-fi
+# Every image, so that nothing has to be fetched once the old version is gone.
+images=$("${compose[@]}" config | sed -n 's/^ *image: *//p' | sort -u)
+for one in "$image" $images; do
+  podman image exists "$one" && continue
+  say "pulling an image"
+  podman pull "$one" >>"$log" 2>&1 || fail "the image could not be pulled. What runs was not touched"
+done
+# The new version itself says whether it can read the settings. Neither needs a database.
+once() { timeout 120 "${compose[@]}" --profile commands run --rm --no-deps -T "$@" >>"$log" 2>&1; }
+once poros check ||
+  fail "this version refuses its settings, such as POROS_CAPTURE_START. What runs was not touched, and deploy.log says why"
+once -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler python /opt/airflow/dags/daily.py ||
+  fail "the daily run cannot be set up with POROS_CAPTURE_TIME and POROS_CAPTURE_TIME_ZONE. What runs was not touched, and deploy.log says why"
 
 # 2. The old version makes way. A capture that runs is stopped: what it landed stays, and the next
 # run goes on from there.

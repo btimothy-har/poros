@@ -72,7 +72,8 @@ with DAG(
         f"{minute} {hour} * * *", timezone=os.environ["POROS_CAPTURE_TIME_ZONE"]
     ),
     # `--missing` finds what missed days left out, so one run makes up for all of them. Airflow
-    # still starts the newest run that was missed, and so also one when the stack first comes up.
+    # still starts the newest run that was missed. When the stack first comes up, it does so only
+    # within a tenth of a day after the capture time.
     catchup=False,
     max_active_runs=1,
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
