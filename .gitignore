@@ -1,8 +1,14 @@
-# Secrets
+# Secrets: the env file and its variants, but not the example
 .env
+.env.*
+!.env.example
 
-# The archive of provider responses
+# Provider responses: the default archive, and landed or half-written files in any other folder
 /var/
+*.response.gz
+*.manifest.json
+.*.response.gz.tmp
+.*.manifest.json.tmp
 
 # Python
 __pycache__/
@@ -13,8 +19,12 @@ dist/
 
 # Tool caches
 .import_linter_cache/
+.mypy_cache/
 .pytest_cache/
 .ruff_cache/
+
+# Local agent settings
+.claude/settings.local.json
 
 # macOS
 .DS_Store
