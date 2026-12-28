@@ -20,6 +20,7 @@ As of 28 December 2026, one command, `poros capture`, fetches the daily bars and
 ## Documentation
 
 - [Roadmap](docs/roadmap.md): milestones, what has to be true for v1, and the questions that are still open
+- [Release notes](docs/releases/): what each version does, and what to do after upgrading
 - [Architecture](references/architecture.md): how Poros is meant to work
 - [Decisions](references/decisions/README.md): what is settled, and why
 - [AGENTS.md](AGENTS.md): the map, the commands and the rules for anyone who changes this repository
