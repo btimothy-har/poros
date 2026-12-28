@@ -65,6 +65,8 @@ CLICKHOUSE: dict[str, Any] = {
 ARCHIVE_DIR = BASE_DIR / (os.environ.get("POROS_ARCHIVE_DIR") or "var/archive")
 
 EODHD_API_KEY = os.environ.get("EODHD_API_KEY", "")
+# The key goes to this address. Only a stand-in for EODHD needs another one.
+EODHD_BASE_URL = os.environ.get("EODHD_BASE_URL") or "https://eodhd.com/api"
 
 # `poros capture --missing`: the first day it fetches, and how many requests one run may make.
 CAPTURE_START = date.fromisoformat(os.environ.get("POROS_CAPTURE_START") or "2005-01-03")

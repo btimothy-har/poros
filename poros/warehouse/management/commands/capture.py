@@ -73,7 +73,12 @@ class Command(BaseCommand):
         params = {"date": session.isoformat(), **dataset.params}
         requested_at = datetime.now(UTC)
         try:
-            content = eodhd.fetch(dataset.path, params, api_key=settings.EODHD_API_KEY)
+            content = eodhd.fetch(
+                dataset.path,
+                params,
+                base_url=settings.EODHD_BASE_URL,
+                api_key=settings.EODHD_API_KEY,
+            )
         except eodhd.EodhdError as error:
             raise CommandError(f"{dataset.name} for {session}: {error}") from error
         capture = land(
