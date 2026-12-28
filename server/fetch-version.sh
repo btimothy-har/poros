@@ -10,10 +10,11 @@ refuse() {
   exit 1
 }
 [[ $tag =~ ^v[0-9][0-9A-Za-z.-]*$ ]] || refuse "That is not a version tag. One looks like v0.3.0."
-git fetch --quiet --depth 1 origin "+refs/tags/$tag:refs/tags/$tag" 2>/dev/null ||
-  refuse "There is no tag $tag."
+# Without --depth, which would cut the history of whatever repository this is run in, and without
+# writing the tag there.
+git fetch --quiet --no-tags origin "refs/tags/$tag" 2>/dev/null || refuse "There is no tag $tag."
 mkdir "$folder"
-git archive "refs/tags/$tag" | tar -x -C "$folder"
+git archive FETCH_HEAD | tar -x -C "$folder"
 for file in Containerfile compose.yml airflow; do
   [ -e "$folder/$file" ] || refuse "$tag has no $file, so it cannot run on the server."
 done
