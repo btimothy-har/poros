@@ -1,6 +1,6 @@
 # Roadmap
 
-Nothing is built yet. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line in the [decision log](decisions.md#decision-log).
+Only the empty frame is built so far: the Python package, the test stores and the check command. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line in the [decision log](decisions.md#decision-log).
 
 | Milestone | Done when | Target |
 | --- | --- | --- |
