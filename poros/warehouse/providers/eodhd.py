@@ -5,7 +5,6 @@ from collections.abc import Mapping
 
 import httpx
 
-_BASE_URL = "https://eodhd.com/api"
 _TIMEOUT_SECONDS = 90
 
 # EODHD takes its key only in the address. httpx logs addresses at INFO, and httpcore logs response
@@ -18,11 +17,11 @@ class EodhdError(Exception):
     """EODHD did not answer with HTTP 200. The message holds no address, key or provider text."""
 
 
-def fetch(path: str, params: Mapping[str, str], *, api_key: str) -> bytes:
+def fetch(path: str, params: Mapping[str, str], *, base_url: str, api_key: str) -> bytes:
     """Return the body of EODHD's answer, without HTTP's own transfer compression."""
     try:
         response = httpx.get(
-            f"{_BASE_URL}{path}",
+            f"{base_url}{path}",
             params={**params, "api_token": api_key},
             timeout=_TIMEOUT_SECONDS,
         )

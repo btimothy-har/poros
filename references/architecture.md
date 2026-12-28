@@ -1,8 +1,9 @@
 # Architecture
 
-How Poros is meant to work. Only landing daily bars and splits is built ([landing](landing.md)), run by hand, so read
-the present tense as the design. The rules that hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the
-decisions](decisions/README.md), and what is still open in the [roadmap](../docs/roadmap.md).
+How Poros is meant to work. Only landing daily bars and splits is built ([landing](landing.md)), and it is the DAG's one
+step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that hold while building it
+are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what is still open in the
+[roadmap](../docs/roadmap.md).
 
 ## The loop
 

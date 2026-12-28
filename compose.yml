@@ -1,5 +1,6 @@
 # The local stores for tests and development. Every working copy on this machine shares them.
-# The versions are repeated in .github/workflows/check.yml: change both together.
+# The versions are repeated in .github/workflows/check.yml and deploy/compose.yml: change all three
+# together.
 name: poros
 
 services:

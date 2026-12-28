@@ -1,11 +1,11 @@
 # Observability
 
-`poros capture` sends records of its runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and two alerts there watch the server's (decision [31](decisions/031-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture` sends records of its runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and two alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
 | `LOGFIRE_TOKEN` | A write token of the Logfire project. Without one, nothing is sent and nothing fails |
-| `LOGFIRE_ENVIRONMENT` | Where the records come from: `dev`, `staging` or `prod`, and `dev` unless set. **The server sets `prod`,** the only one that the alerts look at |
+| `LOGFIRE_ENVIRONMENT` | Where the records come from: `dev`, `staging` or `prod`, and `dev` unless set. **The server's is `prod`,** the only one that the alerts look at |
 
 ## What is sent
 
@@ -88,7 +88,7 @@ It gives one row when there is no good run, also when nothing arrived at all, an
 
 Once, in Logfire's web app, by the project's owner. The free plan (Personal) has room for ten alerts and sends them by email only, to members of the organization.
 
-1. Create a project and a write token in it. The token goes into the server's settings as `LOGFIRE_TOKEN`, beside `LOGFIRE_ENVIRONMENT=prod`.
+1. Create a project and a write token in it. The token goes into the server's env file as `LOGFIRE_TOKEN`. The environment does not: `deploy/compose.yml` itself says `prod` ([deploying](deploying.md#the-env-file)).
 2. Open **Alerts**, then **New alert**, then **Custom query**.
 3. Name it, paste the query, and set the three values from its table.
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.

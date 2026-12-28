@@ -3,7 +3,7 @@ status: active
 areas: [poros/warehouse/management]
 ---
 
-## 31. Logs and alerts go to Pydantic Logfire
+## 32. Logs and alerts go to Pydantic Logfire
 
 Poros sends a record of each capture run to Logfire, and alerts there watch the server's. The owner, on 28 December 2026:
 "can we log to pydantic logfire? since we're on the py eco", and "alert is onky by email because free plan".
