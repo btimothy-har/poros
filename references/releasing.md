@@ -9,6 +9,8 @@ Poros uses normal semantic versioning (decision [29](decisions/029-a-slice-ships
 | `1.0.0` | The [v1 done test](../docs/roadmap.md#v1-is-done-when) passes |
 
 - **A tag is a release,** and waits for the owner's yes every time. Nothing is tagged on a merge.
+- **A tag is named `v<version>`,** such as `v0.2.0`. It goes on a commit of `main` whose package version, in
+  `pyproject.toml`, is that version.
 - **Each version gets a short notes file,** `docs/releases/<version>.md`: what the version does in use, and anything to do
   after upgrading, such as a migration.
-- **A deploy picks a tag,** and needs a yes of its own.
+- **A deploy picks a tag,** and needs a yes of its own. Today nothing is built or deployed from a tag.

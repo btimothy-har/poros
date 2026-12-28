@@ -88,7 +88,7 @@ def test_the_manifest_says_what_was_asked_when_and_what_arrived(
     assert arrived_at == capture.arrived_at
     assert manifest == {
         "manifest_version": 1,
-        "poros_version": "0.1.0",
+        "poros_version": "0.2.0",
         "dataset": "bars",
         "request": {
             "provider": "eodhd",
