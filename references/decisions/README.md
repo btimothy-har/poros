@@ -85,6 +85,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 9. [A private server of its own, in Singapore](009-a-server-of-its-own-in-singapore.md)
 - 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `deploy`
 - 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `poros/warehouse/management`
+- 33. [A deploy is a workflow started by hand, for a tag](033-a-deploy-is-a-workflow-started-by-hand.md): `deploy`, `.github/workflows`
 
 ### The trading side
 

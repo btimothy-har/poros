@@ -6,6 +6,8 @@ services:
       context: ..
       dockerfile: Containerfile
     entrypoint: ["python", "/eodhd.py"]
+    # So that it can read the file below, whoever may.
+    userns_mode: "keep-id:uid=1000,gid=1000"
     volumes:
       - ./stand-in/eodhd.py:/eodhd.py:ro
     healthcheck:

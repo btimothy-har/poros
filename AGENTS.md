@@ -28,7 +28,7 @@ lands the whole market's daily bars and splits, and catches up on the sessions t
 | `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `poros/warehouse/providers` | A client for each data provider | None of the above |
 | `tests` | The tests, and the fixtures that reach the stores | |
-| `deploy` | The server's compose file, Airflow's DAG, the example env file and a stand-in for EODHD | Nothing of `poros`: the DAG starts its image |
+| `deploy` | The server's compose file, Airflow's DAG, the scripts of a deploy, the example env file and a stand-in for EODHD | Nothing of `poros`: the DAG starts its image |
 
 **How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
 design:
@@ -116,7 +116,7 @@ uv run poros       # Django's command runner: `poros check`, `poros migrate`
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
-| How does the server's stack come up, and what is in it? | [references/deploying.md](references/deploying.md) |
+| How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |
 | What comes next, and what is not decided? | [docs/roadmap.md](docs/roadmap.md) |

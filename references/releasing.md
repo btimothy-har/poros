@@ -13,5 +13,6 @@ Poros uses normal semantic versioning (decision [29](decisions/029-a-slice-ships
   `pyproject.toml`, is that version.
 - **Each version gets a short notes file,** `docs/releases/<version>.md`: what the version does in use, and anything to do
   after upgrading, such as a migration.
-- **A deploy picks a tag,** and needs a yes of its own. Today nothing is built or deployed from a tag: CI builds
-  the image of each change and publishes none.
+- **A deploy picks a tag,** and needs a yes of its own. It is a workflow started by hand, which builds the tag's image,
+  publishes it once and puts it on the server: [deploying](deploying.md#deploying-a-version). A tag alone starts nothing.
+- **A tag never moves.** Its image is published once, so a mistake is put right by the next version.
