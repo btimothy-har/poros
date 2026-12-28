@@ -1,11 +1,19 @@
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import clickhouse_connect
+import httpx
 import pytest
 from clickhouse_connect.driver.client import Client
 from django.conf import settings
+from pytest_django.fixtures import Settings
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+
+KEY = "invented-key-0123"
+
+type Answer = Callable[[httpx.Request], httpx.Response]
+type Provider = Callable[[Answer], None]
 
 
 def pytest_sessionstart() -> None:
@@ -35,3 +43,23 @@ def clickhouse() -> Iterator[Client]:
                 yield client
         finally:
             server.command(f"DROP DATABASE {name} SYNC")
+
+
+@pytest.fixture
+def archive(settings: Settings, tmp_path: Path) -> Path:
+    """An archive of the test's own, and an invented key."""
+    settings.ARCHIVE_DIR = tmp_path / "archive"
+    settings.EODHD_API_KEY = KEY
+    return tmp_path / "archive"
+
+
+@pytest.fixture
+def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
+    """Answer every request in place of the network."""
+
+    def answer_with(answer: Answer) -> None:
+        monkeypatch.setattr(
+            httpx.HTTPTransport, "handle_request", lambda _transport, request: answer(request)
+        )
+
+    return answer_with

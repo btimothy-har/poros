@@ -15,36 +15,13 @@ from typing import Any
 import httpx
 import pytest
 from django.core.management import CommandError, call_command
-from pytest_django.fixtures import Settings
 
 from poros.warehouse.capture import landing
 from poros.warehouse.capture.datasets import DATASETS
+from tests.conftest import KEY, Answer, Provider
 
 BARS = DATASETS["bars"]
-KEY = "invented-key-0123"
 ROWS = b'[{"code": "AAA",  "date": "2027-01-04", "close": 12.3400}]\n'
-
-type Answer = Callable[[httpx.Request], httpx.Response]
-type Provider = Callable[[Answer], None]
-
-
-@pytest.fixture
-def archive(settings: Settings, tmp_path: Path) -> Path:
-    settings.ARCHIVE_DIR = tmp_path / "archive"
-    settings.EODHD_API_KEY = KEY
-    return tmp_path / "archive"
-
-
-@pytest.fixture
-def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
-    """Answer every request in place of the network."""
-
-    def answer_with(answer: Answer) -> None:
-        monkeypatch.setattr(
-            httpx.HTTPTransport, "handle_request", lambda _transport, request: answer(request)
-        )
-
-    return answer_with
 
 
 def says(content: bytes, status: int = 200) -> Answer:
@@ -123,6 +100,22 @@ def test_the_manifest_says_what_was_asked_when_and_what_arrived(
     [url] = asked
     assert (url.host, url.path) == ("eodhd.com", "/api/eod-bulk-last-day/US")
     assert dict(url.params) == {"date": "2027-01-04", "fmt": "json", "api_token": KEY}
+
+
+def test_splits_land_in_a_folder_of_their_own_as_the_same_request_with_a_type(
+    archive: Path, provider: Provider
+) -> None:
+    provider(says(b"[]"))
+    call_command("capture", "splits", "--session", "2027-01-04", stdout=io.StringIO())
+    [capture] = landing.captures(archive, DATASETS["splits"])
+    assert capture.manifest.parent == archive / "splits" / "2027-01-04"
+    manifest = json.loads(capture.manifest.read_bytes())
+    assert manifest["dataset"] == "splits"
+    assert manifest["request"] == {
+        "provider": "eodhd",
+        "path": "/eod-bulk-last-day/US",
+        "params": {"date": "2027-01-04", "type": "splits", "fmt": "json"},
+    }
 
 
 @pytest.mark.parametrize(
