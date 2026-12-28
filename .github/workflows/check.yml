@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
 
-    # The same images, ports and logins as compose.yml.
+    # The same images, ports and logins as compose.stores.yml.
     services:
       postgres:
         image: docker.io/library/postgres:17.12-alpine

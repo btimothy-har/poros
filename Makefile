@@ -33,4 +33,4 @@ test:
 # which stop it when a helper that they name is missing.
 stores:
 	@mkdir -p var && echo '{}' > var/no-registry-logins.json
-	REGISTRY_AUTH_FILE=var/no-registry-logins.json podman compose up --detach --no-recreate --wait
+	REGISTRY_AUTH_FILE=var/no-registry-logins.json podman compose --file compose.stores.yml up --detach --no-recreate --wait
