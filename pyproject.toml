@@ -10,6 +10,7 @@ dependencies = [
     "clickhouse-connect==1.14.0",
     "django==6.1.4",
     "httpx==0.29.0",
+    "logfire==6.3.0",
     "psycopg[binary]==3.3.11",
 ]
 
