@@ -77,12 +77,18 @@ fi
 # 2. The old version makes way. A capture that runs is stopped: what it landed stays, and the next
 # run goes on from there.
 say "stopping what runs"
-old=$(podman ps -aq --filter "label=io.podman.compose.project=$project")
-if [ -n "$old" ]; then
+containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
+old=$(containers)
+# shellcheck disable=SC2086
+[ -z "$old" ] || podman stop --time 60 $old >>"$log" 2>&1 || fail "the old version could not be stopped"
+# podman can leave a container that others depend on, and still say that all went well. What stays
+# would run on in the new version, so this goes on until none is left.
+for _ in 1 2 3; do
+  old=$(containers)
   # shellcheck disable=SC2086
-  { podman stop --time 60 $old && podman rm --force --depend --ignore $old; } >>"$log" 2>&1 ||
-    fail "the old version could not be stopped"
-fi
+  [ -z "$old" ] || podman rm --force --depend --ignore $old >>"$log" 2>&1 || true
+done
+[ -z "$(containers)" ] || fail "the old version's containers could not be removed"
 podman rm --force --ignore poros-capture >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
