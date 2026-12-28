@@ -15,8 +15,9 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-One Python package, `poros`, and `deploy`, the stack that will run it on a server, are all there is so far. The package
-lands the whole market's daily bars and splits, and catches up on the sessions that are missing. `raw` and `identity` are still empty.
+One Python package, `poros`, and the stack that will run it on a server, `compose.yml` with `airflow`, are all there is
+so far. The package lands the whole market's daily bars and splits, and catches up on the sessions that are missing.
+`raw` and `identity` are still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
@@ -27,8 +28,9 @@ lands the whole market's daily bars and splits, and catches up on the sessions t
 | `poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
 | `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `poros/warehouse/providers` | A client for each data provider | None of the above |
-| `tests` | The tests, and the fixtures that reach the stores | |
-| `deploy` | The server's compose file, Airflow's DAG, the scripts of a deploy, the example env file and a stand-in for EODHD | Nothing of `poros`: the DAG starts its image |
+| `tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
+| `airflow` | Airflow's DAG, and the script that makes its database | Nothing of `poros`: the DAG starts its image |
+| `server` | The scripts that put a version on the server | Nothing of `poros` |
 
 **How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
 design:
@@ -55,10 +57,11 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Another dataset from the provider:** one more entry in `poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`.
 - **A new setting:** `poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
-  `deploy/compose.yml`, `deploy/server.env.example`, and the list in `deploy/dags/daily.py` that the task's container gets.
+  `compose.yml`, `server.env.example`, and the list in `airflow/dags/daily.py` that the task's container gets.
 
 ## Structure
 
+- **A top-level folder is named for the part it holds,** never for an activity.
 - **Imports run one way,** in the order of the map. `make imports` checks it.
 - **The EODHD client, the archive writer and the ID rules import no Django,** so they are tested without a database.
 - **Django is the only program that opens Poros's Postgres database.** It defines every table once, runs every migration,

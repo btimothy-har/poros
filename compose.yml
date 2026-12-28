@@ -1,34 +1,183 @@
-# The local stores for tests and development. Every working copy on this machine shares them.
-# The versions are repeated in .github/workflows/check.yml and deploy/compose.yml: change all three
-# together.
-name: poros
+# The server's stack. references/deploying.md says how to bring it up and what each part is for.
+#
+# Every value comes from the env file that `podman-compose --env-file` names. `:?` stops the whole
+# command, before any container, when a value is missing or the file is not there.
+#
+# `keep-id` makes a container's own user the account that runs podman, which is not root. So the
+# files under POROS_ROOT belong to that account.
+name: poros-server
+
+x-airflow: &airflow
+  # The Docker provider that the DAG uses is part of this image.
+  image: docker.io/apache/airflow:3.4.1
+  userns_mode: "keep-id:uid=50000,gid=0"
+  restart: always
+
+x-airflow-settings: &airflow-settings
+  AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DATABASE_PASSWORD:?is the env file there?}@postgres/airflow
+  AIRFLOW__CORE__EXECUTOR: LocalExecutor
+  AIRFLOW__CORE__AUTH_MANAGER: airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+  AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-api:8080/execution/
+  AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+  AIRFLOW__API__SECRET_KEY: ${AIRFLOW_SECRET_KEY:?is the env file there?}
+  AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY:?is the env file there?}
+  AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
+  # What airflow/dags/daily.py reads
+  POROS_CAPTURE_TIME: ${POROS_CAPTURE_TIME:-08:00}
+  POROS_CAPTURE_TIME_ZONE: ${POROS_CAPTURE_TIME_ZONE:-America/New_York}
+  POROS_IMAGE: ${POROS_IMAGE:-localhost/poros:dev}
+  POROS_ROOT: ${POROS_ROOT:?is the env file there?}
+
+# Written here and not read from the env file. A server's file can come from the same place as the
+# one on a developer's machine, which would then report as `prod`.
+x-logfire-environment: &logfire-environment prod
 
 services:
+  # The versions of the two stores are also in compose.stores.yml and .github/workflows/check.yml.
   postgres:
     image: docker.io/library/postgres:17.12-alpine
+    userns_mode: "keep-id:uid=70,gid=70"
+    restart: always
     environment:
       POSTGRES_USER: poros
-      POSTGRES_PASSWORD: poros
+      POSTGRES_PASSWORD: ${POROS_DATABASE_PASSWORD:?is the env file there?}
       POSTGRES_DB: poros
-    ports:
-      - "127.0.0.1:15432:5432"
+      AIRFLOW_DATABASE_PASSWORD: ${AIRFLOW_DATABASE_PASSWORD:?is the env file there?}
+    volumes:
+      - ${POROS_ROOT:?is the env file there?}/postgres:/var/lib/postgresql/data
+      # Runs once, when the folder above is empty.
+      - ./airflow/database.sh:/docker-entrypoint-initdb.d/airflow.sh:ro
     healthcheck:
       # Over TCP: while it initialises, Postgres answers on its socket only and then restarts.
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U poros"]
-      interval: 2s
+      interval: 5s
       timeout: 5s
       retries: 30
 
   clickhouse:
     image: docker.io/clickhouse/clickhouse-server:26.8.78.4-alpine
+    userns_mode: "keep-id:uid=101,gid=101"
+    restart: always
     environment:
       CLICKHOUSE_USER: poros
-      CLICKHOUSE_PASSWORD: poros
+      CLICKHOUSE_PASSWORD: ${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}
       CLICKHOUSE_DB: poros
-    ports:
-      - "127.0.0.1:18123:8123"
+    volumes:
+      - ${POROS_ROOT:?is the env file there?}/clickhouse:/var/lib/clickhouse
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8123/ping"]
-      interval: 2s
+      interval: 5s
       timeout: 5s
       retries: 30
+
+  # Airflow's screen, and the API that its other two containers report to. It migrates Airflow's
+  # database when it starts, so the others wait for it.
+  airflow-api:
+    <<: *airflow
+    command: api-server
+    environment:
+      <<: *airflow-settings
+      AIRFLOW__API__WORKERS: "1"
+      _AIRFLOW_DB_MIGRATE: "true"
+      _AIRFLOW_WWW_USER_CREATE: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?is the env file there?}
+    # The only port that is published, and on the machine itself only.
+    ports:
+      - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
+    volumes:
+      - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # Starts the runs and holds their tasks, each of which starts a Poros container.
+  airflow-scheduler:
+    <<: *airflow
+    command: scheduler
+    environment:
+      <<: *airflow-settings
+      AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
+      # What the DAG hands to the Poros container
+      EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
+      EODHD_BASE_URL: ${EODHD_BASE_URL:-}
+      POROS_CAPTURE_START: ${POROS_CAPTURE_START:-}
+      POROS_CAPTURE_MAX_REQUESTS: ${POROS_CAPTURE_MAX_REQUESTS:-}
+      LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
+      LOGFIRE_ENVIRONMENT: *logfire-environment
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
+      # Never read here. It makes sure that the folder is there for the task's container.
+      - ${POROS_ROOT:?is the env file there?}/archive:/archive:ro
+      # Whoever can use this socket can do all that the account can, so only this container has it.
+      - ${POROS_PODMAN_SOCKET:?is the env file there?}:/run/podman/podman.sock
+    # Where SELinux is on, it keeps containers from the socket. Elsewhere this does nothing.
+    security_opt:
+      - label=disable
+    depends_on:
+      airflow-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:8974/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+
+  # Reads the DAG's file. Airflow 3 has no scheduler without it.
+  airflow-dag-processor:
+    <<: *airflow
+    command: dag-processor
+    environment:
+      <<: *airflow-settings
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags:ro
+      - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
+    depends_on:
+      airflow-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "airflow jobs check --job-type DagProcessorJob --local"]
+      interval: 30s
+      timeout: 30s
+      retries: 10
+
+  # Not started with the rest: `run --rm poros migrate` and the like. The DAG's task starts a
+  # container of the same image by itself.
+  poros:
+    profiles: [commands]
+    image: ${POROS_IMAGE:-localhost/poros:dev}
+    build:
+      context: .
+      dockerfile: Containerfile
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    environment:
+      POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      POROS_CLICKHOUSE_URL: http://poros:${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}@clickhouse:8123/poros
+      EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
+      EODHD_BASE_URL: ${EODHD_BASE_URL:-}
+      POROS_CAPTURE_START: ${POROS_CAPTURE_START:-}
+      POROS_CAPTURE_MAX_REQUESTS: ${POROS_CAPTURE_MAX_REQUESTS:-}
+      LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
+      LOGFIRE_ENVIRONMENT: *logfire-environment
+    volumes:
+      - ${POROS_ROOT:?is the env file there?}/archive:/archive
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+networks:
+  default:
+    # airflow/dags/daily.py puts the task's container on it by this name.
+    name: poros-server
+
+# One pod would share one user mapping, and each container here needs its own.
+x-podman:
+  in_pod: false

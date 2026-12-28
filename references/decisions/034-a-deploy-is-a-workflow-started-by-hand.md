@@ -1,9 +1,9 @@
 ---
 status: active
-areas: [deploy, .github/workflows]
+areas: [server, .github/workflows]
 ---
 
-## 33. A deploy is a workflow started by hand, for a tag
+## 34. A deploy is a workflow started by hand, for a tag
 
 One GitHub Actions run builds a tag's image, publishes it and puts that version on the server. Going back is the same run
 with an older tag. The owner, on 28 December 2026: "our deploy should be a workflow running on github actions", and "the

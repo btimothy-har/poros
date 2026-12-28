@@ -1,6 +1,6 @@
 ---
 status: active
-areas: [deploy]
+areas: [airflow]
 ---
 
 ## 31. Separate containers in one compose file

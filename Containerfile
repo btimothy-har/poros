@@ -12,7 +12,7 @@ COPY poros poros
 RUN uv sync --frozen --no-dev --no-editable
 
 FROM docker.io/library/python:3.13-slim-trixie
-# deploy/ maps this number to the account that owns the archive, so change both together.
+# compose.yml maps this number to the account that owns the archive, so change both together.
 RUN useradd --uid 1000 --create-home poros
 COPY --from=build /opt/poros /opt/poros
 # Unbuffered, so that a task's log shows each line as it is printed.

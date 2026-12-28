@@ -1,21 +1,13 @@
 # Poros
 
-Poros is a paper-trading AI harness. The harness is the product: a model trades US shares on paper inside limits it cannot override, and the harness says plainly whether it has an edge. v1 is the thinnest loop that runs unattended and scores itself honestly.
+Poros is a paper-trading AI harness. A model trades US shares on paper inside limits it cannot override, and the harness says plainly whether it has an edge.
 
-## Goal and bar
+## Objectives
 
-- **The bar:** at least 12 months of forward paper trading, after all costs in SGD (Singapore dollars), with a Sharpe ratio above S&P 500 buy-and-hold and a drawdown no deeper than the index.
-- **“No edge” is a valid result.** So is “not the right time to trade”, which is scored like any other decision.
+- **Run unattended and score itself honestly.** v1 is the thinnest loop that does both.
+- **Clear the bar, or say that it didn't:** at least 12 months of forward paper trading, after all costs in SGD (Singapore dollars), with a Sharpe ratio above S&P 500 buy-and-hold and a drawdown no deeper than the index. “No edge” is a valid result.
 - **Only forward results count.** Backtests and replays prove mechanics, never edge.
-- **The stop rule:** an 18-month paper trial with a review at 9 months. If nothing clears the bar, strategy work stops.
-
-## Not goals
-
-A data warehouse for its own sake, a fixed strategy, intraday trading in v1, or live money. Earlier attempts failed on scope creep and on too much data, so data enters only when a seat (a decision-making role in the loop) or the scorecard needs it.
-
-## Where it stands
-
-As of 28 December 2026, one command, `poros capture`, fetches the daily bars and splits of the whole US market and keeps each response unchanged. With `--missing` it catches up on every session it doesn't have yet. A compose file brings up the stack that will run it every day on a server, tried so far on a Mac only. Nothing loads that data or trades yet. Poros is built in public.
+- **Stop when it's time:** an 18-month paper trial with a review at 9 months. If nothing clears the bar, strategy work stops.
 
 ## Documentation
 
