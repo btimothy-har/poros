@@ -5,7 +5,7 @@
 | Setting | Meaning |
 | --- | --- |
 | `LOGFIRE_TOKEN` | A write token of the Logfire project. Without one, nothing is sent and nothing fails |
-| `LOGFIRE_ENVIRONMENT` | Where the records come from: `local` unless set. **The server sets `server`,** the only one that the alerts look at |
+| `LOGFIRE_ENVIRONMENT` | Where the records come from: `dev`, `staging` or `prod`, and `dev` unless set. **The server sets `prod`,** the only one that the alerts look at |
 
 ## What is sent
 
@@ -54,7 +54,7 @@ Both run over Logfire's `records` table. The tests run these queries as they sta
 SELECT trace_id, start_timestamp, attributes->>'error' AS error
 FROM records
 WHERE service_name = 'poros'
-  AND deployment_environment = 'server'
+  AND deployment_environment = 'prod'
   AND span_name = 'capture run'
   AND attributes->>'result' = 'failed'
 ```
@@ -71,7 +71,7 @@ WHERE service_name = 'poros'
 SELECT count(*) AS good_runs
 FROM records
 WHERE service_name = 'poros'
-  AND deployment_environment = 'server'
+  AND deployment_environment = 'prod'
   AND span_name = 'capture run'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
@@ -88,7 +88,7 @@ It gives one row when there is no good run, also when nothing arrived at all, an
 
 Once, in Logfire's web app, by the project's owner. The free plan (Personal) has room for ten alerts and sends them by email only, to members of the organization.
 
-1. Create a project and a write token in it. The token goes into the server's settings as `LOGFIRE_TOKEN`, beside `LOGFIRE_ENVIRONMENT=server`.
+1. Create a project and a write token in it. The token goes into the server's settings as `LOGFIRE_TOKEN`, beside `LOGFIRE_ENVIRONMENT=prod`.
 2. Open **Alerts**, then **New alert**, then **Custom query**.
 3. Name it, paste the query, and set the three values from its table.
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.

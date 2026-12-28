@@ -76,13 +76,13 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
     capture("--missing")
 
     records = sent.records()
-    a_capture = {"name": "capture", "environment": "local", "session": "2027-01-08", "bytes": 6}
+    a_capture = {"name": "capture", "environment": "dev", "session": "2027-01-08", "bytes": 6}
     assert [fields(record) for record in records] == [
         {**a_capture, "dataset": "bars", "result": "ok"},
         {**a_capture, "dataset": "splits", "result": "ok"},
         {
             "name": "capture run",
-            "environment": "local",
+            "environment": "dev",
             "missing": True,
             "landed": 2,
             "still_missing": {"bars": 1, "splits": 1},
@@ -108,7 +108,7 @@ def test_a_failure_is_recorded_with_the_message_that_the_command_prints(
     provider(answer)
     assert capture("bars", "--session", "2027-01-08") == message
 
-    failed = {"environment": "local", "result": "failed", "error": message}
+    failed = {"environment": "dev", "result": "failed", "error": message}
     assert [fields(record) for record in sent.records()] == [
         {"name": "capture", "dataset": "bars", "session": "2027-01-08", **failed},
         {"name": "capture run", "missing": False, "landed": 0, **failed},
@@ -197,11 +197,11 @@ def alert(db: None, sent: Logfire) -> Callable[[str, int], list[tuple[Any, ...]]
 @pytest.mark.parametrize(
     ("answer", "environment", "hours_ago", "found"),
     [
-        pytest.param(lands, "server", 25, [], id="a good run"),
-        pytest.param(lands, "server", 27, [(0,)], id="a good run too long ago"),
-        pytest.param(refuses_splits, "server", 1, [(0,)], id="a failed run that landed a capture"),
-        pytest.param(lands, "local", 1, [(0,)], id="a good run elsewhere"),
-        pytest.param(None, "server", 1, [(0,)], id="no record at all"),
+        pytest.param(lands, "prod", 25, [], id="a good run"),
+        pytest.param(lands, "prod", 27, [(0,)], id="a good run too long ago"),
+        pytest.param(refuses_splits, "prod", 1, [(0,)], id="a failed run that landed a capture"),
+        pytest.param(lands, "dev", 1, [(0,)], id="a good run elsewhere"),
+        pytest.param(None, "prod", 1, [(0,)], id="no record at all"),
     ],
 )
 def test_the_alert_for_no_good_run_finds_something_unless_the_server_had_one_in_26_hours(
@@ -223,9 +223,9 @@ def test_the_alert_for_no_good_run_finds_something_unless_the_server_had_one_in_
 @pytest.mark.parametrize(
     ("answer", "environment", "found"),
     [
-        pytest.param(refuses, "server", ["bars for 2027-01-08: HTTP 403"], id="failed"),
-        pytest.param(refuses, "local", [], id="failed elsewhere"),
-        pytest.param(lands, "server", [], id="ended well"),
+        pytest.param(refuses, "prod", ["bars for 2027-01-08: HTTP 403"], id="failed"),
+        pytest.param(refuses, "dev", [], id="failed elsewhere"),
+        pytest.param(lands, "prod", [], id="ended well"),
     ],
 )
 def test_the_alert_for_a_failed_run_finds_the_servers_with_their_message(

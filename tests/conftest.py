@@ -128,7 +128,7 @@ def sent(settings: Settings) -> Logfire:
             thread.join()
     _logfire.requests.clear()
     settings.LOGFIRE_TOKEN = ""
-    settings.LOGFIRE_ENVIRONMENT = "local"
+    settings.LOGFIRE_ENVIRONMENT = "dev"
     return _logfire
 
 

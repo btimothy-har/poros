@@ -73,9 +73,9 @@ CAPTURE_MAX_REQUESTS = int(_max_requests) if _max_requests else None
 if CAPTURE_MAX_REQUESTS is not None and CAPTURE_MAX_REQUESTS < 0:
     raise ValueError("POROS_CAPTURE_MAX_REQUESTS must not be negative")
 
-# Pydantic Logfire. Without a token nothing is sent. The alerts look only at `server`.
+# Pydantic Logfire. Without a token nothing is sent. The alerts look only at `prod`.
 LOGFIRE_TOKEN = os.environ.get("LOGFIRE_TOKEN", "")
-LOGFIRE_ENVIRONMENT = os.environ.get("LOGFIRE_ENVIRONMENT") or "local"
+LOGFIRE_ENVIRONMENT = os.environ.get("LOGFIRE_ENVIRONMENT") or "dev"
 
 INSTALLED_APPS = ["poros.warehouse"]
 
