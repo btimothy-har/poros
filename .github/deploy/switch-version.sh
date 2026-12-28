@@ -4,8 +4,8 @@
 #
 #   switch-version.sh <version> <image> <folder with the version's files>
 #
-# Its output ends up in a public log, so it prints only its own words. What podman says goes to
-# deploy.log in the root folder.
+# Its output ends up in a public log, so it prints only its own words, and never a value from a file.
+# What podman says, and every error of the shell, goes to deploy.log in the root folder.
 set -euo pipefail
 umask 077
 
@@ -19,23 +19,35 @@ units=/nix/var/nix/profiles/drydock-app/share/systemd/user
 project=poros-server
 
 say() { echo "deploy: $*"; }
+told=no
 fail() {
   say "FAILED: $*"
+  told=yes
   exit 1
 }
+exec 2>/dev/null
+trap '[ $? = 0 ] || [ $told = yes ] || say "FAILED: something unexpected. deploy.log may say more"' EXIT
 
 # 1. All that can be checked while the old version still runs.
 [ -s "$secrets" ] || fail "the secrets file is missing or empty. drydock writes it: $secrets"
 [ -s "$settings" ] || fail "the settings file is missing or empty: $settings"
 grep -q '^POROS_CAPTURE_MAX_REQUESTS=' "$settings" ||
   fail "the settings file does not name POROS_CAPTURE_MAX_REQUESTS, and the first start captures at once"
-set -a
-# shellcheck disable=SC1090
-. "$settings"
-set +a
+# Read as text and never run, so a slip in the file is not taken for a command.
+number=0
+while IFS= read -r line || [ -n "$line" ]; do
+  number=$((number + 1))
+  [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
+  [[ $line =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || fail "line $number of the settings file is not NAME=value"
+  name=${BASH_REMATCH[1]}
+  value=${BASH_REMATCH[2]}
+  if [[ $value =~ ^\"(.*)\"$ || $value =~ ^\'(.*)\'$ ]]; then value=${BASH_REMATCH[1]}; fi
+  export "$name=$value"
+done <"$settings"
 [ -d "${POROS_ROOT:-}" ] || fail "POROS_ROOT in the settings file is not a folder"
 export POROS_IMAGE=$image
 log=$POROS_ROOT/deploy.log
+exec 2>>"$log"
 say "version $version. Details are in deploy.log in the root folder"
 echo "== $(date -u +%FT%TZ) $version" >>"$log"
 
@@ -54,7 +66,7 @@ if [ "$(podman info --format '{{.Host.ServiceIsRemote}}' 2>>"$log")" = false ] &
       systemctl --user enable --now podman.socket &&
       systemctl --user enable podman-restart.service
   } >>"$log" 2>&1 || fail "podman's socket could not be switched on"
-  [ -S "$POROS_PODMAN_SOCKET" ] || fail "podman's socket was switched on, and is not at $POROS_PODMAN_SOCKET"
+  [ -S "$POROS_PODMAN_SOCKET" ] || fail "podman's socket was switched on, and is not where podman says"
 fi
 
 # A variable that is exported wins over the file, so the settings win over the secrets.

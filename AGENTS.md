@@ -30,7 +30,8 @@ so far. The package lands the whole market's daily bars and splits, and catches 
 | `poros/warehouse/providers` | A client for each data provider | None of the above |
 | `tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
 | `airflow` | Airflow's DAG, and the script that makes its database | Nothing of `poros`: the DAG starts its image |
-| `server` | The scripts that put a version on the server | Nothing of `poros` |
+
+`.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
 **How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
 design:

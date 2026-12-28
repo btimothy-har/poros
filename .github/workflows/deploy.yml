@@ -38,7 +38,7 @@ jobs:
         with:
           persist-credentials: false
       - name: The tag's files
-        run: server/fetch-version.sh "$VERSION" version
+        run: .github/deploy/fetch-version.sh "$VERSION" version
       - name: Log in to GitHub's registry
         env:
           TOKEN: ${{ github.token }}
@@ -70,7 +70,7 @@ jobs:
         with:
           persist-credentials: false
       - name: The tag's files
-        run: server/fetch-version.sh "$VERSION" version
+        run: .github/deploy/fetch-version.sh "$VERSION" version
       - name: Join the tailnet
         uses: tailscale/github-action@064b10558093f38325e838ddea35486bdc6b1d5c # v4.4.0
         with:
@@ -84,4 +84,4 @@ jobs:
         env:
           POROS_SSH_KEY: ${{ secrets.POROS_SSH_KEY }}
           POROS_SSH_HOST: ${{ secrets.POROS_SSH_HOST }}
-        run: server/send-version.sh "$VERSION" "$IMAGE" version
+        run: .github/deploy/send-version.sh "$VERSION" "$IMAGE" version

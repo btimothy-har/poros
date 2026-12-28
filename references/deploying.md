@@ -12,7 +12,7 @@ part that runs on the server was tried on a Mac and on a throwaway Ubuntu machin
 gh workflow run deploy.yml --ref main -f version=v0.3.0
 ```
 
-**Going back is the same,** with the older tag. The workflow and [`server/switch-version.sh`](../server/switch-version.sh)
+**Going back is the same,** with the older tag. The workflow and [`.github/deploy/switch-version.sh`](../.github/deploy/switch-version.sh)
 always come from `main`, and the image and the stack's files from the tag. A tag from before the stack (`v0.2.0` and older) is
 refused, and so is anything that is not an existing `v` tag.
 
@@ -40,9 +40,11 @@ In this order. `<server>` is the server's name on the tailnet.
 1. **The app's account on the server.** `drydock app add <server> poros --private --port 18080` makes `app-poros`, its
    folder `/data/poros` and its login key, which goes into 1Password as `login key <server> poros`. The port is the one
    that Airflow's screen gets.
-2. **The secrets** in the 1Password Environment `poros`, by the names in [the table below](#where-each-value-lives). drydock
-   has to write them to `/run/drydock/secrets/app-poros/secrets.env`. drydock 0.5.0 has no command that gives an app its
-   Environment, so check that the file is there:
+2. **The secrets. This is the one step that cannot be done today, and the first deploy waits for it.** They are in the
+   1Password Environment `poros`, by the names in [the table below](#where-each-value-lives), and drydock is to write them
+   to `/run/drydock/secrets/app-poros/secrets.env`. drydock 0.5.0 cannot give an app its Environment yet. Poros has no
+   other way to deliver them, on purpose, and a deploy stops with a message while the file is missing. To see whether it
+   is there:
 
    ```sh
    ssh app-poros@<server> 'cut -d= -f1 /run/drydock/secrets/app-poros/secrets.env'   # the names, not the values
@@ -91,8 +93,9 @@ In this order. `<server>` is the server's name on the tailnet.
 protected branches deploy, and `main` is protected by a ruleset, which may not count. In the repository's **Settings**,
 **Environments**, **production**, change **Deployment branches** to **Selected branches and tags** and add `main`.
 
-**A server that was made anew** needs steps 1 and 2 again. `/data/poros` comes back with its volume, the settings
-included. The deploy switches podman's socket on itself, and lets the containers start again after a reboot.
+**A server that was made anew** needs steps 1 and 2 again, and a new `POROS_SSH_KEY`. `/data/poros` comes back with its volume,
+the settings included. The deploy switches podman's socket on itself, and lets the containers start
+again after a reboot.
 
 ## Where each value lives
 
@@ -174,7 +177,7 @@ folders that are missing.
 | `postgres` | Poros's and Airflow's databases, the record of past runs included |
 | `clickhouse` | ClickHouse's data |
 | `airflow-logs` | The log of each task |
-| `settings.env` | The plain settings, only on the server |
+| `settings.env` | The plain settings, only on the server. One `NAME=value` a line, read as text: nothing in it is run |
 | `release` | The files of the version that runs. Each deploy replaces them, and writes its name to `release-version` |
 | `deploy.log` | What podman said during the deploys |
 
@@ -193,8 +196,8 @@ not change it there.
 ## On a Mac
 
 [`compose.stand-in.yml`](../compose.stand-in.yml) adds a stand-in for EODHD to the stack,
-[`tests/stand_in/eodhd.py`](../tests/stand_in/eodhd.py). It answers invented rows to the example file's key and refuses any other, so no real call is made. Its containers and ports are apart from those of
-`make stores`.
+[`tests/stand_in/eodhd.py`](../tests/stand_in/eodhd.py). It answers invented rows to the example file's key and refuses
+any other, so no real call is made. Its containers and ports are apart from those of `make stores`.
 
 ```sh
 mkdir -p var && cp server.env.example var/server.env
@@ -213,7 +216,7 @@ stack down                                                                      
 If a pull stops because a registry login helper is missing, put `{}` in a file and name it in `REGISTRY_AUTH_FILE`, as
 `make stores` does.
 
-**To try the deploy itself,** give `server/switch-version.sh` a settings and a secrets file of your own through
+**To try the deploy itself,** give `.github/deploy/switch-version.sh` a settings and a secrets file of your own through
 `POROS_SETTINGS` and `POROS_SECRETS`, `POROS_STAND_IN=yes`, a version, an image that podman has already, and the
 repository's folder.
 

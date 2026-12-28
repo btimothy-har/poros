@@ -24,14 +24,15 @@ options=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout
 # shellcheck disable=SC2016
 remote='set -e; in=$(mktemp -d); trap "rm -rf $in" EXIT; tar -x -C "$in"; bash "$in/switch-version.sh"'
 status=0
-# ssh's own messages can hold the address, so they are dropped. The server's words come on stdout.
+# Errors can hold the address or a value, so ssh's and the server's are dropped. What the script on
+# the server has to say comes on stdout.
 # shellcheck disable=SC2029
 ssh "${options[@]}" "app-poros@$POROS_SSH_HOST" \
-  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\" 2>&1" \
+  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\"" \
   <"$work/send.tar" 2>/dev/null || status=$?
 if [ "$status" = 255 ]; then
   echo "::error::The server could not be reached, or refused the login. The reason is not shown, because this log is public."
 elif [ "$status" != 0 ]; then
-  echo "::error::The deploy failed on the server. Its last line says why."
+  echo "::error::The deploy failed on the server. The line above says why, or deploy.log on the server."
 fi
 exit "$status"
