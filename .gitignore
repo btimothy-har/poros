@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+*.env
 
 # Provider responses: the default archive, and landed or half-written files in any other folder
 /var/

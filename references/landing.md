@@ -10,7 +10,7 @@ uv run --env-file .env poros capture bars --session 2027-01-04    # one session,
 
 ## Keeping it up to date
 
-`--missing` is the nightly job and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet.
+`--missing` is the daily job ([deploying](deploying.md)) and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet.
 
 - **Landing is the only memory.** Each run works out what is missing from the folders, so a run that stopped halfway is carried on by the next one.
 - **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets).

@@ -103,6 +103,23 @@ def test_the_manifest_says_what_was_asked_when_and_what_arrived(
     assert dict(url.params) == {"date": "2027-01-04", "fmt": "json", "api_token": KEY}
 
 
+def test_the_request_goes_to_the_address_in_the_settings(
+    archive: Path, provider: Provider, settings: Settings
+) -> None:
+    asked: list[httpx.URL] = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request.url)
+        return httpx.Response(200, content=ROWS)
+
+    settings.EODHD_BASE_URL = "http://stand-in:8000/api"
+    provider(answer)
+    capture_bars()
+    [url] = asked
+    assert str(url.copy_with(query=None)) == "http://stand-in:8000/api/eod-bulk-last-day/US"
+    assert landing.captures(archive, BARS)
+
+
 def test_splits_land_in_a_folder_of_their_own_as_the_same_request_with_a_type(
     archive: Path, provider: Provider
 ) -> None:

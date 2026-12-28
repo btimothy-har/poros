@@ -47,9 +47,10 @@ def clickhouse() -> Iterator[Client]:
 
 @pytest.fixture
 def archive(settings: Settings, tmp_path: Path) -> Path:
-    """An archive of the test's own, and an invented key."""
+    """An archive of the test's own, an invented key, and EODHD's own address."""
     settings.ARCHIVE_DIR = tmp_path / "archive"
     settings.EODHD_API_KEY = KEY
+    settings.EODHD_BASE_URL = "https://eodhd.com/api"
     return tmp_path / "archive"
 
 
