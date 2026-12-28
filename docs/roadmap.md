@@ -76,7 +76,7 @@ Going live with real money is Brian's decision alone, and no ticket prepares it.
 
 - **Server and volume, yes.** `drydock server new poros-vm --region sgp --size vc2-6c-16gb --storage 100` covers both. The 6 vCPU, 16 GB plan is [US$80 a month](https://www.vultr.com/pricing/) at Vultr, the hosting provider. The volume’s price and its Singapore tier still need a look in the console.
 - **Keeping data across a rebuild, yes, in two commands.** The path that replaced a machine in place was removed on 24 Dec. Now `server destroy` keeps the volume by default, and `server new` with `--storage poros-vm-data` takes it back. The app then has to be added again, and it finds its own files. `--purge` is the flag that deletes the volume.
-- **Delivering an app’s secrets, no.** The server has a reader for them, but no drydock command says which secrets an app gets. The first deploy works around this by filling an env file from 1Password (a password manager) on the Mac and sending it over SSH. A drydock change can replace that later.
+- **Delivering an app’s secrets, no.** The server has a reader for them, but no drydock command says which secrets an app gets. The first deploy waits until drydock can write them from 1Password (a password manager), and Poros builds no delivery of its own.
 - **Backups, no.** Separate M1 backup work covers them.
 
 Name the server and the app differently (`poros-vm` and `poros`), since both names appear on the tailnet and could clash.

@@ -31,6 +31,8 @@ market's daily bars and splits, and catches up on the sessions that are missing.
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
 | `airflow` | Airflow's DAG, and the script that makes its database | Nothing of `poros`: the DAG starts its image |
 
+`.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
+
 **How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
 design:
 
@@ -120,7 +122,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
-| How does the server's stack come up, and what is in it? | [references/deploying.md](references/deploying.md) |
+| How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |
 | What comes next, and what is not decided? | [docs/roadmap.md](docs/roadmap.md) |

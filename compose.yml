@@ -11,7 +11,7 @@ x-airflow: &airflow
   # The Docker provider that the DAG uses is part of this image.
   image: docker.io/apache/airflow:3.4.1
   userns_mode: "keep-id:uid=50000,gid=0"
-  restart: unless-stopped
+  restart: always
 
 x-airflow-settings: &airflow-settings
   AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:${AIRFLOW_DATABASE_PASSWORD:?is the env file there?}@postgres/airflow
@@ -37,7 +37,7 @@ services:
   postgres:
     image: docker.io/library/postgres:17.12-alpine
     userns_mode: "keep-id:uid=70,gid=70"
-    restart: unless-stopped
+    restart: always
     environment:
       POSTGRES_USER: poros
       POSTGRES_PASSWORD: ${POROS_DATABASE_PASSWORD:?is the env file there?}
@@ -57,7 +57,7 @@ services:
   clickhouse:
     image: docker.io/clickhouse/clickhouse-server:26.8.78.4-alpine
     userns_mode: "keep-id:uid=101,gid=101"
-    restart: unless-stopped
+    restart: always
     environment:
       CLICKHOUSE_USER: poros
       CLICKHOUSE_PASSWORD: ${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}
