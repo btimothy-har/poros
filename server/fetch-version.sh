@@ -14,6 +14,6 @@ git fetch --quiet --depth 1 origin "+refs/tags/$tag:refs/tags/$tag" 2>/dev/null 
   refuse "There is no tag $tag."
 mkdir "$folder"
 git archive "refs/tags/$tag" | tar -x -C "$folder"
-for file in Containerfile deploy/compose.yml; do
-  [ -f "$folder/$file" ] || refuse "$tag has no $file, so it cannot run on the server."
+for file in Containerfile compose.yml airflow; do
+  [ -e "$folder/$file" ] || refuse "$tag has no $file, so it cannot run on the server."
 done

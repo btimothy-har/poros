@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Sends a version's stack to the server and has it run there, in one login:
-#   send.sh <version> <image> <folder with the version's files>
-# The version's `deploy` folder goes, and beside it today's on-server.sh.
+#   send-version.sh <version> <image> <folder with the version's files>
+# All of the version's files go, so that no list here has to follow where they are, and beside them
+# today's switch-version.sh.
 set -euo pipefail
 version=$1
 image=$2
@@ -12,8 +13,8 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 (umask 077 && printf '%s\n' "$POROS_SSH_KEY" >"$work/key")
 mkdir "$work/send"
-cp -R "$files/deploy" "$work/send/deploy"
-cp "$(dirname "$0")/on-server.sh" "$work/send/on-server.sh"
+cp -R "$files" "$work/send/version"
+cp "$(dirname "$0")/switch-version.sh" "$work/send/"
 tar -c -C "$work/send" -f "$work/send.tar" .
 
 # The tailnet already proves which machine answers, so a host key that is new is taken.
@@ -21,12 +22,12 @@ options=(-i "$work/key" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout
   -o ServerAliveInterval=15 -o StrictHostKeyChecking=accept-new
   -o "UserKnownHostsFile=$work/known_hosts")
 # shellcheck disable=SC2016
-remote='set -e; in=$(mktemp -d); trap "rm -rf $in" EXIT; tar -x -C "$in"; bash "$in/on-server.sh"'
+remote='set -e; in=$(mktemp -d); trap "rm -rf $in" EXIT; tar -x -C "$in"; bash "$in/switch-version.sh"'
 status=0
 # ssh's own messages can hold the address, so they are dropped. The server's words come on stdout.
 # shellcheck disable=SC2029
 ssh "${options[@]}" "app-poros@$POROS_SSH_HOST" \
-  "$remote $(printf '%q %q' "$version" "$image") \"\$in\" 2>&1" \
+  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\" 2>&1" \
   <"$work/send.tar" 2>/dev/null || status=$?
 if [ "$status" = 255 ]; then
   echo "::error::The server could not be reached, or refused the login. The reason is not shown, because this log is public."

@@ -2,7 +2,7 @@
 # Puts one version of the stack in place of the one that runs. .github/workflows/deploy.yml sends
 # it to the server and runs it there, and it comes from main also when the version is an older one.
 #
-#   on-server.sh <version> <image> <folder that holds the version's deploy/>
+#   switch-version.sh <version> <image> <folder with the version's files>
 #
 # Its output ends up in a public log, so it prints only its own words. What podman says goes to
 # deploy.log in the root folder.
@@ -59,9 +59,9 @@ fi
 
 # A variable that is exported wins over the file, so the settings win over the secrets.
 compose_in() {
-  compose=(podman-compose --env-file "$secrets" -f "$1/deploy/compose.yml")
+  compose=(podman-compose --env-file "$secrets" -f "$1/compose.yml")
   # For a trial on a Mac
-  if [ "${POROS_STAND_IN:-}" = yes ]; then compose+=(-f "$1/deploy/stand-in/compose.yml"); fi
+  if [ "${POROS_STAND_IN:-}" = yes ]; then compose+=(-f "$1/compose.stand-in.yml"); fi
 }
 compose_in "$files"
 if ! checked=$("${compose[@]}" config --quiet 2>&1); then
@@ -85,9 +85,8 @@ if [ -n "$old" ]; then
 fi
 podman rm --force --ignore poros-capture >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
-mkdir "$POROS_ROOT/release"
-cp -R "$files/deploy" "$POROS_ROOT/release/deploy"
-echo "$version" >"$POROS_ROOT/release/version"
+cp -R "$files" "$POROS_ROOT/release"
+echo "$version" >"$POROS_ROOT/release-version"
 compose_in "$POROS_ROOT/release"
 
 # 3. The new version.
