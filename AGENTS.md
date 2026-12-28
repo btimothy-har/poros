@@ -15,8 +15,8 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-One Python package, `poros`, is all there is so far. It can land a session's daily bars, and `raw` and
-`identity` are still empty.
+One Python package, `poros`, is all there is so far. It lands the whole market's daily bars and splits,
+and catches up on the sessions that are missing. `raw` and `identity` are still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |

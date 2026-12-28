@@ -5,6 +5,7 @@
 
 import hashlib
 import os
+from datetime import date
 from pathlib import Path
 from typing import Any
 from urllib.parse import SplitResult, unquote, urlsplit
@@ -64,6 +65,13 @@ CLICKHOUSE: dict[str, Any] = {
 ARCHIVE_DIR = BASE_DIR / (os.environ.get("POROS_ARCHIVE_DIR") or "var/archive")
 
 EODHD_API_KEY = os.environ.get("EODHD_API_KEY", "")
+
+# `poros capture --missing`: the first day it fetches, and how many requests one run may make.
+CAPTURE_START = date.fromisoformat(os.environ.get("POROS_CAPTURE_START") or "2005-01-03")
+_max_requests = os.environ.get("POROS_CAPTURE_MAX_REQUESTS")
+CAPTURE_MAX_REQUESTS = int(_max_requests) if _max_requests else None
+if CAPTURE_MAX_REQUESTS is not None and CAPTURE_MAX_REQUESTS < 0:
+    raise ValueError("POROS_CAPTURE_MAX_REQUESTS must not be negative")
 
 INSTALLED_APPS = ["poros.warehouse"]
 

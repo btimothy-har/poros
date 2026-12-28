@@ -3,8 +3,23 @@
 Landing is where every provider response is kept, unchanged. `poros capture` writes it and never reads a response's content. Everything downstream is rebuilt from it, so its layout is fixed for good.
 
 ```sh
-uv run --env-file .env poros capture bars --session 2027-01-04
+uv run --env-file .env poros capture --missing                    # every dataset, every session not here yet
+uv run --env-file .env poros capture bars --missing               # the same, for one dataset
+uv run --env-file .env poros capture bars --session 2027-01-04    # one session, also when it is here already
 ```
+
+## Keeping it up to date
+
+`--missing` is the nightly job and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet.
+
+- **Landing is the only memory.** Each run works out what is missing from the folders, so a run that stopped halfway is carried on by the next one.
+- **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets).
+- **`POROS_CAPTURE_MAX_REQUESTS` caps one run.** A run that reaches it ends without an error. Unless it is set, there is no limit.
+- **A failure stops the run,** and the command fails. What had landed stays.
+- **Holidays are asked for too,** since capture has no calendar. The answer is landed like any other, and so is an empty one.
+- **A session that has a capture is never fetched again by `--missing`,** whatever the answer held. `--session` does fetch it again, and adds another pair.
+
+Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits`.
 
 ## Layout
 
@@ -77,7 +92,7 @@ for capture in captures(settings.ARCHIVE_DIR, DATASETS["bars"]):
 - `captures` lists a dataset's captures in the order they arrived, oldest first, across all sessions. It reads only folder and file names. Each has a `session`, an `arrived_at`, and the paths `response` and `manifest`.
 - `load` returns the uncompressed bytes. It raises `LandingError` when they do not match `content_sha256`.
 
-**The session is what was asked for, not what the rows are.** EODHD can answer a day without trading with another day's rows, so a loader has to check the date in each row.
+**The session is what was asked for, not what the rows are.** Every weekday is asked for, holidays included, and EODHD can answer a day without trading with another day's rows. So a loader has to check the date in each row, and may find the same rows under two sessions.
 
 ## Datasets
 
@@ -86,6 +101,7 @@ The list is in `poros/warehouse/capture/datasets.py`. Another dataset is one mor
 | Dataset | Request | Holds |
 | --- | --- | --- |
 | `bars` | EODHD `/eod-bulk-last-day/US` with `date` and `fmt=json` | The whole US market's daily bars for one session |
+| `splits` | The same, with `type=splits` | The whole US market's splits for one session |
 
 ## Where it can live
 
