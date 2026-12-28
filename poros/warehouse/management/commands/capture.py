@@ -1,9 +1,14 @@
+import time
 from argparse import ArgumentParser
 from collections import Counter
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
+from importlib.metadata import version
 from typing import Any
 from zoneinfo import ZoneInfo
 
+import logfire
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
@@ -36,14 +41,16 @@ class Command(BaseCommand):
 
     def handle(self, *_args: Any, **options: Any) -> None:
         name, session = options["dataset"], options["session"]
-        if options["missing"]:
-            self._capture_missing([DATASETS[name]] if name else list(DATASETS.values()))
-        elif name:
-            self._capture(DATASETS[name], session)
-        else:
-            raise CommandError("--session needs a dataset")
+        _configure_logfire()
+        with _recorded("capture run", missing=options["missing"], landed=0) as run:
+            if options["missing"]:
+                self._capture_missing([DATASETS[name]] if name else list(DATASETS.values()), run)
+            elif name:
+                self._capture(DATASETS[name], session, run)
+            else:
+                raise CommandError("--session needs a dataset")
 
-    def _capture_missing(self, datasets: list[Dataset]) -> None:
+    def _capture_missing(self, datasets: list[Dataset], run: dict[str, Any]) -> None:
         """Landing is the only memory: what is missing is read from its folders each time."""
         yesterday = datetime.now(_NEW_YORK).date() - timedelta(days=1)
         age = (yesterday - settings.CAPTURE_START).days
@@ -61,15 +68,22 @@ class Command(BaseCommand):
             if (dataset.name, session) not in landed
         ]
 
-        fetched = missing[: settings.CAPTURE_MAX_REQUESTS]
-        for dataset, session in fetched:
-            self._capture(dataset, session)
+        due = Counter(dataset.name for dataset, _ in missing)
+        left = run["still_missing"] = {dataset.name: due[dataset.name] for dataset in datasets}
+        for dataset, session in missing[: settings.CAPTURE_MAX_REQUESTS]:
+            self._capture(dataset, session, run)
+            left[dataset.name] -= 1
 
-        left = Counter(dataset.name for dataset, _ in missing[len(fetched) :])
-        still = ", ".join(f"{left[dataset.name]} of {dataset.name}" for dataset in datasets)
-        self.stdout.write(f"landed {len(fetched)}, sessions still missing: {still}")
+        still = ", ".join(f"{count} of {name}" for name, count in left.items())
+        self.stdout.write(f"landed {run['landed']}, sessions still missing: {still}")
 
-    def _capture(self, dataset: Dataset, session: date) -> None:
+    def _capture(self, dataset: Dataset, session: date, run: dict[str, Any]) -> None:
+        with _recorded("capture", dataset=dataset.name, session=session.isoformat()) as record:
+            record["bytes"] = self._fetch_and_land(dataset, session)
+        run["landed"] += 1
+
+    def _fetch_and_land(self, dataset: Dataset, session: date) -> int:
+        """Return the size of the response."""
         params = {"date": session.isoformat(), **dataset.params}
         requested_at = datetime.now(UTC)
         try:
@@ -88,3 +102,45 @@ class Command(BaseCommand):
         self.stdout.write(
             f"{dataset.name} for {session}: {len(content)} bytes in {capture.response}"
         )
+        return len(content)
+
+
+def _configure_logfire() -> None:
+    """Send this process's records when there is a token. No automatic tracing is switched on."""
+    logfire.configure(
+        send_to_logfire=bool(settings.LOGFIRE_TOKEN),
+        token=settings.LOGFIRE_TOKEN or None,
+        service_name="poros",
+        service_version=version("poros"),
+        environment=settings.LOGFIRE_ENVIRONMENT,
+        console=False,
+        metrics=False,
+        inspect_arguments=False,
+        # Logfire takes the word "session" for a login's, and would blank out the trading day.
+        scrubbing=logfire.ScrubbingOptions(
+            callback=lambda match: match.value if match.pattern_match[0] == "session" else None
+        ),
+    )
+
+
+@contextmanager
+def _recorded(name: str, **fields: Any) -> Iterator[dict[str, Any]]:
+    """Send one record when the block ends, however it ends, with the fields it has by then.
+
+    It is not a Logfire span, which would attach an exception with its traceback and its causes.
+    """
+    started = time.monotonic()
+    fields["result"] = "failed"
+    try:
+        yield fields
+        fields["result"] = "ok"
+    except CommandError as error:
+        fields["error"] = str(error)
+        raise
+    except BaseException as error:
+        # Only the command's own messages are known to be safe to send.
+        fields["error"] = type(error).__name__
+        raise
+    finally:
+        fields["seconds"] = round(time.monotonic() - started, 3)
+        logfire.log("info" if fields["result"] == "ok" else "error", name, fields)

@@ -1,0 +1,97 @@
+# Observability
+
+`poros capture` sends records of its runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and two alerts there watch the server's (decision [31](decisions/031-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+
+| Setting | Meaning |
+| --- | --- |
+| `LOGFIRE_TOKEN` | A write token of the Logfire project. Without one, nothing is sent and nothing fails |
+| `LOGFIRE_ENVIRONMENT` | Where the records come from: `local` unless set. **The server sets `server`,** the only one that the alerts look at |
+
+## What is sent
+
+Each record is sent when its run or capture ends, however it ends. A process that is killed sends none for what was still running, which the second alert is for.
+
+| Field | In `capture run` | In `capture` |
+| --- | --- | --- |
+| `missing` | Whether it was `--missing`, or else one session | |
+| `landed` | How many captures landed | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1}`. Only with `--missing` | |
+| `dataset`, `session` | | What was asked for |
+| `bytes` | | Size of the response, once it has landed |
+| `seconds` | How long it took | How long it took |
+| `result` | `ok` or `failed` | `ok` or `failed` |
+| `error` | Only on a failure, see below | Only on a failure, see below |
+
+`error` is the message that the command prints, such as `bars for 2027-01-04: HTTP 403`. For an error that is not the command's own, such as a full disk, it is only the error's type.
+
+Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
+
+**When Logfire cannot be reached,** capture runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although capture is well.
+
+## What is never sent
+
+**The key, an address, a header, or anything the provider said.** EODHD takes its key in the address, so:
+
+- **No automatic tracing is switched on,** of HTTP or of anything else. Never call one of Logfire's `instrument_` functions for `httpx`.
+- **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
+- **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
+
+`tests/test_capture_records.py` checks this over every byte that would have been sent.
+
+## The alerts
+
+Both run over Logfire's `records` table. The tests run these queries as they stand here.
+
+### A capture run failed
+
+| Setting | Value |
+| --- | --- |
+| Check every | 1 hour |
+| Look at rows from | The last hour |
+| Notify | On every check with rows |
+
+```sql
+SELECT trace_id, start_timestamp, attributes->>'error' AS error
+FROM records
+WHERE service_name = 'poros'
+  AND deployment_environment = 'server'
+  AND span_name = 'capture run'
+  AND attributes->>'result' = 'failed'
+```
+
+### No good capture run in 26 hours
+
+| Setting | Value |
+| --- | --- |
+| Check every | 12 hours |
+| Look at rows from | The last 2 days |
+| Notify | On every check with rows |
+
+```sql
+SELECT count(*) AS good_runs
+FROM records
+WHERE service_name = 'poros'
+  AND deployment_environment = 'server'
+  AND span_name = 'capture run'
+  AND attributes->>'result' = 'ok'
+  AND start_timestamp > now() - interval '26 hours'
+HAVING count(*) = 0
+```
+
+It gives one row when there is no good run, also when nothing arrived at all, and no row when there is one.
+
+- **The query counts the 26 hours itself,** and the window only has to be longer.
+- **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
+- **The server has to run capture every day,** weekends too. After a day without a run, it fires.
+
+## Creating them
+
+Once, in Logfire's web app, by the project's owner. The free plan (Personal) has room for ten alerts and sends them by email only, to members of the organization.
+
+1. Create a project and a write token in it. The token goes into the server's settings as `LOGFIRE_TOKEN`, beside `LOGFIRE_ENVIRONMENT=server`.
+2. Open **Alerts**, then **New alert**, then **Custom query**.
+3. Name it, paste the query, and set the three values from its table.
+4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
+5. Choose **Create alert**, and do the same for the other one.
+
+**To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.
