@@ -1,8 +1,8 @@
 # Architecture
 
-How Poros is meant to work. Only the empty frame is built, so read the present tense as the design. The rules that hold
-while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what is
-still open in the [roadmap](../docs/roadmap.md).
+How Poros is meant to work. Only landing a session's daily bars is built ([landing](landing.md)), so read the present
+tense as the design. The rules that hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the
+decisions](decisions/README.md), and what is still open in the [roadmap](../docs/roadmap.md).
 
 ## The loop
 
@@ -54,8 +54,10 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 
 - **Capture** is a fixed list of plain requests. One that fails fails the run
   (decision [23](decisions/023-capture-is-a-fixed-list-of-requests.md)).
-- **v1 fetches four things:** daily bars and daily splits for the whole market, the trading calendar, and past bars and
-  splits once for each member (decision [24](decisions/024-raw-is-wide-and-models-are-narrow.md)).
+- **v1 fetches three things:** daily bars and daily splits for the whole market, from about 2005 on, and the trading
+  calendar (decisions [24](decisions/024-raw-is-wide-and-models-are-narrow.md) and
+  [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md)).
+- **History comes through the same daily requests,** one past session at a time, by the daily job catching up.
 - **The trading calendar** comes from EODHD's exchange details.
 - **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
@@ -82,7 +84,7 @@ Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 
 - **Raw tables are keyed by the provider's code, not by `security_id`.** An ID can move when securities merge or a
   ticker is reused, and raw rows are never updated. The dbt models do the lookup.
-- **A replayed session cannot use the "known at the time" filter.** All history will be fetched in one go early in 2027,
-  so that filter would hide every session before it. How silver serves both live runs and replays is open.
+- **A replayed session cannot use the "known at the time" filter.** History is fetched long after its sessions, from
+  early 2027, so that filter would hide all of it. How silver serves both live runs and replays is open.
 - **A security ID starts when its name is admitted.** Every bar before that has no ID version of its own, so dates
   before a code's first version belong to that first version.

@@ -15,20 +15,22 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-One Python package, `poros`, is all there is so far. Most of its folders are still empty.
+One Python package, `poros`, is all there is so far. It can land a session's daily bars, and `raw` and
+`identity` are still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `poros/project` | Django's settings and the `poros` command | |
 | `poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `poros/warehouse/management` | The commands, such as `poros capture` will be | All below |
+| `poros/warehouse/management` | The commands, such as `poros capture` | All below |
 | `poros/warehouse/identity` | Security IDs | `raw` and below |
 | `poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
 | `poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `poros/warehouse/providers` | A client for each data provider | None of the above |
 | `tests` | The tests, and the fixtures that reach the stores | |
 
-**How a session's prices get from the provider to a seat.** This is the design, and most of it is not built:
+**How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
+design:
 
 ```text
 poros/warehouse/management   a command starts it
@@ -49,7 +51,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
 
 **Where a change goes, by example:**
 
-- **Another dataset from the provider:** one more entry in the fixed list in `capture`, and a loader in `raw`.
+- **Another dataset from the provider:** one more entry in `poros/warehouse/capture/datasets.py`, its row in
+  `references/landing.md`, and a loader in `raw`.
 - **A new setting:** `poros/project/settings.py`, and a line in `.env.example`.
 
 ## Structure

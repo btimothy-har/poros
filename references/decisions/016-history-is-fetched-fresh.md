@@ -1,6 +1,6 @@
 ---
 status: active
-amended_by: [24, 26]
+amended_by: [24, 26, 30]
 ---
 
 ## 16. History is fetched fresh

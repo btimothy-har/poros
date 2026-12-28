@@ -2,13 +2,14 @@
 status: active
 areas: [poros/warehouse/capture, poros/warehouse/raw]
 amends: [16]
+amended_by: [30]
 ---
 
 ## 24. Raw is wide, and models are narrow
 
-The whole market's daily bars and splits are landed and typed, and only the universe is modelled. So the whole-market capture of
-decision 16 stops at bronze. The owner: "we would still grab all the raw data / closing prices for the universe, but
-we'd only model the ones that we care about".
+The whole market's daily bars and splits are landed and typed, and only the universe is modelled. So the whole-market
+capture of decision 16 stops at bronze. The owner: "we would still grab all the raw data / closing prices for the
+universe, but we'd only model the ones that we care about".
 
 Symbol lists and symbol changes are not fetched at all in v1.
 
@@ -20,5 +21,5 @@ Symbol lists and symbol changes are not fetched at all in v1.
   unreliable ones (decision 25). EODHD's delisted list and its history of renames are cumulative, so they can be fetched
   whole on the day they are wanted.
 - **Cost:** bronze holds rows that nobody reads, warrants and funds among them. A name outside the universe has no ID,
-  only the provider's code. If IDs
-  are ever built for the whole market, that starts from the codes seen in the bars, not from a daily record of the lists.
+  only the provider's code. If IDs are ever built for the whole market, that starts from the codes seen in the bars, not
+  from a daily record of the lists.
