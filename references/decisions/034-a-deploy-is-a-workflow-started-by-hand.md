@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [.github/workflows, .github/deploy]
+amended_by: [36]
 ---
 
 ## 34. A deploy is a workflow started by hand, for a tag

@@ -10,11 +10,11 @@ uv run --project core --env-file .env poros capture bars --session 2027-01-04   
 
 ## Keeping it up to date
 
-`--missing` is the daily job ([deploying](deploying.md)) and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet.
+`--missing` is the daily job ([deploying](deploying.md)) and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set, and always in the daily job) up to the day before today in New York that has no capture yet.
 
 - **Landing is the only memory.** Each run works out what is missing from the folders, so a run that stopped halfway is carried on by the next one.
 - **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets).
-- **`POROS_CAPTURE_MAX_REQUESTS` caps one run.** A run that reaches it ends without an error. Unless it is set, there is no limit.
+- **`POROS_CAPTURE_MAX_REQUESTS` caps one run.** A run that reaches it ends without an error. Unless it is set, there is no limit. The daily job's cap is in [its DAG](deploying.md#the-dag), and is no setting of the server.
 - **A failure stops the run,** and the command fails. What had landed stays.
 - **Holidays are asked for too,** since capture has no calendar. The answer is landed like any other, and so is an empty one.
 - **A session that has a capture is never fetched again by `--missing`,** whatever the answer held. `--session` does fetch it again, and adds another pair.

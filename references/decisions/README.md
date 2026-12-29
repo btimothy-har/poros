@@ -11,7 +11,7 @@ Not a decision, and where it goes instead:
 - **What a word or a name means:** in the [glossary](../glossary.md).
 - **What is not settled:** in no file here. It is an open question in the [roadmap](../../docs/roadmap.md).
 
-Brian, the project's owner, made all of these. They were settled between 16 and 28 December 2026 and written down
+Brian, the project's owner, made all of these. They were settled between 16 and 30 December 2026 and written down
 afterwards, from a list that often gave no reason. **Where a record has no reason, alternative or cost, none was written
 down.** Ask Brian, and do not guess one.
 
@@ -87,6 +87,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 31. [Separate containers in one compose file](031-separate-containers-in-one-compose-file.md): `airflow`
 - 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `core/poros/warehouse/management`
 - 34. [A deploy is a workflow started by hand, for a tag](034-a-deploy-is-a-workflow-started-by-hand.md): `.github/workflows`, `.github/deploy`
+- 36. [The server has one env file, and the daily run's schedule and limits are code](036-one-env-file-and-the-daily-run-in-code.md): `.github/workflows`, `.github/deploy`, `airflow`
 
 ### The trading side
 

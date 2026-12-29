@@ -25,9 +25,9 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 
 | Topic | Question | Starting point | Needed for |
 | --- | --- | --- | --- |
-| Loop timing | When does the daily run start? | 08:00 New York time: 21:00 SGT (Singapore time), or 20:00 SGT in US summer time. It is before the open all year, and the previous session’s data has had the night to settle. The time is read from the settings file, so that part can be built before this is settled | Scheduling the daily run |
+| Loop timing | When does the daily run start? | 08:00 New York time: 21:00 SGT (Singapore time), or 20:00 SGT in US summer time. It is before the open all year, and the previous session’s data has had the night to settle. This is what the DAG says now, and another time is a new version | Scheduling the daily run |
 | News from M1 | Do we store news before any seat reads it? | Yes, capture only. EODHD’s [pricing page](https://eodhd.com/pricing) lists news on every plan, the current one included, at 5 calls a request. One real call would confirm it | News capture |
-| Server | Do Vultr’s price and its Singapore volume tier hold, and does the tailnet work? | About US$85 a month for the VM and the volume. The first deploy works around drydock’s missing secrets delivery ([below](#what-drydock-can-do-for-m0)) | The first deploy |
+| Server | Do Vultr’s price and its Singapore volume tier hold, and does the tailnet work? | About US$85 a month for the VM and the volume. drydock delivers the app’s secrets since its version 0.6.0 ([below](#what-drydock-can-do-for-m0)) | The first deploy |
 | dbt | dbt v2, or the Python adapter? | None yet | The first dbt model |
 | Admission checks | Which checks does a name pass before it is admitted to the universe? | None yet | Admitting the S&P 500 |
 | Two reads in silver | How does silver serve both live runs and replays? | Two reads: as known at a moment for live runs, and as dated to it for replays. History is fetched long after its sessions, so a filter on what was known would hide all of it | The first silver model |
@@ -72,14 +72,14 @@ Going live with real money is Brian's decision alone, and no ticket prepares it.
 
 ## What drydock can do for M0
 
-[drydock](https://github.com/btimothy-har/drydock) is a separate tool that supplies the bare server. This is read from its code at version 0.5.0 (commit `0284a01`) in late December 2026. Nothing was run, and whether the VM exists was not checked.
+[drydock](https://github.com/btimothy-har/drydock) is a separate tool that supplies the bare server. This is read from its code at version 0.5.0 (commit `0284a01`) in late December 2026. Nothing was run, and whether the VM exists was not checked. The part on secrets is from its [guide](https://github.com/btimothy-har/drydock/blob/v0.6.0/docs/secrets.md) at version 0.6.0.
 
 - **Server and volume, yes.** `drydock server new poros-vm --region sgp --size vc2-6c-16gb --storage 100` covers both. The 6 vCPU, 16 GB plan is [US$80 a month](https://www.vultr.com/pricing/) at Vultr, the hosting provider. The volume’s price and its Singapore tier still need a look in the console.
 - **Keeping data across a rebuild, yes, in two commands.** The path that replaced a machine in place was removed on 24 Dec. Now `server destroy` keeps the volume by default, and `server new` with `--storage poros-vm-data` takes it back. The app then has to be added again, and it finds its own files. `--purge` is the flag that deletes the volume.
-- **Delivering an app’s secrets, no.** The server has a reader for them, but no drydock command says which secrets an app gets. The first deploy waits until drydock can write them from 1Password (a password manager), and Poros builds no delivery of its own.
+- **Delivering an app’s secrets, yes, since 0.6.0.** The server reads the app’s own Environment in 1Password (a password manager) and writes it to a file that only the app’s account can read. The server’s Environment is `poros-production`, and Poros builds no delivery of its own ([deploying](../references/deploying.md#before-the-first-deploy)).
 - **Backups, no.** Separate M1 backup work covers them.
 
-Name the server and the app differently (`poros-vm` and `poros`), since both names appear on the tailnet and could clash.
+Name the server and the app differently, since both names appear on the tailnet and could clash.
 
 ## Later phases
 
