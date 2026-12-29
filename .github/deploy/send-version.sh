@@ -2,16 +2,17 @@
 # Sends a version's stack to the server and has it run there, in one login:
 #   send-version.sh <version> <image> <folder with the version's files>
 # All of the version's files go, so that no list here has to follow where they are, and beside them
-# today's switch-version.sh.
+# today's switch-version.sh. Where they go, and which env file the server has, comes from the
+# environment.
 set -euo pipefail
 version=$1
 image=$2
 files=$3
-: "${POROS_SSH_KEY:?}" "${POROS_SSH_HOST:?}"
+: "${DEPLOY_SSH_KEY:?}" "${DEPLOY_HOST:?}" "${DEPLOY_SSH_USER:?}" "${ENVIRONMENT_CONFIG_FILE:?}"
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-(umask 077 && printf '%s\n' "$POROS_SSH_KEY" >"$work/key")
+(umask 077 && printf '%s\n' "$DEPLOY_SSH_KEY" >"$work/key")
 mkdir "$work/send"
 cp -R "$files" "$work/send/version"
 cp "$(dirname "$0")/switch-version.sh" "$work/send/"
@@ -27,8 +28,8 @@ status=0
 # Errors can hold the address or a value, so ssh's and the server's are dropped. What the script on
 # the server has to say comes on stdout.
 # shellcheck disable=SC2029
-ssh "${options[@]}" "app-poros@$POROS_SSH_HOST" \
-  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\"" \
+ssh "${options[@]}" "$DEPLOY_SSH_USER@$DEPLOY_HOST" \
+  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\" $(printf '%q' "$ENVIRONMENT_CONFIG_FILE")" \
   <"$work/send.tar" 2>/dev/null || status=$?
 if [ "$status" = 255 ]; then
   echo "::error::The server could not be reached, or refused the login. The reason is not shown, because this log is public."

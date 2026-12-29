@@ -2,9 +2,10 @@
 # Puts one version of the stack in place of the one that runs. .github/workflows/deploy.yml sends
 # it to the server and runs it there, and it comes from main also when the version is an older one.
 #
-#   switch-version.sh <version> <image> <folder with the version's files>
+#   switch-version.sh <version> <image> <folder with the version's files> <the server's env file>
 #
-# Its output ends up in a public log, so it prints only its own words, and never a value from a file.
+# Its output ends up in a public log, so it prints only its own words, and never a value from the
+# env file, nor its path.
 # What podman says, and every error of the shell, goes to deploy.log in the root folder.
 set -euo pipefail
 umask 077
@@ -12,8 +13,7 @@ umask 077
 version=$1
 image=$2
 files=$3
-settings=${POROS_SETTINGS:-/data/poros/settings.env}
-secrets=${POROS_SECRETS:-/run/drydock/secrets/app-poros/secrets.env}
+env_file=$4
 wait_seconds=${POROS_DEPLOY_WAIT:-300}
 units=/nix/var/nix/profiles/drydock-app/share/systemd/user
 project=poros-server
@@ -29,36 +29,37 @@ exec 2>/dev/null
 trap '[ $? = 0 ] || [ $told = yes ] || say "FAILED: something unexpected. deploy.log may say more"' EXIT
 
 # 1. All that can be checked while the old version still runs.
-[ -s "$secrets" ] || fail "the secrets file is missing or empty. drydock writes it: $secrets"
-[ -s "$settings" ] || fail "the settings file is missing or empty: $settings"
-grep -q '^POROS_CAPTURE_MAX_REQUESTS=' "$settings" ||
-  fail "the settings file does not name POROS_CAPTURE_MAX_REQUESTS, and a first start can capture at once"
-# Read as text and never run, so a slip in the file is not taken for a command.
-number=0
+[ -s "$env_file" ] && [ -r "$env_file" ] ||
+  fail "the env file is missing, empty or not readable. drydock writes it, and its path is the secret ENVIRONMENT_CONFIG_FILE on GitHub"
+# The two values that this script needs itself. podman-compose reads the rest. The file is read as
+# text and never run, so nothing in it is taken for a command.
+root=
+port=
 while IFS= read -r line || [ -n "$line" ]; do
-  number=$((number + 1))
-  [[ $line =~ ^[[:space:]]*(#|$) ]] && continue
-  [[ $line =~ ^([A-Z][A-Z0-9_]*)=(.*)$ ]] || fail "line $number of the settings file is not NAME=value"
-  name=${BASH_REMATCH[1]}
-  value=${BASH_REMATCH[2]}
-  # As a shell takes it: quotes go, and so does a remark after the value.
+  [[ $line =~ ^[[:space:]]*(export[[:space:]]+)?(POROS_ROOT|AIRFLOW_PORT)[[:space:]]*=[[:space:]]*(.*)$ ]] || continue
+  name=${BASH_REMATCH[2]}
+  value=${BASH_REMATCH[3]}
+  # As podman-compose takes it: quotes go, and so does a remark after the value.
   if [[ $value =~ ^\"([^\"]*)\"[[:space:]]*(#.*)?$ || $value =~ ^\'([^\']*)\'[[:space:]]*(#.*)?$ ]]; then
     value=${BASH_REMATCH[1]}
   elif [[ $value =~ ^[\"\'] ]]; then
-    fail "line $number of the settings file has a quote that does not fit"
+    fail "$name in the env file has a quote that does not fit"
   else
     value=${value%%[[:space:]]#*}
     value=${value%"${value##*[![:space:]]}"}
   fi
-  export "$name=$value"
-done <"$settings"
-[[ $POROS_CAPTURE_MAX_REQUESTS =~ ^[0-9]*$ ]] || fail "POROS_CAPTURE_MAX_REQUESTS is not a whole number, or empty"
-# What compose.yml has a default for may be left out.
-port=${AIRFLOW_PORT:-8080}
+  case $name in
+    POROS_ROOT) root=$value ;;
+    AIRFLOW_PORT) port=$value ;;
+  esac
+done <"$env_file"
+# compose.yml has a default for the port, so it may be left out.
+port=${port:-8080}
 [[ $port =~ ^[1-9][0-9]{3,4}$ ]] && [ "$port" -ge 1024 ] && [ "$port" -le 65535 ] ||
-  fail "AIRFLOW_PORT is not a port from 1024 to 65535"
-[[ ${POROS_CAPTURE_TIME:-08:00} =~ ^([01]?[0-9]|2[0-3]):[0-5]?[0-9]$ ]] || fail "POROS_CAPTURE_TIME is not a time such as 08:00"
-[ -d "${POROS_ROOT:-}" ] || fail "POROS_ROOT in the settings file is not a folder"
+  fail "AIRFLOW_PORT in the env file is not a port from 1024 to 65535"
+[[ $root = /* ]] && [ -d "$root" ] || fail "POROS_ROOT in the env file is not the full path of a folder"
+# What was checked is what podman-compose uses: an exported variable wins over the file.
+export POROS_ROOT=$root AIRFLOW_PORT=$port
 export POROS_IMAGE=$image
 log=$POROS_ROOT/deploy.log
 exec 2>>"$log"
@@ -83,9 +84,8 @@ if [ "$(podman info --format '{{.Host.ServiceIsRemote}}' 2>>"$log")" = false ] &
   [ -S "$POROS_PODMAN_SOCKET" ] || fail "podman's socket was switched on, and is not where podman says"
 fi
 
-# A variable that is exported wins over the file, so the settings win over the secrets.
 compose_in() {
-  compose=(podman-compose --env-file "$secrets" -f "$1/compose.yml")
+  compose=(podman-compose --env-file "$env_file" -f "$1/compose.yml")
   # For a trial on a Mac
   if [ "${POROS_STAND_IN:-}" = yes ]; then compose+=(-f "$1/core/tests/stand_in/compose.yml"); fi
 }
@@ -105,9 +105,9 @@ done
 # The new version itself says whether it can read the settings. Neither needs a database.
 once() { timeout 120 "${compose[@]}" --profile commands run --rm --no-deps -T "$@" >>"$log" 2>&1; }
 once poros check ||
-  fail "this version refuses its settings, such as POROS_CAPTURE_START. What runs was not touched, and deploy.log says why"
+  fail "this version refuses its settings. What runs was not touched, and deploy.log says why"
 once -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler python /opt/airflow/dags/daily.py ||
-  fail "the daily run cannot be set up with POROS_CAPTURE_TIME and POROS_CAPTURE_TIME_ZONE. What runs was not touched, and deploy.log says why"
+  fail "Airflow cannot read this version's daily run. What runs was not touched, and deploy.log says why"
 
 # 2. The old version makes way. A capture that runs is stopped: what it landed stays, and the next
 # run goes on from there.
