@@ -20,9 +20,9 @@ What a run does:
 
 1. **Builds the image** from the tag and publishes it as `ghcr.io/btimothy-har/poros:<tag>`. A version that is published
    already is used as it is.
-2. **Joins the tailnet** and sends the tag's files to the server, in one login as `app-poros`.
-3. **Checks, while the old version still runs:** the secrets, that the new version can use the settings, and that every
-   image is there.
+2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
+3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
+   version can use the rest, and that every image is there.
 4. **Stops the old version,** a capture that is running too. What it landed stays, and the next run goes on from there.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
@@ -32,40 +32,32 @@ What a run does:
 whether an older one still runs on it.
 
 **The log of a run is public,** so it shows only the script's own words. What podman said is in `deploy.log` in the root
-folder. Nothing in the workflow may print an address, a container's log or a value from a file on the server.
+folder. Nothing in the workflow may print an address, the account's name, the env file's path, a value from it or a
+container's log.
 
 ## Before the first deploy
 
-In this order. `<server>` is the server's name on the tailnet.
+In this order. `<server>` is the server's name on the tailnet, and `<app>` the name that the app has in drydock. drydock
+makes the other names from it: the account is `app-<app>`, its folder `/data/<app>`, and its env file
+`/run/drydock/secrets/app-<app>/secrets.env`.
 
-1. **The app's account on the server.** `drydock app add <server> poros --private --port 18080` makes `app-poros`, its
-   folder `/data/poros` and its login key, which goes into 1Password as `login key <server> poros`. The port is the one
-   that Airflow's screen gets.
-2. **The secrets. This is the one step that cannot be done today, and the first deploy waits for it.** They are in the
-   1Password Environment `poros`, by the names in [the table below](#where-each-value-lives), and drydock is to write them
-   to `/run/drydock/secrets/app-poros/secrets.env`. drydock 0.5.0 cannot give an app its Environment yet. Poros has no
-   other way to deliver them, on purpose, and a deploy stops with a message while the file is missing. To see whether it
-   is there:
-
-   ```sh
-   ssh app-poros@<server> 'cut -d= -f1 /run/drydock/secrets/app-poros/secrets.env'   # the names, not the values
-   ```
-
-3. **The settings, the cap first of all.** The first start can run a capture at once, with real requests to EODHD, and
-   about 11,500 are missing. `POROS_CAPTURE_MAX_REQUESTS` is how many one run may make. At 100 of the 100,000 call units
-   a day each, 900 is close to the most that a day allows. The deploy refuses settings that do not name it.
+1. **The app's account on the server.** `drydock app add <server> <app> --private --port 18080` makes the account, its
+   folder and its login key, which goes into 1Password as `login key <server> <app>`. The port is the one that Airflow's
+   screen gets.
+2. **The app's Environment.** 1Password has two for Poros: `poros-production` for the server's app, and
+   `poros-development` for Brian's Mac. `poros-production` holds the names in [the table below](#where-each-value-lives),
+   with `POROS_ROOT` set to `/data/<app>` and `AIRFLOW_PORT` to the port of step 1. Giving it to the app is
+   [drydock's own steps](https://github.com/btimothy-har/drydock/blob/main/docs/secrets.md), with drydock 0.6.0 or newer:
+   on the app's page, choose the Environment, then give the token of a service account that may read this Environment and
+   no other. The server then writes the env file, and drydock lists the names in it. To see them again:
 
    ```sh
-   ssh app-poros@<server> 'cat > /data/poros/settings.env' <<'END'
-   POROS_ROOT=/data/poros
-   AIRFLOW_PORT=18080
-   POROS_CAPTURE_TIME=08:00
-   POROS_CAPTURE_TIME_ZONE=America/New_York
-   POROS_CAPTURE_START=2005-01-03
-   POROS_CAPTURE_MAX_REQUESTS=10
-   END
+   ssh app-<app>@<server> 'cut -d= -f1 /run/drydock/secrets/app-<app>/secrets.env'   # the names, not the values
    ```
 
+3. **The cap, which is in the code.** The first start can run a capture at once, with real requests to EODHD, and about
+   11,500 are missing. [`airflow/dags/daily.py`](../airflow/dags/daily.py) lets one run make 10. See that the version to
+   deploy says so.
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
    ```json
@@ -75,12 +67,14 @@ In this order. `<server>` is the server's name on the tailnet.
 
    A policy that allows everything to everybody, as a new tailnet's does, needs only the first line. The OAuth client
    behind `TS_OAUTH_ID` has the scope Auth Keys (write) and that tag.
-5. **Two more secrets of the repository on GitHub.** `POROS_SSH_HOST` is the server's full name on the tailnet, which
-   stays the same when the server is made anew:
+5. **Four secrets of GitHub's environment `production`,** which only runs from `main` can read. Each command asks for the
+   value, but for the key's:
 
    ```sh
-   op read 'op://<vault>/login key <server> poros/private key?ssh-format=openssh' | gh secret set POROS_SSH_KEY
-   gh secret set POROS_SSH_HOST    # asks for the value
+   op read 'op://<vault>/login key <server> <app>/private key?ssh-format=openssh' | gh secret set DEPLOY_SSH_KEY --env production
+   gh secret set DEPLOY_HOST --env production               # the server's full name on the tailnet
+   gh secret set DEPLOY_SSH_USER --env production           # the account
+   gh secret set ENVIRONMENT_CONFIG_FILE --env production   # the full path of the env file on the server
    ```
 
 6. **A tag that has the stack in it,** on `main` ([releasing](releasing.md)).
@@ -88,36 +82,38 @@ In this order. `<server>` is the server's name on the tailnet.
    touches the server, and says so. Open the package `poros` on GitHub, **Package settings**, **Change visibility**,
    **Public**, and run the deploy again. The image holds only what is in this repository.
 8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
-   24 minutes after the capture time, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or wait
-   for the next capture time. When it has ended well, raise the cap: [changing a setting](#changing-a-setting).
+   24 minutes after 08:00 in New York, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or
+   wait for the next 08:00. When it has ended well, the cap goes to 900 in the next version: at 100 of the 100,000 call
+   units a day each, that is close to the most that a day allows.
 
-**If GitHub refuses the job because `main` is not allowed to deploy to `production`:** that environment lets only
-protected branches deploy, and `main` is protected by a ruleset, which may not count. In the repository's **Settings**,
-**Environments**, **production**, change **Deployment branches** to **Selected branches and tags** and add `main`.
-
-**A server that was made anew** needs steps 1 and 2 again, and a new `POROS_SSH_KEY`. `/data/poros` comes back with its volume,
-the settings included. The deploy switches podman's socket on itself, and lets the containers start
-again after a reboot.
+**A server that was made anew** needs the app added again under the same name, `drydock app secrets <server> <app>`, and
+a new `DEPLOY_SSH_KEY` if the login key changed. The root folder comes back with its volume. The deploy switches podman's
+socket on itself, and lets the containers start again after a reboot.
 
 ## Where each value lives
 
 | Value | Where |
 | --- | --- |
-| `TS_OAUTH_ID`, `TS_OAUTH_SECRET`, `POROS_SSH_KEY`, `POROS_SSH_HOST` | Secrets of the repository on GitHub |
-| `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY` | The 1Password Environment, which drydock writes to the secrets file. Brian's Mac reads the same Environment, so nothing goes there that differs between the two |
-| `POROS_ROOT`, `AIRFLOW_PORT`, `POROS_CAPTURE_TIME`, `POROS_CAPTURE_TIME_ZONE`, `POROS_CAPTURE_START`, `POROS_CAPTURE_MAX_REQUESTS` | `/data/poros/settings.env` on the server. It wins over the secrets file |
-| `POROS_PODMAN_SOCKET` | The deploy asks podman. A line in the settings file wins |
+| `TS_OAUTH_ID`, `TS_OAUTH_SECRET` | Secrets of the repository on GitHub |
+| `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_SSH_USER`, `ENVIRONMENT_CONFIG_FILE` | Secrets of GitHub's environment `production` |
+| `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `POROS_ROOT`, `AIRFLOW_PORT` (8080 when left out) | The 1Password Environment `poros-production`, which drydock writes to the env file on the server |
+| When the daily run starts, the first session it fetches, and how many requests it may make | [`airflow/dags/daily.py`](../airflow/dags/daily.py). A change is a new version |
+| `POROS_PODMAN_SOCKET` | The deploy asks podman |
 | `POROS_IMAGE` | The deploy sets it from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
 ### Changing a setting
 
-Change the line on the server, then deploy the version that runs already. No new version is needed.
+Change it in `poros-production` in the 1Password app, have the server read it again, and deploy the version that runs
+already. What runs keeps the old value until that deploy. No new version is needed.
 
 ```sh
-ssh app-poros@<server> "sed -i 's/^POROS_CAPTURE_MAX_REQUESTS=.*/POROS_CAPTURE_MAX_REQUESTS=900/' /data/poros/settings.env"
-ssh app-poros@<server> 'cat /data/poros/release-version'    # what runs
+drydock app secrets <server> <app>
+ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 ```
+
+**The passwords are not changed this way:** the databases and the login keep the ones they were
+[first filled with](#the-root-folder).
 
 ## The stack
 
@@ -141,11 +137,11 @@ triggerer.
 `daily`, in [`airflow/dags/daily.py`](../airflow/dags/daily.py), has one task, `capture`. It starts a container of the
 Poros image that runs `poros capture --missing` ([landing](landing.md)).
 
-- **When:** every day, weekends too, at 08:00 New York time unless `POROS_CAPTURE_TIME` and `POROS_CAPTURE_TIME_ZONE`
-  say otherwise. It is switched on from the start.
+- **When, and how much, is in the file itself:** every day, weekends too, at 08:00 New York time, from the session of
+  2005-01-03 on, with at most 10 requests a run. The server has no setting for any of it. It is switched on from the start.
 - **Bringing the stack up for the first time can start a run at once:** Airflow makes up for the newest 08:00 when no
   more than a tenth of a day has passed since, which is 2 hours and 24 minutes. On the server that means real requests
-  to EODHD, as many as `POROS_CAPTURE_MAX_REQUESTS` allows.
+  to EODHD, as many as the cap allows.
 - **Never twice at once:** Airflow allows one run at a time, and the container's name, `poros-capture`, is fixed, so
   Podman refuses a second one.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run, and
@@ -153,25 +149,28 @@ Poros image that runs `poros capture --missing` ([landing](landing.md)).
 - **A failed task is tried twice more,** 5 minutes apart. Then the run has failed.
 - **The key is handed over as the operator's `private_environment`,** which Airflow keeps out of its database and its
   screen. Never use `environment` or `env_file` for it: both are stored.
+- **A capture that somebody starts by hand does not have the DAG's cap.** `run --rm poros capture --missing` has no limit
+  unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
 
 ## The env file
 
-The compose file takes its values from the file that `podman-compose --env-file` names, and from the shell, which wins. On
-the server the first is the secrets file, and the deploy puts the settings file into the shell. For a trial, one file
-holds everything: [`server.env.example`](../server.env.example) has every name.
+The compose file takes its values from the file that `podman-compose --env-file` names, and from the shell, which wins.
+[`server.env.example`](../server.env.example) has every name, for a trial.
 
-- **On the server** it is `/run/drydock/secrets/app-poros/secrets.env`, which drydock writes. It is gone after a reboot
-  until drydock writes it again.
+- **On the server** drydock writes it, from the app's Environment. The deploy gets its path from the secret
+  `ENVIRONMENT_CONFIG_FILE`. It is gone after a reboot until drydock writes it again.
+- **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
-- **Leave `EODHD_BASE_URL` out on the server.** The example's value is the stand-in.
-- **`LOGFIRE_ENVIRONMENT` is not in it.** The compose file itself says `prod`, and the stand-in's says `dev`. The
-  server's secrets come from the same place as the ones on Brian's Mac, which would otherwise report as the server.
+- **Leave three of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
+  `POROS_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
 - **`LOGFIRE_TOKEN` may be left out.** Then nothing is sent.
+- **`LOGFIRE_ENVIRONMENT` is not in it.** The compose file itself says `prod`, and the stand-in's says `dev`, so no
+  machine reports as the server by a slip in its file.
 
 ## The root folder
 
-All state is under `POROS_ROOT`, `/data/poros` on the server. There are no named volumes. podman-compose makes the
+All state is under `POROS_ROOT`, the app's own folder on the server. There are no named volumes. podman-compose makes the
 folders that are missing.
 
 | Folder | Holds |
@@ -180,7 +179,6 @@ folders that are missing.
 | `postgres` | Poros's and Airflow's databases, the record of past runs included |
 | `clickhouse` | ClickHouse's data |
 | `airflow-logs` | The log of each task |
-| `settings.env` | The plain settings, only on the server. One `NAME=value` a line, read as text: nothing in it is run. A remark may follow a value, after a space and `#` |
 | `release` | The files of the version that runs. Each deploy replaces them, and writes its name to `release-version` |
 | `deploy.log` | What podman said during the deploys |
 
@@ -219,9 +217,9 @@ stack down                                                                      
 If a pull stops because a registry login helper is missing, put `{}` in a file and name it in `REGISTRY_AUTH_FILE`, as
 `make stores` does.
 
-**To try the deploy itself,** give `.github/deploy/switch-version.sh` a settings and a secrets file of your own through
-`POROS_SETTINGS` and `POROS_SECRETS`, `POROS_STAND_IN=yes`, a version, an image that podman has already, and the
-repository's folder.
+**To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, an image that
+podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
+of the stack that runs on the Mac.
 
 **Without the stand-in,** `up` does not build the Poros image, so it has to be there first:
 `stack --profile commands build poros`.

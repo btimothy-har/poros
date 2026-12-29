@@ -23,13 +23,11 @@ x-airflow-settings: &airflow-settings
   AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_SECRET_KEY:?is the env file there?}
   AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
   # What airflow/dags/daily.py reads
-  POROS_CAPTURE_TIME: ${POROS_CAPTURE_TIME:-08:00}
-  POROS_CAPTURE_TIME_ZONE: ${POROS_CAPTURE_TIME_ZONE:-America/New_York}
   POROS_IMAGE: ${POROS_IMAGE:-localhost/poros:dev}
   POROS_ROOT: ${POROS_ROOT:?is the env file there?}
 
-# Written here and not read from the env file. A server's file can come from the same place as the
-# one on a developer's machine, which would then report as `prod`.
+# Written here and not read from the env file, so that no machine reports as `prod` by a slip in its
+# file. The alerts look only at `prod`.
 x-logfire-environment: &logfire-environment prod
 
 services:
@@ -106,8 +104,6 @@ services:
       # What the DAG hands to the Poros container
       EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
-      POROS_CAPTURE_START: ${POROS_CAPTURE_START:-}
-      POROS_CAPTURE_MAX_REQUESTS: ${POROS_CAPTURE_MAX_REQUESTS:-}
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
     volumes:
@@ -161,8 +157,6 @@ services:
       POROS_CLICKHOUSE_URL: http://poros:${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}@clickhouse:8123/poros
       EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
-      POROS_CAPTURE_START: ${POROS_CAPTURE_START:-}
-      POROS_CAPTURE_MAX_REQUESTS: ${POROS_CAPTURE_MAX_REQUESTS:-}
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
     volumes:

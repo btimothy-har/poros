@@ -1,5 +1,5 @@
 # Puts a tagged version on the server. references/deploying.md says how it is used.
-# The log of a run is public: nothing here may print an address or a secret.
+# The log of a run is public: nothing here may print an address, a secret or a value of the server's.
 name: deploy
 
 on:
@@ -82,6 +82,9 @@ jobs:
           log-mode: quiet
       - name: Deploy
         env:
-          POROS_SSH_KEY: ${{ secrets.POROS_SSH_KEY }}
-          POROS_SSH_HOST: ${{ secrets.POROS_SSH_HOST }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          # The path of the env file on the server, and not what is in it
+          ENVIRONMENT_CONFIG_FILE: ${{ secrets.ENVIRONMENT_CONFIG_FILE }}
         run: .github/deploy/send-version.sh "$VERSION" "$IMAGE" version

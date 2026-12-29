@@ -12,15 +12,16 @@ from docker import APIClient
 from docker.errors import NotFound
 from docker.types import Mount
 
+# The daily run's schedule and limits. The server has no setting for them, so changing one takes a
+# new version.
+SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
+LIMITS = {
+    "POROS_CAPTURE_START": "2005-01-03",  # the first session of the history
+    "POROS_CAPTURE_MAX_REQUESTS": "10",  # in one run
+}
+
 # Only the scheduler's container has these, and a task runs there.
-PASSED_ON = (
-    "EODHD_API_KEY",
-    "EODHD_BASE_URL",
-    "POROS_CAPTURE_START",
-    "POROS_CAPTURE_MAX_REQUESTS",
-    "LOGFIRE_TOKEN",
-    "LOGFIRE_ENVIRONMENT",
-)
+PASSED_ON = ("EODHD_API_KEY", "EODHD_BASE_URL", "LOGFIRE_TOKEN", "LOGFIRE_ENVIRONMENT")
 
 
 class PorosOperator(DockerOperator):
@@ -37,7 +38,8 @@ class PorosOperator(DockerOperator):
             # `environment` would be kept in Airflow's database and shown on its screen.
             private_environment={
                 name: os.environ[name] for name in PASSED_ON if os.environ.get(name)
-            },
+            }
+            | LIMITS,
             do_xcom_push=False,
             **options,
         )
@@ -64,13 +66,9 @@ class PorosOperator(DockerOperator):
         return super().execute(context)
 
 
-hour, minute = (int(part) for part in os.environ["POROS_CAPTURE_TIME"].split(":"))
-
 with DAG(
     "daily",
-    schedule=CronTriggerTimetable(
-        f"{minute} {hour} * * *", timezone=os.environ["POROS_CAPTURE_TIME_ZONE"]
-    ),
+    schedule=SCHEDULE,
     # `--missing` finds what missed days left out, so one run makes up for all of them. Airflow
     # still starts the newest run that was missed. When the stack first comes up, it does so only
     # within a tenth of a day after the capture time.
