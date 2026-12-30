@@ -92,6 +92,7 @@ class Command(BaseCommand):
         admission = Admission(
             landed.read_mapping(mapping), landed.read_symbols(symbols), since, reason
         )
+        self._tell_empty(admission.mapping, indent="")
         new = there = 0
         refused = []
         for code in codes:
@@ -121,7 +122,8 @@ class Command(BaseCommand):
         for capture in waiting:
             moment = to_text(capture.arrived_at)
             try:
-                outcomes = observe(landed.read_mapping(capture).observation)
+                mapping = landed.read_mapping(capture)
+                outcomes = observe(mapping.observation)
             except (RefusedError, UnreadableError) as error:
                 failures.append(f"the mapping that arrived at {moment}: {error}")
                 continue
@@ -131,6 +133,7 @@ class Command(BaseCommand):
             run["flags_raised"] += sum(isinstance(outcome, rule.Raised) for outcome in outcomes)
             run["flags_open"] = _open_flags()
             self.stdout.write(f"the mapping that arrived at {moment}:")
+            self._tell_empty(mapping, indent="  ")
             for line in map(_sentence, outcomes):
                 self.stdout.write(f"  {line}")
             if not outcomes:
@@ -141,6 +144,12 @@ class Command(BaseCommand):
         )
         if failures:
             raise CommandError("\n".join([f"{len(failures)} mappings not observed:", *failures]))
+
+    def _tell_empty(self, mapping: landed.IdMapping, *, indent: str) -> None:
+        if mapping.empty:
+            self.stdout.write(
+                f"{indent}read as none, being an empty text: {mapping.empty} FIGIs or CIKs"
+            )
 
     def _list_flags(self) -> None:
         known()  # So that a flag which only the files have is listed too.

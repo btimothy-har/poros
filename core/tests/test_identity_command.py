@@ -118,6 +118,18 @@ def test_codes_from_arguments_and_a_file_get_the_next_ids_at_the_mappings_moment
             id="another exchange",
         ),
         pytest.param(
+            {"CCC": ("", "NYSE")},
+            [("CCC", "FIGI-C")],
+            "the symbol list has it as no type, not Common Stock",
+            id="an empty type",
+        ),
+        pytest.param(
+            {"CCC": ("Common Stock", "")},
+            [("CCC", "FIGI-C")],
+            "the symbol list has no exchange for it",
+            id="an empty exchange",
+        ),
+        pytest.param(
             {"CCC": ("Common Stock", "NYSE")},
             [],
             "the mapping does not have it",
@@ -276,6 +288,16 @@ def test_a_mapping_without_its_manifest_is_not_observed(archive: Path) -> None:
     [
         pytest.param({"symbol": "AAA.US", "cik": None}, "row 1 has no figi", id="a field is gone"),
         pytest.param(
+            {"symbol": "AAA.US", "figi": 7, "cik": None},
+            "row 1: figi is not a text",
+            id="another kind of value",
+        ),
+        pytest.param(
+            {"symbol": "", "figi": "FIGI-A", "cik": None},
+            "row 1: symbol is not a code that ends in .US",
+            id="an empty code",
+        ),
+        pytest.param(
             {"symbol": "AAA", "figi": "FIGI-A", "cik": None},
             "row 1: symbol is not a code that ends in .US",
             id="another form of code",
@@ -283,7 +305,7 @@ def test_a_mapping_without_its_manifest_is_not_observed(archive: Path) -> None:
     ],
 )
 def test_an_unreadable_mapping_is_named_and_the_later_ones_are_still_observed(
-    archive: Path, row: dict[str, str | None], reason: str
+    archive: Path, row: dict[str, str | int | None], reason: str
 ) -> None:
     live_through_three_mappings(archive)
     at = day(2) + timedelta(hours=1)
@@ -293,6 +315,31 @@ def test_an_unreadable_mapping_is_named_and_the_later_ones_are_still_observed(
     assert "observed 3, followed 1, flags raised 1" in said
     assert "failed: 1 mappings not observed:\nthe mapping that arrived at 2026-03-02T02:00" in said
     assert reason in said
+
+
+def test_an_empty_figi_or_cik_is_read_as_none_and_counted(archive: Path) -> None:
+    def land_rows(at: datetime, figi_of_aaa: str) -> None:
+        rows = [
+            {"symbol": "AAA.US", "figi": figi_of_aaa, "cik": ""},
+            {"symbol": "BBB.US", "figi": "FIGI-B", "cik": "CIK-B"},
+        ]
+        content = json.dumps({"data": rows}).encode()
+        land_pages(archive, DATASETS["id-mapping"], at.date(), [Page({}, at, at, content)])
+
+    land_symbols(archive, day(1))
+    land_rows(day(1), "FIGI-A")
+    said = identity("admit", "AAA", "BBB")
+    assert said.startswith("read as none, being an empty text: 1 FIGIs or CIKs\nAAA: admitted")
+    assert set(Key.objects.values_list("value", flat=True)) == {"FIGI-A", "FIGI-B", "CIK-B"}
+
+    identity("observe")
+    land_rows(day(2), "")
+    assert identity("observe") == (
+        "the mapping that arrived at 2026-03-02T01:00:00.000000Z:\n"
+        "  read as none, being an empty text: 2 FIGIs or CIKs\n"
+        "  flagged security 1: AAA shows no FIGI, and FIGI-A is on no code\n"
+        "observed 1, followed 0, flags raised 1, flags open 1\n"
+    )
 
 
 def test_an_open_flag_is_listed_until_a_person_decides(archive: Path) -> None:

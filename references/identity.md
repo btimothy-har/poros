@@ -87,6 +87,8 @@ It reads the newest landed `id-mapping` and the newest `symbols` of the same day
 2. The mapping shows it with exactly one FIGI, and shows that FIGI on no other code.
 3. The register does not refuse it ([below](#the-function)).
 
+An empty type or exchange in the symbol list is none too, so that code alone is refused.
+
 The CIK is recorded when the mapping has one. When it has none, or its rows name two, the security is admitted without.
 
 - **A code that fails is listed with its reason,** the others are admitted, and the command ends with an error.
@@ -176,7 +178,8 @@ It costs prices that are missing until somebody looks, and that is the better mi
 
 - **It starts at the first admission.** Mappings from before it are left out, and while no security is admitted nothing is observed and no file is written.
 - **A mapping that cannot be read, or that the register refuses, is named and passed over.** The later ones are still observed, and the command ends with an error. Once a newer one is observed, it is not tried again.
-- **A field that is missing makes a mapping unreadable.** Read as empty, it would flag every security.
+- **A field that is missing, or neither text nor null, makes a mapping unreadable.** Read as empty, it would flag every security.
+- **An empty text for a FIGI or a CIK is read as none,** like null, and the run says how many there were. Real mappings have [a few](data-quality.md#a-mapping-can-have-an-empty-text-where-another-has-null).
 - **It costs well under a second for each mapping,** nearly all of it for reading the pages: 0.2 seconds on a Mac, for 111 invented pages with 110,805 rows. With nothing new it reads no page. Admitting 500 codes took 4 seconds there.
 
 It is a thin layer over this function:

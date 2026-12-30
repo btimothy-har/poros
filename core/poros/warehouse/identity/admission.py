@@ -66,9 +66,15 @@ class Admission:
         for listing in listings:
             if listing.type != wanted:
                 hint = ", and it was not named with --etf" if listing.type == _ETF else ""
-                raise RefusedError(f"the symbol list has it as {listing.type}, not {wanted}{hint}")
+                raise RefusedError(
+                    f"the symbol list has it as {listing.type or 'no type'}, not {wanted}{hint}"
+                )
             if listing.exchange not in _MAIN_EXCHANGES:
-                raise RefusedError(f"it trades on {listing.exchange}, which is not a main exchange")
+                raise RefusedError(
+                    f"it trades on {listing.exchange}, which is not a main exchange"
+                    if listing.exchange
+                    else "the symbol list has no exchange for it"
+                )
 
     def _checked_figi(self, code: str) -> str:
         """The one FIGI that the code shows, which is on no other code.

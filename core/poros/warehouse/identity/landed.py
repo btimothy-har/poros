@@ -1,7 +1,8 @@
 """What the register reads from landing: the provider's ID mapping and its symbol list.
 
 A field that is missing or of another kind makes the whole capture unreadable. Read as empty, it
-would look as if every FIGI were gone. No message here holds a value of the provider's.
+would look as if every FIGI were gone. An
+empty text says the same as null. No message here holds a value of the provider's.
 """
 
 import json
@@ -27,6 +28,8 @@ class UnreadableError(Exception):
 class IdMapping:
     observation: Observation
     ciks: Mapping[str, frozenset[str]]
+    # How many FIGIs and CIKs were an empty text, and were read as none.
+    empty: int
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,7 @@ def symbols_of_the_same_day(archive_dir: Path, mapping: Capture) -> Capture | No
 def read_mapping(capture: Capture) -> IdMapping:
     rows: list[tuple[str, str | None]] = []
     ciks: dict[str, set[str]] = {}
+    empty = 0
     for where, row in _mapping_rows(capture):
         symbol = _text(where, row, "symbol")
         code = (symbol or "").removesuffix(_MARKET)
@@ -80,11 +84,13 @@ def read_mapping(capture: Capture) -> IdMapping:
         rows.append((code, _text(where, row, "figi")))
         if cik := _text(where, row, "cik"):
             ciks.setdefault(code, set()).add(cik)
+        empty += [row["figi"], row["cik"]].count("")
     if not rows:
         raise UnreadableError(f"{capture.manifest} has no rows")
     return IdMapping(
         Observation.of(capture.arrived_at, rows),
         {code: frozenset(shown) for code, shown in ciks.items()},
+        empty,
     )
 
 
@@ -98,7 +104,7 @@ def read_symbols(capture: Capture) -> dict[str, set[Listing]]:
         where = f"{capture.response}, row {number}"
         code = _text(where, row, "Code")
         if code is None:
-            raise UnreadableError(f"{where}: Code is null")
+            raise UnreadableError(f"{where}: Code is null or empty")
         listing = Listing(_text(where, row, "Type"), _text(where, row, "Exchange"))
         listings.setdefault(code, set()).add(listing)
     return listings
@@ -136,10 +142,10 @@ def _list(where: str, content: bytes, field: str | None = None) -> list[Any]:
 
 
 def _text(where: str, row: Any, field: str) -> str | None:
-    """A field that has to be there, as a text that says something or null."""
+    """A field that has to be there, as a text or null. An empty text is read as null."""
     if not isinstance(row, dict) or field not in row:
         raise UnreadableError(f"{where} has no {field}")
     value = row[field]
-    if value is not None and not (isinstance(value, str) and value):
-        raise UnreadableError(f"{where}: {field} is not a text, or is empty")
-    return value
+    if value is not None and not isinstance(value, str):
+        raise UnreadableError(f"{where}: {field} is not a text")
+    return value or None
