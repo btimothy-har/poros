@@ -1,7 +1,8 @@
 # Architecture
 
-How Poros is meant to work. Only landing daily bars, splits and dividends is built ([landing](landing.md)), and it is
-the daily DAG's one step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that
+How Poros is meant to work. Only two things are built: landing daily bars, splits and dividends
+([landing](landing.md)), which is the daily DAG's one step so far ([deploying](deploying.md)), and loading the landed bars
+into bronze ([bronze](bronze.md)), which a command does and no DAG yet. So read the present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
 
@@ -50,7 +51,7 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 | Layer | Where | Holds | Which securities |
 | --- | --- | --- | --- |
 | Landing | Compressed files, each with a manifest | Each response as received | The whole market |
-| Bronze | ClickHouse, loaded from the files | The same, typed, nothing removed | The whole market |
+| Bronze | ClickHouse, loaded from the files by Python | The same, typed, nothing removed | The whole market |
 | Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
