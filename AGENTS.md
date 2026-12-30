@@ -111,6 +111,8 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
    tests use invented data. The S&P 500 member list is not secret and may be here.
 5. **Leave the stores running.** All working copies on a machine share them.
 6. **A tag, a release and a deploy each wait for the owner's yes,** every time. A merge does none of them.
+7. **Write down what you learn about the data.** Whoever learns something about the data's quality adds it to
+   [references/data-quality.md](references/data-quality.md) in the same pull request, with no real value of a security.
 
 ## Where more is
 
@@ -121,6 +123,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What does this word mean? | [references/glossary.md](references/glossary.md) |
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
+| What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
