@@ -152,6 +152,26 @@ def test_a_file_ends_nobody_until_all_its_codes_have_a_security(load: Load) -> N
 
 
 @pytest.mark.usefixtures("securities")
+@pytest.mark.parametrize(
+    ("listed", "named"),
+    [
+        pytest.param(["AAA", "BBB"], "securities 3\n", id="a listed one in doubt is not gone"),
+        pytest.param(["EEE"], "securities 1, 2, 3\n", id="every code is refused"),
+    ],
+)
+def test_only_members_that_the_file_does_not_list_are_named_as_gone(
+    load: Load, listed: list[str], named: str
+) -> None:
+    load(FIRST, *(f"{code} 2010-02-16" for code in ("AAA", "BBB", "CCC")))
+    moment = datetime(2026, 6, 20, 1, tzinfo=UTC)
+    shown = [("AAA", "FIGI-AAA"), ("BBB", "FIGI-N"), ("CCC", "FIGI-CCC"), ("DDD", "FIGI-DDD")]
+    observe(Observation.of(moment, shown))
+    output = load(LATER, *(f"{code} 2010-02-16" for code in listed))
+    assert f"no longer listed, and members until no code is refused: {named}" in output
+    assert members("tens", LATER) == {AAA, BBB, CCC}
+
+
+@pytest.mark.usefixtures("securities")
 def test_a_corrected_first_file_takes_back_what_was_wrong(load: Load) -> None:
     load(FIRST, "AAA 2010-02-16", "BBB 2015-06-01", "CCC 2001-01-02")
     load(FIRST, "AAA 2010-02-16", "CCC 2011-01-02")

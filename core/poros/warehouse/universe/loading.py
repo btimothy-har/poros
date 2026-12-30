@@ -63,6 +63,8 @@ def load(file: MemberFile) -> Loaded:
                 f"so one of {file.day} is too old"
             )
         listed = _securities(file, now, loaded.refused)
+        if universe and loaded.refused:
+            loaded.kept = _seem_gone(universe, listed, loaded.refused)
         if not listed:
             return loaded
         if universe is None:
@@ -113,6 +115,14 @@ def _security(code: str, day: date, now: datetime) -> int:
     return security_id
 
 
+def _seem_gone(universe: Universe, listed: dict[int, Row], refused: dict[str, str]) -> list[int]:
+    """The members that the file does not list, neither by a security nor by a refused code."""
+    had_a_refused_code = Code.objects.filter(code__in=refused).values("security_id")
+    gone = universe.members.filter(until=None).exclude(security__in=listed)
+    gone = gone.exclude(security__in=had_a_refused_code)
+    return list(gone.order_by("security_id").values_list("security_id", flat=True))
+
+
 def _load_members(
     universe: Universe, listed: dict[int, Row], now: datetime, loaded: Loaded
 ) -> None:
@@ -120,12 +130,9 @@ def _load_members(
     is_first = day == universe.first_day
     current = {member.security_id: member for member in universe.members.filter(until=None)}
 
-    gone = sorted(current.keys() - listed.keys())
-    if loaded.refused:
-        # One of the refused codes may be the new name of a security that seems to be gone.
-        loaded.kept = gone
-    else:
-        for security_id in gone:
+    # One of the refused codes may be the new name of a security that seems to be gone.
+    if not loaded.refused:
+        for security_id in sorted(current.keys() - listed.keys()):
             _end(current[security_id], day, now, loaded, is_mistake=is_first)
 
     for security_id, row in listed.items():
