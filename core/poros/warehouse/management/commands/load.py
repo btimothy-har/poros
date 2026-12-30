@@ -31,11 +31,19 @@ class Command(BaseCommand):
             "dataset", nargs="?", choices=list(_TABLES), help="all of them, when left out"
         )
         parser.add_argument(
+            "--check",
+            action="store_true",
+            help="load nothing, and name the captures with more rows in a table than their file",
+        )
+        parser.add_argument(
             "--job", default="by hand", help="the job that this run is, for its record in Logfire"
         )
 
     def handle(self, *_args: Any, **options: Any) -> None:
         names = [options["dataset"]] if options["dataset"] else list(_TABLES)
+        if options["check"]:
+            self._check(names)
+            return
         configure_logfire()
         with (
             recorded(
@@ -50,6 +58,47 @@ class Command(BaseCommand):
             failures = [failure for name in names for failure in self._load_missing(name, run)]
             if failures:
                 raise CommandError("; ".join(failures))
+
+    def _check(self, names: list[str]) -> None:
+        """Compare each capture's rows in its table with its file. It only reads."""
+        more, unchecked = 0, 0
+        try:
+            with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
+                for name in names:
+                    table = _TABLES[name]
+                    held = table.rows_held(client)
+                    landed = {
+                        (capture.session, capture.arrived_at): capture
+                        for capture in captures(settings.ARCHIVE_DIR, DATASETS[name])
+                    }
+                    for key, count in sorted(held.items()):
+                        session, arrived_at = key
+                        which = (
+                            f"{name} for {session}, arrived_at {arrived_at:%Y-%m-%d %H:%M:%S.%f}"
+                        )
+                        try:
+                            expected = table.rows_landed(landed[key]) if key in landed else None
+                            why = "it is not in the archive"
+                        except UnloadableError as error:
+                            expected, why = None, str(error)
+                        if expected is None:
+                            unchecked += 1
+                            self.stderr.write(f"{which}: not checked, {why}")
+                            continue
+                        if count > expected:
+                            more += 1
+                            self.stderr.write(
+                                f"{which}: {count} rows in {table.name}, {expected} in its file"
+                            )
+                    self.stdout.write(f"checked {len(held)} captures of {name}")
+        except ClickHouseError as error:
+            raise CommandError(
+                f"not checked: ClickHouse failed ({type(error).__name__})"
+            ) from error
+        if more or unchecked:
+            raise CommandError(
+                f"{more} captures with more rows than their file, {unchecked} not checked"
+            )
 
     def _load_missing(self, name: str, run: dict[str, Any]) -> list[str]:
         """Return what went wrong, in words that are safe to send: no address, and nothing that
