@@ -29,7 +29,7 @@ market's daily bars, splits and dividends, and catches up on the sessions that a
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
-| `airflow` | Airflow's DAG, and the script that makes its database | Nothing of `poros`: the DAG starts its image |
+| `airflow` | Airflow's DAGs, and the script that makes its database | Nothing of `poros`: the DAGs start its image |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
@@ -58,7 +58,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
-  `compose.yml`, `server.env.example`, and the list in `airflow/dags/daily.py` that the task's container gets.
+  `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
 ## Structure
 

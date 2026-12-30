@@ -73,16 +73,17 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
     provider: Provider, sent: Logfire
 ) -> None:
     provider(lambda _request: httpx.Response(200, content=b"[1, 2]"))
-    capture("--missing")
+    capture("--missing", "--job", "daily")
 
     records = sent.records()
-    a_capture = {"name": "capture", "environment": "dev", "session": "2027-01-08", "bytes": 6}
+    of_daily = {"environment": "dev", "job": "daily"}
+    a_capture = {"name": "capture", **of_daily, "session": "2027-01-08", "bytes": 6}
     assert [fields(record) for record in records] == [
         {**a_capture, "dataset": "bars", "result": "ok"},
         {**a_capture, "dataset": "splits", "result": "ok"},
         {
             "name": "capture run",
-            "environment": "dev",
+            **of_daily,
             "missing": True,
             "landed": 2,
             "still_missing": {"bars": 1, "splits": 1, "dividends": 2},
@@ -108,7 +109,7 @@ def test_a_failure_is_recorded_with_the_message_that_the_command_prints(
     provider(answer)
     assert capture("bars", "--session", "2027-01-08") == message
 
-    failed = {"environment": "dev", "result": "failed", "error": message}
+    failed = {"environment": "dev", "job": "by hand", "result": "failed", "error": message}
     assert [fields(record) for record in sent.records()] == [
         {"name": "capture", "dataset": "bars", "session": "2027-01-08", **failed},
         {"name": "capture run", "missing": False, "landed": 0, **failed},
@@ -195,20 +196,24 @@ def alert(db: None, sent: Logfire) -> Callable[[str, int], list[tuple[Any, ...]]
 
 
 @pytest.mark.parametrize(
-    ("answer", "environment", "hours_ago", "found"),
+    ("answer", "job", "environment", "hours_ago", "found"),
     [
-        pytest.param(lands, "prod", 25, [], id="a good run"),
-        pytest.param(lands, "prod", 27, [(0,)], id="a good run too long ago"),
-        pytest.param(refuses_splits, "prod", 1, [(0,)], id="a failed run that landed a capture"),
-        pytest.param(lands, "dev", 1, [(0,)], id="a good run elsewhere"),
-        pytest.param(None, "prod", 1, [(0,)], id="no record at all"),
+        pytest.param(lands, "daily", "prod", 25, [], id="a good run"),
+        pytest.param(lands, "daily", "prod", 27, [(0,)], id="a good run too long ago"),
+        pytest.param(
+            refuses_splits, "daily", "prod", 1, [(0,)], id="a failed run that landed a capture"
+        ),
+        pytest.param(lands, "backfill", "prod", 1, [(0,)], id="a good run of another job"),
+        pytest.param(lands, "daily", "dev", 1, [(0,)], id="a good run elsewhere"),
+        pytest.param(None, "daily", "prod", 1, [(0,)], id="no record at all"),
     ],
 )
-def test_the_alert_for_no_good_run_finds_something_unless_the_server_had_one_in_26_hours(
+def test_the_alert_for_no_good_run_finds_something_unless_the_servers_daily_had_one_in_26_hours(
     provider: Provider,
     settings: Settings,
     alert: Callable[[str, int], list[tuple[Any, ...]]],
     answer: Answer | None,
+    job: str,
     environment: str,
     hours_ago: int,
     found: list[tuple[int]],
@@ -216,7 +221,7 @@ def test_the_alert_for_no_good_run_finds_something_unless_the_server_had_one_in_
     settings.LOGFIRE_ENVIRONMENT = environment
     if answer:
         provider(answer)
-        capture("--missing")
+        capture("--missing", "--job", job)
     assert alert("No good capture run in 26 hours", hours_ago) == found
 
 

@@ -38,24 +38,46 @@ class Command(BaseCommand):
             action="store_true",
             help="every weekday up to yesterday in New York that has not landed, newest first",
         )
+        weekdays = parser.add_mutually_exclusive_group()
+        weekdays.add_argument(
+            "--last", type=_count, metavar="N", help="with --missing: only the last N weekdays"
+        )
+        weekdays.add_argument(
+            "--before-last",
+            type=_count,
+            metavar="N",
+            help="with --missing: only what is older than the last N weekdays",
+        )
+        parser.add_argument(
+            "--job", default="by hand", help="the job that this run is, for its records in Logfire"
+        )
 
     def handle(self, *_args: Any, **options: Any) -> None:
         name, session = options["dataset"], options["session"]
+        last, before_last = options["last"], options["before_last"]
         _configure_logfire()
-        with _recorded("capture run", missing=options["missing"], landed=0) as run:
+        with _recorded(
+            "capture run", job=options["job"], missing=options["missing"], landed=0
+        ) as run:
             if options["missing"]:
-                self._capture_missing([DATASETS[name]] if name else list(DATASETS.values()), run)
+                datasets = [DATASETS[name]] if name else list(DATASETS.values())
+                self._capture_missing(datasets, slice(before_last, last), run)
+            elif last or before_last:
+                raise CommandError("--last and --before-last need --missing")
             elif name:
                 self._capture(DATASETS[name], session, run)
             else:
                 raise CommandError("--session needs a dataset")
 
-    def _capture_missing(self, datasets: list[Dataset], run: dict[str, Any]) -> None:
-        """Landing is the only memory: what is missing is read from its folders each time."""
+    def _capture_missing(self, datasets: list[Dataset], wanted: slice, run: dict[str, Any]) -> None:
+        """Landing is the only memory: what is missing is read from its folders each time.
+
+        `wanted` picks from the weekdays, of which the newest is the first.
+        """
         yesterday = datetime.now(_NEW_YORK).date() - timedelta(days=1)
         age = (yesterday - settings.CAPTURE_START).days
         days = [yesterday - timedelta(days=back) for back in range(age + 1)]
-        weekdays = [day for day in days if day.weekday() < _SATURDAY]
+        weekdays = [day for day in days if day.weekday() < _SATURDAY][wanted]
         landed = {
             (dataset.name, capture.session)
             for dataset in datasets
@@ -78,7 +100,9 @@ class Command(BaseCommand):
         self.stdout.write(f"landed {run['landed']}, sessions still missing: {still}")
 
     def _capture(self, dataset: Dataset, session: date, run: dict[str, Any]) -> None:
-        with _recorded("capture", dataset=dataset.name, session=session.isoformat()) as record:
+        with _recorded(
+            "capture", job=run["job"], dataset=dataset.name, session=session.isoformat()
+        ) as record:
             record["bytes"] = self._fetch_and_land(dataset, session)
         run["landed"] += 1
 
@@ -108,6 +132,13 @@ class Command(BaseCommand):
             f"{dataset.name} for {session}: {len(content)} bytes in {capture.response}"
         )
         return len(content)
+
+
+def _count(text: str) -> int:
+    count = int(text)
+    if count < 1:
+        raise ValueError(text)
+    return count
 
 
 def _configure_logfire() -> None:

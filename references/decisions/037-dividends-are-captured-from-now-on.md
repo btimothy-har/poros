@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture]
 amends: [24, 30]
+amended_by: [38]
 ---
 
 ## 37. Dividends are captured from now on, and their history waits

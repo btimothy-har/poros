@@ -2,6 +2,7 @@
 status: active
 areas: [.github/workflows, .github/deploy, airflow]
 amends: [34]
+amended_by: [38]
 ---
 
 ## 36. The server has one env file, and the daily run's schedule and limits are code

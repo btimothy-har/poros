@@ -13,9 +13,10 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 
 | Field | In `capture run` | In `capture` |
 | --- | --- | --- |
+| `job` | `daily` or `backfill`, or `by hand` for a run that no DAG started | The same |
 | `missing` | Whether it was `--missing`, or else one session | |
 | `landed` | How many captures landed | |
-| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing` | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill` | |
 | `dataset`, `session` | | What was asked for |
 | `bytes` | | Size of the response, once it has landed |
 | `seconds` | How long it took | How long it took |
@@ -51,13 +52,15 @@ Both run over Logfire's `records` table. The tests run these queries as they sta
 | Notify | On every check with rows |
 
 ```sql
-SELECT trace_id, start_timestamp, attributes->>'error' AS error
+SELECT trace_id, start_timestamp, attributes->>'job' AS job, attributes->>'error' AS error
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
   AND span_name = 'capture run'
   AND attributes->>'result' = 'failed'
 ```
+
+The runs of both jobs count here, and `job` says which one failed.
 
 ### No good capture run in 26 hours
 
@@ -73,6 +76,7 @@ FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
   AND span_name = 'capture run'
+  AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
 HAVING count(*) = 0
@@ -80,9 +84,10 @@ HAVING count(*) = 0
 
 It gives one row when there is no good run, also when nothing arrived at all, and no row when there is one.
 
+- **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
-- **The server has to run capture every day,** weekends too. After a day without a run, it fires.
+- **The server has to run `daily` every day,** weekends too. After a day without a run, it fires.
 
 ## Creating them
 
@@ -93,5 +98,7 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 3. Name it, paste the query, and set the three values from its table.
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
 5. Choose **Create alert**, and do the same for the other one.
+
+**Alerts that were created before 0.3.1** need the queries above pasted in again. Change the second one only after the first `daily` of 0.3.1 has ended well: older records have no `job`, so it would fire until then.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.
