@@ -80,7 +80,8 @@ if CAPTURE_MAX_REQUESTS is not None and CAPTURE_MAX_REQUESTS < 0:
 LOGFIRE_TOKEN = os.environ.get("LOGFIRE_TOKEN", "")
 LOGFIRE_ENVIRONMENT = os.environ.get("LOGFIRE_ENVIRONMENT") or "dev"
 
-INSTALLED_APPS = ["poros.warehouse"]
+# `django.contrib.postgres` has the constraints of the register of security IDs.
+INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse"]
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TIME_ZONE = "UTC"

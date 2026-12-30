@@ -10,6 +10,9 @@
 *.manifest.json
 .*.response.gz.tmp
 .*.manifest.json.tmp
+# The register of security IDs, which holds real FIGIs
+*.change.json
+.*.change.json.*.tmp
 
 # Python
 __pycache__/
