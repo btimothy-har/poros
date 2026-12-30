@@ -98,6 +98,17 @@ def test_a_number_is_stored_exactly_as_the_file_writes_it(
             "row 1: volume has more digits",
             id="21 digits before the point",
         ),
+        pytest.param(
+            f"[{row(low='1e1000000000000000000')}]",
+            "row 1: low has more digits",
+            id="an exponent that Decimal refuses",
+        ),
+        pytest.param("[" * 100_000, "the body is not JSON", id="nested too deep"),
+        pytest.param(
+            f"[{row(code=chr(92) + 'ud800')}]",
+            "row 1: code has a broken character",
+            id="half a pair",
+        ),
         pytest.param(f"[{row(open='NaN')}]", "row 1: open is not a number", id="NaN"),
         pytest.param(f"[{row(open=chr(34) * 2)}]", "row 1: open is not a number", id="a text"),
         pytest.param(f"[{row(code='')}]", "row 1: code is not a text, or is empty", id="no code"),

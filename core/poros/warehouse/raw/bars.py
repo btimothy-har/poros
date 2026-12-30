@@ -51,9 +51,9 @@ def read(capture: Capture) -> list[Row]:
         # Each number goes from its text to a Decimal, and an object to a tuple of its pairs, which
         # still shows a field that is there twice.
         answer = json.loads(
-            content, parse_float=Decimal, parse_int=Decimal, object_pairs_hook=tuple
+            content, parse_float=_decimal, parse_int=_decimal, object_pairs_hook=tuple
         )
-    except ValueError as error:
+    except (ValueError, RecursionError) as error:
         raise UnloadableError(f"the body is not JSON ({error})") from error
     if not isinstance(answer, list):
         raise UnloadableError("the body is not a list of rows")
@@ -72,6 +72,14 @@ def insert(client: Client, rows: list[Row]) -> None:
     client.insert(_TABLE, rows, column_names=_COLUMNS, settings={"async_insert": 0})
 
 
+def _decimal(text: str) -> Decimal:
+    try:
+        return Decimal(text)
+    except InvalidOperation:
+        # An exponent beyond even Decimal's. No column holds infinity, so its row is refused.
+        return Decimal("Infinity")
+
+
 def _fields(number: int, pairs: Any) -> Row:
     if not isinstance(pairs, tuple):
         raise UnloadableError(f"row {number} is not an object")
@@ -83,6 +91,9 @@ def _fields(number: int, pairs: Any) -> Row:
     for name in _KEYS:
         if not (isinstance(row.get(name), str) and row[name]):
             raise UnloadableError(f"row {number}: {name} is not a text, or is empty")
+        # JSON can escape half of a surrogate pair, which is no character and cannot be sent.
+        if any("\ud800" <= character <= "\udfff" for character in row[name]):
+            raise UnloadableError(f"row {number}: {name} has a broken character")
     return (
         row["code"],
         row["exchange_short_name"],
