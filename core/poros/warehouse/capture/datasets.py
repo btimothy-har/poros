@@ -21,5 +21,9 @@ DATASETS = {
         Dataset("bars", "eodhd", "/eod-bulk-last-day/US", {"fmt": "json"}),
         # The whole US market's splits.
         Dataset("splits", "eodhd", "/eod-bulk-last-day/US", {"type": "splits", "fmt": "json"}),
+        # The whole US market's dividends.
+        Dataset(
+            "dividends", "eodhd", "/eod-bulk-last-day/US", {"type": "dividends", "fmt": "json"}
+        ),
     ]
 }

@@ -15,7 +15,7 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | --- | --- | --- |
 | `missing` | Whether it was `--missing`, or else one session | |
 | `landed` | How many captures landed | |
-| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1}`. Only with `--missing` | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing` | |
 | `dataset`, `session` | | What was asked for |
 | `bytes` | | Size of the response, once it has landed |
 | `seconds` | How long it took | How long it took |

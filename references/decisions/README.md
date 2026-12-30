@@ -78,6 +78,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 26. [The v1 universe is a frozen snapshot of the S&P 500](026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md): `core/poros/warehouse/identity`
 - 27. [The trading calendar comes from EODHD's exchange details](027-the-trading-calendar-comes-from-eodhd.md)
 - 30. [Data starts around 2005, and a dataset keeps one endpoint](030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`
+- 37. [Dividends are captured from now on, and their history waits](037-dividends-are-captured-from-now-on.md): `core/poros/warehouse/capture`
 
 ### The two sides and the server
 

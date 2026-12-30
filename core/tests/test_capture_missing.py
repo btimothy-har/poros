@@ -77,6 +77,7 @@ def test_the_missing_weekdays_are_fetched_newest_first_for_every_dataset(
     settings.CAPTURE_START = date(2026, 12, 31)
     capture("bars", "--session", "2027-01-07")
     capture("splits", "--session", "2027-01-05")
+    capture("dividends", "--session", "2027-01-06")
     eodhd.asked_since()
 
     said = capture("--missing")
@@ -85,20 +86,41 @@ def test_the_missing_weekdays_are_fetched_newest_first_for_every_dataset(
     asked = [
         "bars 2027-01-08",
         "splits 2027-01-08",
+        "dividends 2027-01-08",
         "splits 2027-01-07",
+        "dividends 2027-01-07",
         "bars 2027-01-06",
         "splits 2027-01-06",
         "bars 2027-01-05",
+        "dividends 2027-01-05",
         "bars 2027-01-04",
         "splits 2027-01-04",
+        "dividends 2027-01-04",
         "bars 2027-01-01",
         "splits 2027-01-01",
+        "dividends 2027-01-01",
         "bars 2026-12-31",
         "splits 2026-12-31",
+        "dividends 2026-12-31",
     ]
     assert eodhd.asked == asked
     assert [line.split(":")[0].replace(" for", "") for line in said[:-1]] == asked
-    assert said[-1] == "landed 12, sessions still missing: 0 of bars, 0 of splits"
+    assert said[-1] == "landed 18, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"
+
+
+def test_sessions_with_bars_and_splits_are_completed_with_dividends_alone(
+    archive: Path, eodhd: Eodhd
+) -> None:
+    capture("bars", "--missing")
+    capture("splits", "--missing")
+    before = {path: path.read_bytes() for path in archive.rglob("*") if path.is_file()}
+    eodhd.asked_since()
+
+    said = capture("--missing")
+    assert eodhd.asked == ["dividends 2027-01-08", "dividends 2027-01-07"]
+    assert said[-1] == "landed 2, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"
+    after = {path: path.read_bytes() for path in archive.rglob("*") if path.is_file()}
+    assert after.items() >= before.items()
 
 
 def test_a_dataset_name_limits_the_run_to_that_dataset(eodhd: Eodhd) -> None:
@@ -110,18 +132,23 @@ def test_a_dataset_name_limits_the_run_to_that_dataset(eodhd: Eodhd) -> None:
 def test_a_capped_run_stops_cleanly_and_the_next_one_carries_on(
     eodhd: Eodhd, settings: Settings
 ) -> None:
-    settings.CAPTURE_MAX_REQUESTS = 3
+    settings.CAPTURE_MAX_REQUESTS = 4
     said = capture("--missing")
-    assert eodhd.asked_since() == ["bars 2027-01-08", "splits 2027-01-08", "bars 2027-01-07"]
-    assert said[-1] == "landed 3, sessions still missing: 0 of bars, 1 of splits"
+    assert eodhd.asked_since() == [
+        "bars 2027-01-08",
+        "splits 2027-01-08",
+        "dividends 2027-01-08",
+        "bars 2027-01-07",
+    ]
+    assert said[-1] == "landed 4, sessions still missing: 0 of bars, 1 of splits, 1 of dividends"
 
     said = capture("--missing")
-    assert eodhd.asked_since() == ["splits 2027-01-07"]
-    assert said[-1] == "landed 1, sessions still missing: 0 of bars, 0 of splits"
+    assert eodhd.asked_since() == ["splits 2027-01-07", "dividends 2027-01-07"]
+    assert said[-1] == "landed 2, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"
 
     said = capture("--missing")
     assert eodhd.asked_since() == []
-    assert said == ["landed 0, sessions still missing: 0 of bars, 0 of splits"]
+    assert said == ["landed 0, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"]
 
 
 def test_a_response_without_a_manifest_is_fetched_again(archive: Path, eodhd: Eodhd) -> None:
@@ -143,14 +170,20 @@ def test_a_refused_request_stops_the_run_and_the_next_one_starts_there(
     eodhd.refused = "bars 2027-01-07"
     with pytest.raises(CommandError, match=r"^bars for 2027-01-07: HTTP 429$"):
         capture("--missing")
-    assert eodhd.asked_since() == ["bars 2027-01-08", "splits 2027-01-08", "bars 2027-01-07"]
+    assert eodhd.asked_since() == [
+        "bars 2027-01-08",
+        "splits 2027-01-08",
+        "dividends 2027-01-08",
+        "bars 2027-01-07",
+    ]
     before = {
         "bars 2027-01-08": b"bars 2027-01-08",
         "splits 2027-01-08": b"splits 2027-01-08",
+        "dividends 2027-01-08": b"dividends 2027-01-08",
     }
     assert landed(archive) == before
 
     eodhd.refused = ""
     capture("--missing")
-    assert eodhd.asked == ["bars 2027-01-07", "splits 2027-01-07"]
+    assert eodhd.asked == ["bars 2027-01-07", "splits 2027-01-07", "dividends 2027-01-07"]
     assert landed(archive).items() >= before.items()

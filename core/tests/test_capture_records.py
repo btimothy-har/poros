@@ -43,7 +43,7 @@ def is_unreachable(request: httpx.Request) -> httpx.Response:
 
 @pytest.fixture(autouse=True)
 def two_sessions_due(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Thursday 7 and Friday 8 January 2027 are due for both datasets, and there is a token."""
+    """Thursday 7 and Friday 8 January 2027 are due for every dataset, and there is a token."""
     monkeypatch.setattr(command, "datetime", Clock)
     settings.CAPTURE_START = date(2027, 1, 7)
     settings.CAPTURE_MAX_REQUESTS = 2
@@ -85,7 +85,7 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
             "environment": "dev",
             "missing": True,
             "landed": 2,
-            "still_missing": {"bars": 1, "splits": 1},
+            "still_missing": {"bars": 1, "splits": 1, "dividends": 2},
             "result": "ok",
         },
     ]
@@ -157,10 +157,10 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     settings.LOGFIRE_TOKEN = ""
     provider(lands)
     assert capture("--missing").endswith(
-        "landed 2, sessions still missing: 1 of bars, 1 of splits\n"
+        "landed 2, sessions still missing: 1 of bars, 1 of splits, 2 of dividends\n"
     )
     provider(refuses)
-    assert capture("--missing") == "bars for 2027-01-07: HTTP 403"
+    assert capture("--missing") == "dividends for 2027-01-08: HTTP 403"
     assert sent.bodies() == []
     assert sent.requests == []
 

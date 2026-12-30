@@ -17,7 +17,7 @@ the repository, human or agent, and `references/` has the detail.
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars and splits, and catches up on the sessions that are missing. `raw` and `identity` are still empty.
+market's daily bars, splits and dividends, and catches up on the sessions that are missing. `raw` and `identity` are still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |

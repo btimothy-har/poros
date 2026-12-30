@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/providers]
 amends: [16, 24, 26]
+amended_by: [37]
 ---
 
 ## 30. Data starts around 2005, and a dataset keeps one endpoint

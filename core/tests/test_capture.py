@@ -23,6 +23,11 @@ from tests.conftest import KEY, Answer, Provider
 
 BARS = DATASETS["bars"]
 ROWS = b'[{"code": "AAA",  "date": "2027-01-04", "close": 12.3400}]\n'
+DIVIDENDS = (
+    b'[{"code":"AAA","exchange":"US","date":"2027-01-04","dividend":"0.12000","currency":"USD",'
+    b'"unadjustedValue":"0.1200000000","declarationDate":null,"recordDate":null,'
+    b'"paymentDate":"2027-01-20","period":null}]'
+)
 
 
 def says(content: bytes, status: int = 200) -> Answer:
@@ -120,19 +125,27 @@ def test_the_request_goes_to_the_address_in_the_settings(
     assert landing.captures(archive, BARS)
 
 
-def test_splits_land_in_a_folder_of_their_own_as_the_same_request_with_a_type(
-    archive: Path, provider: Provider
+@pytest.mark.parametrize(
+    ("dataset", "content"),
+    [
+        pytest.param("splits", b"[]", id="splits"),
+        pytest.param("dividends", DIVIDENDS, id="dividends"),
+    ],
+)
+def test_other_datasets_land_in_a_folder_of_their_own_as_the_same_request_with_a_type(
+    archive: Path, provider: Provider, dataset: str, content: bytes
 ) -> None:
-    provider(says(b"[]"))
-    call_command("capture", "splits", "--session", "2027-01-04", stdout=io.StringIO())
-    [capture] = landing.captures(archive, DATASETS["splits"])
-    assert capture.manifest.parent == archive / "splits" / "2027-01-04"
+    provider(says(content))
+    call_command("capture", dataset, "--session", "2027-01-04", stdout=io.StringIO())
+    [capture] = landing.captures(archive, DATASETS[dataset])
+    assert capture.manifest.parent == archive / dataset / "2027-01-04"
+    assert landing.load(capture) == content
     manifest = json.loads(capture.manifest.read_bytes())
-    assert manifest["dataset"] == "splits"
+    assert manifest["dataset"] == dataset
     assert manifest["request"] == {
         "provider": "eodhd",
         "path": "/eod-bulk-last-day/US",
-        "params": {"date": "2027-01-04", "type": "splits", "fmt": "json"},
+        "params": {"date": "2027-01-04", "type": dataset, "fmt": "json"},
     }
 
 
