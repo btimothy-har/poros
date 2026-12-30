@@ -2,7 +2,7 @@
 
 How Poros is meant to work. Only three things are built: landing daily bars, splits and dividends,
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
-does after the capture ([deploying](deploying.md#the-dags)); and the register of security IDs ([identity](identity.md)), which commands fill and no DAG yet. So read the
+does after the capture ([deploying](deploying.md#the-dags)); and the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date. So read the
 present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
@@ -12,8 +12,8 @@ is still open in the [roadmap](../docs/roadmap.md).
 Airflow's DAG `daily` runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
-1. Capture last session's bars, splits and dividends, and today's symbol list, symbol changes and ID mapping, and load
-   into bronze every bar, split and dividend that it lacks
+1. Capture last session's bars, splits and dividends, and today's symbol list, symbol changes and ID mapping,
+   follow the admitted securities through that mapping, and load into bronze every bar, split and dividend that it lacks
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
 4. Position manager decides: hold, trail or close

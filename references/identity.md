@@ -17,7 +17,7 @@ uv run --project core --env-file .env poros identity flags                      
 uv run --project core --env-file .env poros identity rebuild                                  # fill an empty database from the files
 ```
 
-They read the ID mapping and the symbol list from [landing](landing.md#who-is-who) and ask the provider for nothing. The sections below have each one: [admit](#the-command), [observe](#observing), [flags](#when-the-alert-comes) and [rebuild](#rebuilding). No DAG runs any of them yet.
+They read the ID mapping and the symbol list from [landing](landing.md#who-is-who) and ask the provider for nothing. The sections below have each one: [admit](#the-command), [observe](#observing), [flags](#when-the-alert-comes) and [rebuild](#rebuilding). On the server the DAG `daily` runs `observe` every day after the capture ([deploying](deploying.md#the-daily-observe)). The others are only started by hand.
 
 **What admit, observe and flags print holds real FIGIs.** Don't paste it into a pull request or an issue: this repository is public.
 
@@ -197,7 +197,7 @@ observe(Observation.of(moment, [("NEWX", "FIGI-A"), ("OLDX", None)]))
 
 ## When the alert comes
 
-[The alert](observability.md#a-flag-is-open) says that a flag was raised, and not on which security. **New prices of that security are held back until somebody decides,** so do this the same day:
+[The alert](observability.md#a-flag-is-open) says that a flag is open, and not on which security. It comes every day until the flag is closed. **New prices of that security are held back until somebody decides,** so do this the same day:
 
 1. **See what it is about:** `poros identity flags` lists each open flag:
 

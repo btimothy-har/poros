@@ -2,6 +2,7 @@
 status: active
 areas: [airflow, core/poros/warehouse/management]
 amends: [32, 38, 39, 40]
+amended_by: [45]
 ---
 
 ## 42. The daily run loads bronze in a task of its own

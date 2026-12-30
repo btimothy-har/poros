@@ -1,12 +1,13 @@
 """The scheduled DAG. It captures what is missing of the last sessions, and today's state of the
-datasets that have no past, and then loads every landed capture that ClickHouse does not hold."""
+datasets that have no past, follows the admitted securities through each new ID mapping, and then
+loads every landed capture that ClickHouse does not hold."""
 
 from datetime import timedelta
 
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG
 from airflow.timetables.trigger import CronTriggerTimetable
-from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, TO_LOAD, PorosOperator
+from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, TO_LOAD, TO_OBSERVE, PorosOperator
 
 # The daily run's schedule and limits. The server has no setting for them, so changing one takes a
 # new version.
@@ -15,6 +16,9 @@ SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
 # EODHD's call units each. The others cost about 1 unit each: the symbol list, the symbol changes,
 # and up to 168 pages of the ID mapping, which had 111 in December 2026.
 MAX_REQUESTS = "200"
+# For one try. A mapping takes under a second, but another program's lock on the register can hold
+# it up without end, and the load waits for it.
+OBSERVE_LIMIT = timedelta(minutes=10)
 
 with DAG(
     "daily",
@@ -26,8 +30,8 @@ with DAG(
     max_active_runs=1,
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
     is_paused_upon_creation=False,
-    # A retry asks only for what has not landed, and loads only what is not loaded. The most that it
-    # repeats is the whole ID mapping.
+    # A retry asks only for what has not landed, observes and loads only what is new. The most
+    # that it repeats is the whole ID mapping.
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
 ):
     capture = PorosOperator(
@@ -37,8 +41,18 @@ with DAG(
         passed_on=TO_CAPTURE,
         limits={"POROS_CAPTURE_MAX_REQUESTS": MAX_REQUESTS},
     )
-    # It loads what is there, also when the capture failed. It has no time limit, because the first
-    # load of the whole history takes long, and a load that is stopped is only carried on later.
+    # Also when the capture failed, since the mapping can have landed all the same. It comes before
+    # the load, which can take an hour, so that a flag is seen early.
+    observe = PorosOperator(
+        task_id="observe",
+        container_name="poros-observe",
+        command=["identity", "observe", "--job", "daily"],
+        passed_on=TO_OBSERVE,
+        trigger_rule="all_done",
+        execution_timeout=OBSERVE_LIMIT,
+    )
+    # It loads what is there, also when a task before it failed. It has no time limit, because the
+    # first load of the whole history takes long, and one that is stopped is only carried on later.
     load = PorosOperator(
         task_id="load",
         container_name="poros-load",
@@ -47,7 +61,8 @@ with DAG(
         trigger_rule="all_done",
     )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
-    # the load, a run whose capture failed would count as a success.
-    both_ended_well = EmptyOperator(task_id="both_ended_well")
-    capture >> load
-    [capture, load] >> both_ended_well
+    # the load, a run whose capture or observe failed would count as a success.
+    all_ended_well = EmptyOperator(task_id="all_ended_well")
+    # One after another, because podman on a Mac cannot always start two containers together.
+    capture >> observe >> load
+    [capture, observe, load] >> all_ended_well

@@ -93,11 +93,11 @@ SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attribut
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'load run')
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good daily run in 26 hours
 
@@ -112,17 +112,18 @@ SELECT count(DISTINCT span_name) AS good_kinds
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'load run')
   AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT span_name) < 2
+HAVING count(DISTINCT span_name) < 3
 ```
 
-It gives one row unless there is both a good capture and a good load, also when nothing arrived at all, and no row when there are both.
+It gives one row unless there is a good capture, a good observe run and a good load, also when nothing arrived at all, and no row when there are all three.
 
-- **It asks for two kinds of record,** so that a good load cannot hide a failed capture, nor the other way round (decision [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md)).
-- **The two good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
+- **It asks for three kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md) and [45](decisions/045-daily-follows-the-admitted-securities.md)). An observe run that was killed or stopped at its limit sends no record, so only this alert tells of it.
+- **While no security is admitted,** the observe run still sends its record and ends well, so this alert stays quiet.
+- **The three good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
 - **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
@@ -143,13 +144,14 @@ FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
   AND span_name = 'observe run'
-  AND (attributes->>'flags_raised')::int > 0
+  AND (attributes->>'flags_open')::int > 0
 ```
 
-It fires within the hour after a run that raised a flag, also when that run failed over another mapping. What to do then is in [identity](identity.md#when-the-alert-comes).
+It fires within the hour after a run that left a flag open, also when that run failed over another mapping. What to do then is in [identity](identity.md#when-the-alert-comes).
 
-- **It does not come again** for a flag that stays open. `flags_open` in each later record still counts it, and so does `poros identity flags`.
-- **A run that is killed after it raised a flag sends no record,** and the next run doesn't raise the flag again. After such a run, look at `poros identity flags`.
+- **It comes again with every day's run until a person closes the flag.** So a second email is not a second flag: `flags_raised` says how many are new with this run, and `flags_open` how many are open in all. A flag that has ended by itself counts until it is closed.
+- **A run that is killed after it raised a flag sends no record.** The next run that ends does, and counts the flag in `flags_open`.
+- **A run that cannot reach the database has no `flags_open`,** and does not fire this alert, but the one for a failed run.
 
 ## Creating them
 
@@ -161,6 +163,6 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
 5. Choose **Create alert**, and do the same for the other two.
 
-**Alerts that were created before 0.4.0** need the first two queries above pasted in again. Change the second one only after the first `daily` of 0.4.0 has ended well: before that there is no `load run`, so it would fire until then.
+**Alerts that were created before `daily` had its task `observe`** need all three queries above pasted in again. Change the second one only after the first `daily` of the version that brings the task has ended well: before that there is no `observe run` of `daily`, so it would fire until then.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.

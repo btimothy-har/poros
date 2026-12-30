@@ -368,7 +368,20 @@ def test_the_rebuild_command_gives_the_same_register_in_an_empty_database(archiv
     assert everything() == lived
 
 
-def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_only_on_a_new_flag(
+def test_observing_with_nothing_admitted_ends_well_writes_no_file_and_reports_a_good_run(
+    archive: Path, sent: Logfire, settings: Settings
+) -> None:
+    settings.LOGFIRE_TOKEN = "invented-token"
+    land_mapping(archive, day(1), ("AAA", "FIGI-A"))
+    assert identity("observe", "--job", "daily") == (
+        "observed 0, followed 0, flags raised 0, flags open 0\n"
+    )
+    assert not (archive / "identity").exists()
+    [record] = sent.records()
+    assert (record["name"], record["job"], record["result"]) == ("observe run", "daily", "ok")
+
+
+def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_while_a_flag_is_open(
     archive: Path, sent: Logfire, settings: Settings, alert: Alert
 ) -> None:
     settings.LOGFIRE_TOKEN = "invented-token"
@@ -394,4 +407,10 @@ def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_only_o
     bodies = b"".join(sent.bodies())
     assert b"FIGI-" not in bodies
     assert b"CIK-" not in bodies
-    assert [row[2:] for row in alert("A flag is open", 0)] == [("daily", "1", "1")]
+
+    close_flag(1, reason="looked at")
+    identity("observe", "--job", "daily")
+    assert [row[2:] for row in alert("A flag is open", 0)] == [
+        ("daily", "1", "1"),
+        ("by hand", "0", "1"),
+    ]

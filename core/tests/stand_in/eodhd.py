@@ -1,11 +1,24 @@
-"""A stand-in for EODHD: invented rows for the example env file's key, and 401 for any other."""
+"""A stand-in for EODHD: invented rows for the example env file's key, and 401 for any other.
+
+The file SHOWN names the state of the ID mapping, one of STATES. Writing another one there changes
+the next answer, as in `podman exec poros-server_eodhd_1 sh -c 'echo renamed > /tmp/mapping'`.
+"""
 
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 KEY = "not-a-real-key"
 MAPPED = 2500  # rows of the ID mapping, which are three pages of 1,000
+SHOWN = Path("/tmp/mapping")  # noqa: S108
+STATES: dict[str, dict[str, str | None]] = {
+    "first": {"AAA": "INVENTED-A", "BBB": "INVENTED-B"},
+    # AAA goes on as NEWA, which the register follows.
+    "renamed": {"NEWA": "INVENTED-A", "AAA": None, "BBB": "INVENTED-B"},
+    # BBB shows another FIGI too, which the register flags.
+    "flagged": {"NEWA": "INVENTED-A", "AAA": None, "BBB": "INVENTED-N"},
+}
 
 
 def symbols() -> list[dict[str, object]]:
@@ -19,12 +32,14 @@ def symbols() -> list[dict[str, object]]:
 def id_mapping(asked: dict[str, str]) -> dict[str, object]:
     limit, offset = int(asked["page[limit]"]), int(asked["page[offset]"])
     unknown = dict.fromkeys(["isin", "figi", "lei", "cusip", "cik"])
+    figis = dict(STATES[SHOWN.read_text().strip() if SHOWN.exists() else "first"])
+    figis |= {f"AAA{number}": f"INVENTED{number}" for number in range(MAPPED - len(figis))}
     following = f"http://eodhd:8000/api/id-mapping?page[offset]={offset + limit}"
     return {
         "meta": {"total": MAPPED, "limit": limit, "offset": offset},
         "data": [
-            {"symbol": f"AAA{number}.US", **unknown, "figi": f"INVENTED{number}"}
-            for number in range(offset, min(offset + limit, MAPPED))
+            {"symbol": f"{code}.US", **unknown, "figi": figi}
+            for code, figi in list(figis.items())[offset : offset + limit]
         ],
         "links": {"next": following if offset + limit < MAPPED else None},
     }
