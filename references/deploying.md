@@ -1,8 +1,8 @@
 # Deploying
 
 The server's stack is one compose file, [`compose.yml`](../compose.yml), run by podman-compose without
-root. A deploy is one GitHub Actions run, started by hand, that takes a version's tag. No real one has been done yet: the
-part that runs on the server was tried on a Mac and on a throwaway Ubuntu machine, against a stand-in for EODHD.
+root. A deploy is one GitHub Actions run, started by hand, that takes a version's tag. The first real one
+put `v0.3.0` on the server on 30 December 2026, [at the second try](#the-first-start-of-an-image).
 
 ## Deploying a version
 
@@ -22,7 +22,8 @@ What a run does:
    already is used as it is.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
-   version can use the rest, and that every image is there.
+   version can use the rest, that every image is there, and that Airflow can load the daily run. The new version's
+   settings and the daily run are checked in a container each, with a limit of 10 minutes.
 4. **Stops the old version,** a capture that is running too. What it landed stays, and the next run goes on from there.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
@@ -34,6 +35,23 @@ whether an older one still runs on it.
 **The log of a run is public,** so it shows only the script's own words. What podman said is in `deploy.log` in the root
 folder. Nothing in the workflow may print an address, the account's name, the env file's path, a value from it or a
 container's log.
+
+### The first start of an image
+
+**On a new server, and after a change of Airflow's version, the check of the daily run can take minutes.** The first time
+that a container of an image starts under a `keep-id` user, podman without root copies the whole image for that user,
+unless `podman info` says `Supports shifting: true`. It keeps the copy, so later starts don't pay.
+
+| Image, on the server | Its first start's copy |
+| --- | --- |
+| Airflow, 2.35 GB | 116 seconds |
+| Poros, 344 MB | 13 seconds |
+| Postgres and ClickHouse | 3 and 2 seconds |
+
+The first real deploy failed on this. The check's limit was 2 minutes then, which left Airflow under 4 seconds, and the
+run said that Airflow could not read the daily run. Started again, it passed that check in 11 seconds. Now a check that
+runs out of time says that it was **cut off at its limit**, which says nothing about the DAG or the settings. Look at
+the server's disk, or for a check that hangs, and start the deploy again: a copy that was finished is used.
 
 ## Before the first deploy
 
@@ -219,7 +237,8 @@ If a pull stops because a registry login helper is missing, put `{}` in a file a
 
 **To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, an image that
 podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
-of the stack that runs on the Mac.
+of the stack that runs on the Mac. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
+off.
 
 **Without the stand-in,** `up` does not build the Poros image, so it has to be there first:
 `stack --profile commands build poros`.
