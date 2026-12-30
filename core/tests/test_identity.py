@@ -277,6 +277,35 @@ def test_a_person_moves_a_security_to_a_code_that_the_rule_could_not_see() -> No
     assert Flag.objects.get().closed_by_id == 3
 
 
+@pytest.mark.parametrize(
+    ("row", "current", "reasons"),
+    [
+        (("THRD", "FIGI-A"), ["THRD"], []),
+        (("NEWX", "FIGI-N"), [], ["code_shows_another_figi"]),
+    ],
+)
+def test_the_rule_goes_on_from_a_code_whose_start_a_person_put_earlier(
+    row: tuple[str, str], current: list[str], reasons: list[str]
+) -> None:
+    admit("OLDX", figi="FIGI-A", cik=None, at=day(1))
+    see(day(5), ("NEWX", "FIGI-A"))
+    for code, at in (("NEWX", day(5)), ("OLDX", day(3))):
+        close_code(1, code, at=at, reason="renamed on day 3", flags=[])
+    open_code(1, "NEWX", at=day(3), reason="renamed on day 3", flags=[])
+    see(day(6), row)
+    assert [code for code in ("NEWX", "THRD") if resolve(code, day(6))] == current
+    assert list(Flag.objects.values_list("reason", flat=True)) == reasons
+
+
+def test_a_code_closed_after_its_start_was_put_earlier_is_not_opened_again() -> None:
+    admit("AAA", figi="FIGI-A", cik=None, at=day(5))
+    close_code(1, "AAA", at=day(5), reason="wrong code", flags=[])
+    open_code(1, "BBB", at=day(2), reason="the right one", flags=[])
+    close_code(1, "BBB", at=day(4), reason="delisted", flags=[])
+    see(day(6), ("BBB", "FIGI-A"))
+    assert resolve("BBB", day(6)) is None
+
+
 def test_a_code_that_a_person_closed_is_not_opened_again_but_another_is_followed() -> None:
     admit("AAA", figi="FIGI-A", cik=None, at=day(1))
     close_code(1, "AAA", at=day(2), reason="delisted", flags=[])
