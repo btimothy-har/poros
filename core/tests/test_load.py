@@ -246,3 +246,15 @@ def test_a_dropped_table_is_the_same_again_after_a_load(archive: Path, clickhous
     clickhouse.command("DROP TABLE bronze_bars SYNC")
     call_command("load", "bars")
     assert table(clickhouse) == before
+
+
+def test_two_captures_of_a_session_with_the_same_rows_are_both_there(
+    archive: Path, clickhouse: Client
+) -> None:
+    landed(archive, f"[{row()}]")
+    landed(archive, f"[{row()}]", at=LATER)
+    call_command("load", "bars")
+    assert [(found[2], found[3]) for found in table(clickhouse)] == [
+        ("2027-01-06 01:30:00.123457", "AAA"),
+        ("2027-01-06 01:30:00.123458", "AAA"),
+    ]

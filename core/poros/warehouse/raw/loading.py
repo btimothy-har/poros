@@ -49,6 +49,20 @@ class Table:
             (session, arrived_at.replace(tzinfo=UTC)) for session, arrived_at in result.result_rows
         }
 
+    def rows_held(self, client: Client) -> dict[tuple[date, datetime], int]:
+        """How many rows the table has of each capture in it."""
+        result = client.query(
+            f"SELECT session, arrived_at, count() FROM {self.name} GROUP BY session, arrived_at"
+        )
+        return {
+            (session, arrived_at.replace(tzinfo=UTC)): count
+            for session, arrived_at, count in result.result_rows
+        }
+
+    def rows_landed(self, capture: Capture) -> int:
+        """How many rows a capture's file has, or raise UnloadableError."""
+        return len(_answer(capture))
+
     def read(self, capture: Capture) -> list[Row]:
         """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
         return [
@@ -60,6 +74,9 @@ class Table:
         """Write one capture's rows in one insert, so that all of them are in the table or none.
 
         ClickHouse makes one part of an insert below about a million rows and 256 MB.
+
+        The client sends an insert again when the connection closes before the answer, even when
+        the first one went in. The table's deduplication window keeps the second one out.
         """
         # By default the server collects small inserts and writes them later, together.
         client.insert(

@@ -2,7 +2,7 @@
 status: active
 areas: [core/poros/warehouse/raw]
 amends: [22]
-amended_by: [42]
+amended_by: [42, 46]
 ---
 
 ## 39. Python loads bronze, exactly and whole
