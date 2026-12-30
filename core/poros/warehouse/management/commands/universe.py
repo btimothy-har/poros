@@ -1,15 +1,21 @@
 from argparse import ArgumentParser
 from typing import Any
 
+import clickhouse_connect
+from clickhouse_connect.driver.exceptions import ClickHouseError
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
+from django.db import Error as PostgresError
 
 from poros.warehouse.identity.changes import ChangesError
+from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
+from poros.warehouse.universe.copying import CopyRunningError, copy
 from poros.warehouse.universe.loading import Loaded, OlderFileError, load
 from poros.warehouse.universe.member_file import MemberFile, MemberFileError, find, read
 
 
 class Command(BaseCommand):
-    help = "The universes: load a file of members, or print its codes to admit them."
+    help = "The universes: load a file of members, print its codes, or copy all to ClickHouse."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         actions = parser.add_subparsers(dest="action", required=True)
@@ -20,8 +26,19 @@ class Command(BaseCommand):
             actions.add_parser(action, help=help_).add_argument(
                 "file", metavar="FILE", help="a path, or the name of a list that Poros has"
             )
+        copy_ = actions.add_parser(
+            "copy", help="copy the members, their sectors and all codes to ClickHouse"
+        )
+        copy_.add_argument(
+            "--job", default="by hand", help="the job that this run is, for its record in Logfire"
+        )
 
     def handle(self, *_args: Any, **options: Any) -> None:
+        if options["action"] == "copy":
+            configure_logfire()
+            with recorded("copy run", job=options["job"]) as run:
+                self._copy(run)
+            return
         try:
             file = read(find(options["file"]))
             if options["action"] == "codes":
@@ -32,6 +49,20 @@ class Command(BaseCommand):
         except (MemberFileError, OlderFileError, ChangesError) as error:
             raise CommandError(str(error)) from error
         self._tell(file, loaded)
+
+    def _copy(self, run: dict[str, Any]) -> None:
+        """Its errors are safe to send: no address, and nothing that a store said."""
+        try:
+            with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
+                run["rows"] = copy(client)
+        except CopyRunningError as error:
+            raise CommandError(str(error)) from error
+        except ClickHouseError as error:
+            raise CommandError(f"not copied: {clickhouse_failed(error)}") from error
+        except PostgresError as error:
+            raise CommandError(f"not copied: Postgres failed ({type(error).__name__})") from error
+        for table, count in run["rows"].items():
+            self.stdout.write(f"{table}: {count} rows")
 
     def _tell(self, file: MemberFile, loaded: Loaded) -> None:
         for member in loaded.taken_back:

@@ -85,7 +85,7 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 | Store | Holds | If lost |
 | --- | --- | --- |
 | Archive files | Landing: every provider response, unchanged. The register of security IDs: every change to it | Restore from the off-site copy |
-| ClickHouse | Bronze, silver and gold | Rebuild from the archive |
+| ClickHouse | Bronze, silver and gold, and [a copy](spine.md) of the security IDs' codes and the universe's members | Rebuild from the archive, and copy again from Postgres |
 | Postgres | Security IDs, universe membership, event log, config, ledger, scorecard. Airflow's own data sits in a separate database beside it | Restore from the nightly backup. The security IDs can be rebuilt from the archive |
 
 ## Two sides

@@ -14,7 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
-from poros.warehouse.management.records import configure_logfire, recorded
+from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
 from poros.warehouse.raw import bars, dividends, splits
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import create_tables
@@ -132,10 +132,7 @@ class Command(BaseCommand):
                 "were there"
             )
         except ClickHouseError as error:
-            # Its message can hold the address and the user.
-            code = getattr(error, "code", None)
-            known = f", its code {code}" if code else ""
-            failures.append(f"{name} not loaded: ClickHouse failed ({type(error).__name__}{known})")
+            failures.append(f"{name} not loaded: {clickhouse_failed(error)}")
         if refused:
             files = [
                 f"{name}/{capture.session}/{capture.response.name}" for capture in refused[:_NAMED]

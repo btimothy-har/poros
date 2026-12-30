@@ -131,22 +131,25 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
 
 
 def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> None:
-    """Run the three commands as the DAG does, of which the `failing` ones cannot end well."""
+    """Run the four commands as the DAG does, of which the `failing` ones cannot end well."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
         (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").touch()
-    if "load" in failing:
-        settings.CLICKHOUSE = {**settings.CLICKHOUSE, "port": 1}
-    for command in (
-        ["capture", "bars", "--session", "2027-01-04"],
-        ["identity", "observe"],
-        ["load"],
-    ):
+    commands = {
+        "capture": ["capture", "bars", "--session", "2027-01-04"],
+        "observe": ["identity", "observe"],
+        "copy": ["universe", "copy"],
+        "load": ["load"],
+    }
+    clickhouse = settings.CLICKHOUSE
+    for name, command in commands.items():
+        port = 1 if name in failing else clickhouse["port"]
+        settings.CLICKHOUSE = {**clickhouse, "port": port}
         try:
             call_command(*command, "--job", job)
         except CommandError:
-            assert failing
+            assert name in failing
 
 
 @pytest.mark.usefixtures("clickhouse", "db")
@@ -155,9 +158,10 @@ def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> No
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0,)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(2,)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(2,)], id="only the observe failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(2,)], id="only the load failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(3,)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(3,)], id="only the observe failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(3,)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(3,)], id="only the load failed"),
         pytest.param([], "backfill", "prod", 1, [(0,)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0,)], id="elsewhere"),
     ],
@@ -188,8 +192,9 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
         pytest.param([], "prod", {}, id="all good"),
         pytest.param(["capture"], "prod", {"capture run": "HTTP 403"}, id="the capture"),
         pytest.param(["observe"], "prod", {"observe run": "lacks 000000001"}, id="the observe"),
+        pytest.param(["copy"], "prod", {"copy run": "ClickHouse failed"}, id="the copy"),
         pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
-        pytest.param(["capture", "observe", "load"], "dev", {}, id="elsewhere"),
+        pytest.param(["capture", "observe", "copy", "load"], "dev", {}, id="elsewhere"),
     ],
 )
 def test_the_alert_for_a_failed_run_finds_the_servers_part_that_failed(

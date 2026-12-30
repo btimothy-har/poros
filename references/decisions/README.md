@@ -87,6 +87,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 44. [The universe is a table of named universes, and the S&P 500 is the first](044-the-universe-is-a-table-of-named-universes.md): `core/poros/warehouse/universe`
 - 45. [The daily run follows the admitted securities, before the load](045-daily-follows-the-admitted-securities.md): `airflow`, `core/poros/warehouse/management`
 - 46. [Bronze drops an insert that comes twice](046-bronze-drops-an-insert-that-comes-twice.md): `core/poros/warehouse/raw`
+- 47. [The spine is copied into ClickHouse every day](047-the-spine-is-copied-into-clickhouse.md): `airflow`, `core/poros/warehouse/universe`, `core/poros/warehouse/raw`
 
 ### The two sides and the server
 

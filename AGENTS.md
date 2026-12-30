@@ -19,7 +19,7 @@ The top level lists the parts of Poros. So far they are `core`, the Python side,
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
-once a day by Airflow. The register of security IDs is filled by a command, from the landed ID mapping.
+once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse. The register of security IDs is filled by a command, from the landed ID mapping.
 And it has named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
@@ -27,10 +27,10 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/poros/project` | Django's settings and the `poros` command | |
 | `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
-| `core/poros/warehouse/universe` | Named universes with dated members, the sector of each security, and in `lists` the member files | `identity` and below |
+| `core/poros/warehouse/universe` | Named universes with dated members, the sector of each security, in `lists` the member files, and the daily copy of codes and members to ClickHouse | `identity` and below |
 | `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, its files in the archive, and the checks before an admission | `raw` and below |
 | `core/poros/warehouse/migrations`, `models.py` | Where Django looks for the app's migrations and models. Each model is defined in its own folder | |
-| `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse, and in `tables` the numbered SQL files that define the raw tables | `capture` and below |
+| `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse, and in `tables` the numbered SQL files that define ClickHouse's tables, but for dbt's | `capture` and below |
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
@@ -49,7 +49,7 @@ landing   files              each response as received, with a manifest, under P
   │ core/poros/warehouse/raw
   ▼
 bronze    ClickHouse         the same, typed, nothing removed
-  │ dbt, from a universe's members (core/poros/warehouse/universe) and their security IDs (core/poros/warehouse/identity)
+  │ dbt, from a universe's members and their security IDs, which core/poros/warehouse/universe copies to ClickHouse
   ▼
 silver    ClickHouse         one clean row for each security and session
   │ dbt
@@ -83,10 +83,10 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Rust never opens Postgres** and never gets its password. From M2 it holds the trading rules, reads prices from the
   dbt models in ClickHouse with a read-only user, reads and writes state through Django's API, and has its types
   generated from that API.
-- **ClickHouse never goes through Django's ORM.** Numbered SQL files define the raw tables, and dbt defines the models.
+- **ClickHouse never goes through Django's ORM.** Numbered SQL files define the raw tables and the spine's, and dbt defines the models.
 - **Airflow has its own database and its own user** on the same Postgres server, and never opens Poros's.
   The scheduler's container does hold the address of Poros's database, password included, to hand it on. Of a
-  DAG's tasks, only `observe` opens that database, in a container of its own that runs `poros`.
+  DAG's tasks, only `observe` and `copy` open that database, each in a container of its own that runs `poros`.
 
 ## Hard limits
 
@@ -137,6 +137,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
 | What is in bronze, and how is it loaded? | [references/bronze.md](references/bronze.md) |
 | Which security does a code mean, how is an ID issued, and what does a flag want? | [references/identity.md](references/identity.md) |
+| Which security is a bronze row, and is it a member, in ClickHouse? | [references/spine.md](references/spine.md) |
 | Who is in a universe on a day, and how is a list loaded or corrected? | [references/universe.md](references/universe.md) |
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |

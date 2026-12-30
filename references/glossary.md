@@ -33,6 +33,7 @@
 | Gold | The fourth layer: only what a seat or the scorecard reads |
 | Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
 | Universe | A named set of securities that Poros may trade, each with the days on which it is in: [universes](universe.md). The first is a snapshot of the S&P 500 |
+| Spine | The tables in ClickHouse that say which security a bronze row belongs to, and who is in which universe on a day. A daily copy of what Postgres holds: [the spine](spine.md) |
 | Member | A security that is in a universe on a day |
 | Member file | A list of the members of one universe on one day, by the provider's codes |
 | Admitted | A security is admitted when its code has passed the checks. It gets its security ID then, and is in no universe by that |

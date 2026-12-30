@@ -1,13 +1,21 @@
 """The scheduled DAG. It captures what is missing of the last sessions, and today's state of the
-datasets that have no past, follows the admitted securities through each new ID mapping, and then
-loads every landed capture that ClickHouse does not hold."""
+datasets that have no past, follows the admitted securities through each new ID mapping, copies them
+and the universes to ClickHouse, and then loads every landed capture that ClickHouse does not hold.
+"""
 
 from datetime import timedelta
 
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG
 from airflow.timetables.trigger import CronTriggerTimetable
-from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, TO_LOAD, TO_OBSERVE, PorosOperator
+from poros_operator import (
+    LAST_WEEKDAYS,
+    TO_CAPTURE,
+    TO_COPY,
+    TO_LOAD,
+    TO_OBSERVE,
+    PorosOperator,
+)
 
 # The daily run's schedule and limits. The server has no setting for them, so changing one takes a
 # new version.
@@ -19,6 +27,8 @@ MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold
 # it up without end, and the load waits for it.
 OBSERVE_LIMIT = timedelta(minutes=10)
+# For one try too. A copy takes seconds, but a store that does not answer can hold it up.
+COPY_LIMIT = timedelta(minutes=10)
 
 with DAG(
     "daily",
@@ -30,8 +40,8 @@ with DAG(
     max_active_runs=1,
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
     is_paused_upon_creation=False,
-    # A retry asks only for what has not landed, observes and loads only what is new. The most
-    # that it repeats is the whole ID mapping.
+    # A retry asks only for what has not landed, observes and loads only what is new, and copies
+    # all again, which is small. The most that it repeats is the whole ID mapping.
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
 ):
     capture = PorosOperator(
@@ -51,6 +61,17 @@ with DAG(
         trigger_rule="all_done",
         execution_timeout=OBSERVE_LIMIT,
     )
+    # Also when the observe failed: then it copies the register as it stands. It comes before the
+    # load for the same reason, and is the only task that needs both stores.
+    copy = PorosOperator(
+        task_id="copy",
+        container_name="poros-copy",
+        command=["universe", "copy", "--job", "daily"],
+        passed_on=TO_COPY,
+        archive=False,  # It reads the two stores alone.
+        trigger_rule="all_done",
+        execution_timeout=COPY_LIMIT,
+    )
     # It loads what is there, also when a task before it failed. It has no time limit, because the
     # first load of the whole history takes long, and one that is stopped is only carried on later.
     load = PorosOperator(
@@ -61,8 +82,8 @@ with DAG(
         trigger_rule="all_done",
     )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
-    # the load, a run whose capture or observe failed would count as a success.
+    # the load, a run in which another task failed would count as a success.
     all_ended_well = EmptyOperator(task_id="all_ended_well")
     # One after another, because podman on a Mac cannot always start two containers together.
-    capture >> observe >> load
-    [capture, observe, load] >> all_ended_well
+    capture >> observe >> copy >> load
+    [capture, observe, copy, load] >> all_ended_well
