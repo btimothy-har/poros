@@ -1,0 +1,180 @@
+"""What every raw table's load shares: from a capture's bytes to its rows, and into ClickHouse.
+
+A dataset is a `Table`: its name, and for each of the provider's fields the rule that reads it.
+"""
+
+import json
+import re
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from decimal import Context, Decimal, Inexact, InvalidOperation
+from typing import Any
+
+from clickhouse_connect.driver.client import Client
+
+from poros.warehouse.capture.landing import Capture, LandingError, load
+
+# A number's type is Decimal(38, 18). ClickHouse and its client both cut off further decimals
+# without a word, so a number is tried here first, where losing a digit is an error.
+_EXACT = Context(prec=38, traps=[Inexact, InvalidOperation])
+_LAST_PLACE = Decimal("1e-18")
+# A number that is sent as a text: digits, with at most a sign and a point.
+_PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+
+# What ClickHouse's Date can hold.
+_FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(2149, 6, 6)
+
+type Row = tuple[Any, ...]
+# Takes the row's number, the field's name and its value, None when it is missing, and returns
+# what the column takes, or raises UnloadableError.
+type Rule = Callable[[int, str, Any], Any]
+
+
+class UnloadableError(Exception):
+    """A capture cannot be loaded as it stands. The message says why."""
+
+
+@dataclass(frozen=True)
+class Table:
+    """A raw table. After the capture's two columns it has one for each field, in this order."""
+
+    name: str
+    fields: Mapping[str, Rule]
+
+    def held(self, client: Client) -> set[tuple[date, datetime]]:
+        """The session and arrival of every capture in the table, the only record of them."""
+        result = client.query(f"SELECT DISTINCT session, arrived_at FROM {self.name}")
+        return {
+            (session, arrived_at.replace(tzinfo=UTC)) for session, arrived_at in result.result_rows
+        }
+
+    def read(self, capture: Capture) -> list[Row]:
+        """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
+        return [
+            (capture.session, capture.arrived_at, *self._values(number, pairs))
+            for number, pairs in enumerate(_answer(capture), start=1)
+        ]
+
+    def insert(self, client: Client, rows: list[Row]) -> None:
+        """Write one capture's rows in one insert, so that all of them are in the table or none.
+
+        ClickHouse makes one part of an insert below about a million rows and 256 MB.
+        """
+        # By default the server collects small inserts and writes them later, together.
+        client.insert(
+            self.name,
+            rows,
+            column_names=("session", "arrived_at", *self.fields),
+            settings={"async_insert": 0},
+        )
+
+    def _values(self, number: int, pairs: Any) -> Row:
+        if not isinstance(pairs, tuple):
+            raise UnloadableError(f"row {number} is not an object")
+        row = dict(pairs)
+        if len(row) != len(pairs):
+            raise UnloadableError(f"row {number} has a field twice")
+        if unknown := sorted(row.keys() - self.fields.keys()):
+            raise UnloadableError(f"row {number} has unknown fields: {', '.join(unknown)}")
+        return tuple(rule(number, name, row.get(name)) for name, rule in self.fields.items())
+
+
+def text(number: int, name: str, value: Any) -> str:
+    """A text that has to be there and say something."""
+    if not (isinstance(value, str) and value):
+        raise UnloadableError(f"row {number}: {name} is not a text, or is empty")
+    return _whole_characters(number, name, value)
+
+
+def optional_text(number: int, name: str, value: Any) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise UnloadableError(f"row {number}: {name} is not a text")
+    return _whole_characters(number, name, value)
+
+
+def day(number: int, name: str, value: Any) -> date:
+    """A date that has to be there, as `YYYY-MM-DD`."""
+    written = text(number, name, value)
+    try:
+        found = date.fromisoformat(written)
+    except ValueError:
+        found = None
+    # Python also takes other forms, such as 20270104.
+    if found is None or found.isoformat() != written or not _FIRST_DATE <= found <= _LAST_DATE:
+        raise UnloadableError(
+            f"row {number}: {name} is not a day as YYYY-MM-DD that the table holds"
+        )
+    return found
+
+
+def optional_day(number: int, name: str, value: Any) -> date | None:
+    return None if value is None else day(number, name, value)
+
+
+def optional_number(number: int, name: str, value: Any) -> Decimal | None:
+    """A JSON number."""
+    if value is None:
+        return None
+    if not isinstance(value, Decimal):
+        raise UnloadableError(f"row {number}: {name} is not a number")
+    return _exact(number, name, value)
+
+
+def decimal_text(number: int, name: str, value: Any) -> Decimal:
+    """A number that the provider sends as a text, and that has to be there."""
+    if not (isinstance(value, str) and _PLAIN_DECIMAL.fullmatch(value)):
+        raise UnloadableError(f"row {number}: {name} is not a text with a plain decimal")
+    return _exact(number, name, Decimal(value))
+
+
+def _answer(capture: Capture) -> list[Any]:
+    """The capture's list, with each JSON number as a Decimal and each object as its pairs."""
+    try:
+        content = load(capture)
+    except LandingError as error:
+        raise UnloadableError(str(error)) from error
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise UnloadableError(
+            f"its files cannot be read ({type(error).__name__}: {error})"
+        ) from error
+    if not content:
+        raise UnloadableError("the body is empty")
+    try:
+        # Each number goes from its text to a Decimal, and an object to a tuple of its pairs, which
+        # still shows a field that is there twice.
+        answer = json.loads(
+            content, parse_float=_decimal, parse_int=_decimal, object_pairs_hook=tuple
+        )
+    except (ValueError, RecursionError) as error:
+        raise UnloadableError(f"the body is not JSON ({error})") from error
+    if not isinstance(answer, list):
+        raise UnloadableError("the body is not a list of rows")
+    return answer
+
+
+def _decimal(written: str) -> Decimal:
+    try:
+        return Decimal(written)
+    except InvalidOperation:
+        # An exponent beyond even Decimal's. No column holds infinity, so its row is refused.
+        return Decimal("Infinity")
+
+
+def _exact(number: int, name: str, value: Decimal) -> Decimal:
+    try:
+        return _EXACT.quantize(value, _LAST_PLACE)
+    except (Inexact, InvalidOperation) as error:
+        raise UnloadableError(
+            f"row {number}: {name} has more digits than the table holds, "
+            "which is 20 before the point and 18 after"
+        ) from error
+
+
+def _whole_characters(number: int, name: str, value: str) -> str:
+    # JSON can escape half of a surrogate pair, which is no character and cannot be sent.
+    if any("\ud800" <= character <= "\udfff" for character in value):
+        raise UnloadableError(f"row {number}: {name} has a broken character")
+    return value

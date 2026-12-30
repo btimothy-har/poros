@@ -23,6 +23,7 @@ The samples named below:
 - **28 Dec 2026:** real captures of two sessions of bars (2005-01-03 and 2026-12-24) and three days of splits.
 - **30 Dec 2026:** 18 real whole-market captures for sessions from 2005 to 2022, and ten per-ticker reference histories. All small.
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
+- **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
 
 ## All datasets
@@ -137,7 +138,19 @@ The samples named below:
 - **Detail:** the fields are `code`, `date`, `exchange` and `split`. A day had 5 to 15 rows, and a day without a split is `[]`.
 - **Means:** an empty list is an answer, not a failure.
 
+### Every row has four texts, and about a quarter of the days sampled are empty
+
+- **Seen:** 30 Dec 2026, 15 captures of splits.
+- **Detail:** every row had exactly `code`, `date`, `exchange` and `split`, all text, none null or empty. `split` was always digits, a point, six digits, a slash, and the same again, with at most 5 digits before a point. `date` was always the session. 4 of the 15 captures were `[]`.
+- **Means:** bronze keeps the ratio as text. An empty capture is read again by each load, since it leaves no row.
+
 ## Dividends
+
+### Amounts are short texts, never null
+
+- **Seen:** 30 Dec 2026, 7 captures with 1,383 rows, and one session of December 2026 with 2,152 rows.
+- **Detail:** none of the 3,535 rows lacked `dividend`, `unadjustedValue`, `code`, `exchange`, `date` or `currency`. In the 1,383, every row had exactly the ten fields of [landing](landing.md#a-dividend), `dividend` had at most 5 digits before the point and 5 after, `unadjustedValue` 3 and 10, none was negative, `currency` had 3 letters and `date` was the session. Each date that was there had the form `YYYY-MM-DD`. Whether each is a real day was not checked.
+- **Means:** the amounts fit bronze's `Decimal(38, 18)` with much room.
 
 ### Known old payments were all there
 
@@ -163,11 +176,11 @@ The samples named below:
 
 - **Means:** not known whether the old market paid fewer or rows are missing.
 
-### Dates and period are often null
+### Dates and period are often null, far less in old days
 
-- **Seen:** 30 Dec 2026, the dividend files looked at.
-- **Detail:** `declarationDate` and `period` are null in about four rows of five, `recordDate` and `paymentDate` in about half.
-- **Means:** nothing can count on any of the four being there.
+- **Seen:** 30 Dec 2026, one session of December 2026, and 7 captures of 2005 to 2020 with 1,383 rows.
+- **Detail:** in the session of December 2026, `declarationDate` and `period` were null in about four rows of five, `recordDate` and `paymentDate` in about half. In the 1,383 rows, `declarationDate` was null in 282, `recordDate` in 67, `paymentDate` in 66 and `period` in 73. `period` was `Quarterly`, `Monthly`, `Other`, `Semiannual`, `Annual`, and `SemiAnnual` in 10 rows.
+- **Means:** nothing can count on any of the four being there, and one period can be written two ways.
 
 ## Symbol list
 
@@ -233,7 +246,6 @@ The samples named below:
 - **Whether a new code's FIGI is the one that the old code had.** One snapshot of the mapping cannot show it. Daily captures will.
 - **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
 - **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.
-
 - **Whether small companies' old splits and dividends are as complete as the big names'.**
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
