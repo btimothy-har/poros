@@ -15,6 +15,9 @@ image=$2
 files=$3
 env_file=$4
 wait_seconds=${POROS_DEPLOY_WAIT:-300}
+# Podman may copy a whole image the first time that it starts for a container's user. For Airflow's
+# that took 116 seconds on the server, and a slower disk or a larger image takes longer.
+check_seconds=${POROS_DEPLOY_CHECK_LIMIT:-600}
 units=/nix/var/nix/profiles/drydock-app/share/systemd/user
 project=poros-server
 
@@ -103,11 +106,23 @@ for one in "$image" $images; do
   podman pull "$one" >>"$log" 2>&1 || fail "the image could not be pulled. What runs was not touched"
 done
 # The new version itself says whether it can read the settings. Neither needs a database.
-once() { timeout 120 "${compose[@]}" --profile commands run --rm --no-deps -T "$@" >>"$log" 2>&1; }
-once poros check ||
-  fail "this version refuses its settings. What runs was not touched, and deploy.log says why"
-once -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler python /opt/airflow/dags/daily.py ||
-  fail "Airflow cannot read this version's daily run. What runs was not touched, and deploy.log says why"
+check() {
+  local name=$1 refused=$2 started=$SECONDS container=${project}_check_$RANDOM
+  shift 2
+  timeout --kill-after 10 "$check_seconds" "${compose[@]}" --profile commands run --rm --no-deps -T \
+    --name "$container" "$@" >>"$log" 2>&1 && return
+  if [ $((SECONDS - started)) -ge "$check_seconds" ]; then
+    # Its container can outlive it.
+    timeout 60 podman rm --force --ignore --time 5 "$container" >>"$log" 2>&1 || true
+    fail "$name was cut off at its limit of $check_seconds seconds, so it found nothing out. What runs was not touched"
+  fi
+  fail "$refused. What runs was not touched, and deploy.log says why"
+}
+say "checking the settings"
+check "the check of the settings" "this version refuses its settings" poros check
+say "checking the daily run"
+check "the check of the daily run" "Airflow cannot read this version's daily run" \
+  -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler python /opt/airflow/dags/daily.py
 
 # 2. The old version makes way. A capture that runs is stopped: what it landed stays, and the next
 # run goes on from there.
