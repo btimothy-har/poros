@@ -233,7 +233,7 @@ The samples named below:
 
 - **Seen:** 30 Dec 2026, the 336 renames of 2026 against that day's mapping. The 291 of 2025 look the same.
 - **Detail:** for 252 the new code has a FIGI, and the old code is still there without one. For 35 the new code has one and the old code is gone. For 21 the new code has none, for 21 the two codes have different ones, and 7 new codes are not in the mapping. Of 303 FIGIs of new codes, OpenFIGI has 298 under the same ticker.
-- **Means:** a rule on FIGI finds about 85% of renames. The rest need a person.
+- **Means:** the new code has a FIGI in about 85% of renames. One snapshot does not show that it is the old code's. Over two months it had moved to the new code in 42 of 62 renames (decision [41](decisions/041-poros-issues-its-own-security-ids.md)). The rest need a person.
 
 ### Known renames are there
 
@@ -243,7 +243,6 @@ The samples named below:
 
 ## Not checked yet
 
-- **Whether a new code's FIGI is the one that the old code had.** One snapshot of the mapping cannot show it. Daily captures will.
 - **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
 - **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.
 - **Whether small companies' old splits and dividends are as complete as the big names'.**

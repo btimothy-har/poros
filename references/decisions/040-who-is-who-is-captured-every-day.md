@@ -11,7 +11,7 @@ The whole market's symbol list, symbol changes and ID mapping are landed once a 
 with no table, no IDs and no rule: "yes go for 1/2".
 
 - **Why now:** a ticker is not a company, and the provider only says who holds it today. A day that is not captured can
-  never be had, and how securities get their identity is still being settled.
+  never be had, and following a security from code to code (decision 41) needs the mapping of one day after another.
 - **What this changes in decision 24:** it fetched no symbol lists and no symbol changes in v1, since the bars record
   which codes traded. They do not record who a code was. Nothing else of it changes: these three stop at landing.
 - **In decision 23:** capture was single requests, each for a date or a ticker. Now a dataset can have no past, and one

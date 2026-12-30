@@ -1,9 +1,10 @@
 # Architecture
 
-How Poros is meant to work. Only two things are built: landing daily bars, splits and dividends,
+How Poros is meant to work. Only three things are built: landing daily bars, splits and dividends,
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)), which is the daily DAG's one step so
-far ([deploying](deploying.md)), and loading bars, splits and dividends into bronze ([bronze](bronze.md)), which a
-command does and no DAG yet. So read the present tense as the design. The rules that
+far ([deploying](deploying.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which a command
+does and no DAG yet; and the register of security IDs ([identity](identity.md)), which nothing fills yet. So read the
+present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
 
@@ -69,6 +70,9 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
 - **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
+- **The register of security IDs** says which security a provider's code meant at a moment of capture, and follows a
+  security to a new code by its FIGI ([identity](identity.md), decision
+  [41](decisions/041-poros-issues-its-own-security-ids.md)).
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
   in no universe, so no seat may trade it.
 
@@ -76,9 +80,9 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 
 | Store | Holds | If lost |
 | --- | --- | --- |
-| Archive files | Landing: every provider response, unchanged | Restore from the off-site copy |
+| Archive files | Landing: every provider response, unchanged. The register of security IDs: every change to it | Restore from the off-site copy |
 | ClickHouse | Bronze, silver and gold | Rebuild from the archive |
-| Postgres | Security IDs, universe membership, event log, config, ledger, scorecard. Airflow's own data sits in a separate database beside it | Restore from the nightly backup |
+| Postgres | Security IDs, universe membership, event log, config, ledger, scorecard. Airflow's own data sits in a separate database beside it | Restore from the nightly backup. The security IDs can be rebuilt from the archive |
 
 ## Two sides
 
@@ -91,9 +95,11 @@ Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 
 ## Traps
 
-- **Raw tables are keyed by the provider's code, not by `security_id`.** An ID can move when securities merge or a
-  ticker is reused, and raw rows are never updated. The dbt models do the lookup.
+- **Raw tables are keyed by the provider's code, not by `security_id`.** A code changes its security when a ticker is
+  reused, and raw rows are never updated. The dbt models do the lookup.
+- **That lookup goes by the moment a row was fetched, not by its session,** and a code in doubt belongs to nobody
+  ([identity](identity.md#moments-of-capture)).
 - **A replayed session cannot use the "known at the time" filter.** History is fetched long after its sessions, from
   early 2027, so that filter would hide all of it. How silver serves both live runs and replays is open.
-- **A security ID starts when its name is admitted.** Every bar before that has no ID version of its own, so dates
-  before a code's first version belong to that first version.
+- **A security holds its code from the moment it was admitted, or from an earlier one that whoever admits it gives.** Both
+  are moments of capture. Rows fetched before it, whatever their session, belong to nobody.

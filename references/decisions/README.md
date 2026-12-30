@@ -81,6 +81,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 37. [Dividends are captured from now on, and their history waits](037-dividends-are-captured-from-now-on.md): `core/poros/warehouse/capture`
 - 39. [Python loads bronze, exactly and whole](039-python-loads-bronze-exactly-and-whole.md): `core/poros/warehouse/raw`
 - 40. [Who is who is captured every day](040-who-is-who-is-captured-every-day.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`, `airflow`
+- 41. [Poros issues its own security IDs, and follows a security by its FIGI](041-poros-issues-its-own-security-ids.md): `core/poros/warehouse/identity`
 
 ### The two sides and the server
 

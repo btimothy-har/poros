@@ -22,6 +22,10 @@ a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` a
 | Postgres | `@pytest.mark.django_db` |
 | ClickHouse | The `clickhouse` fixture: a client on an empty database of this copy's own |
 
+**A test cannot use `transaction=True`.** It truncates every table when it ends, and the database refuses that for the
+register of security IDs. The plain mark rolls everything back instead. For an empty database halfway through a test, go
+back to a savepoint, as `core/tests/test_identity.py` does.
+
 ## Settings
 
 They come from the environment, and [`.env.example`](../.env.example) lists every variable. The defaults are the local
