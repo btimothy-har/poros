@@ -5,6 +5,7 @@ here, as in the register, so each test runs in a transaction that is rolled back
 """
 
 import io
+import re
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
@@ -70,6 +71,15 @@ def rows() -> list[tuple[int, str, str | None]]:
     return [
         (row.security_id, str(row.since), str(row.until) if row.until else None) for row in found
     ]
+
+
+def ask(query: int, **values: str | date) -> list[tuple[object, ...]]:
+    """Run one of the queries in the reference, by its place there."""
+    page = Path(__file__).parents[2] / "references" / "universe.md"
+    text = re.findall(r"```sql\n(.+?)```", page.read_text(), re.DOTALL)[query]
+    with connection.cursor() as cursor:
+        cursor.execute(re.sub(r":(\w+)", r"%(\1)s", text), values)
+        return cursor.fetchall()
 
 
 def everything() -> list[object]:
@@ -226,6 +236,17 @@ def test_a_sector_holds_from_the_day_of_the_file_that_says_it(load: Load) -> Non
         (AAA, "Financials", LATER),
         (BBB, "Utilities", FIRST),
     }
+
+
+@pytest.mark.usefixtures("securities")
+def test_the_queries_in_the_reference_answer_as_the_code_does(load: Load) -> None:
+    load(FIRST, "AAA 2010-02-16 Energy", "BBB 2015-06-01 Utilities")
+    load(LATER, "AAA 2010-02-16 Materials", "CCC 2026-06-25 Energy")
+    for day in (date(2010, 2, 16), LATER - timedelta(days=1), LATER):
+        listed = {security_id for (security_id,) in ask(0, universe="tens", day=day)}
+        assert listed == members("tens", day)
+    assert ask(1, day=LATER - timedelta(days=1)) == [(AAA, "Energy"), (BBB, "Utilities")]
+    assert ask(1, day=LATER) == [(AAA, "Materials"), (BBB, "Utilities"), (CCC, "Energy")]
 
 
 @pytest.mark.usefixtures("securities")
