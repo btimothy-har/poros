@@ -1,20 +1,16 @@
 import math
-import time
 from argparse import ArgumentParser
 from collections import Counter
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import UTC, date, datetime, timedelta
-from importlib.metadata import version
 from typing import Any
 from zoneinfo import ZoneInfo
 
-import logfire
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.warehouse.capture.datasets import DATASETS, Dataset
 from poros.warehouse.capture.landing import Page, captures, land, land_pages
+from poros.warehouse.management.records import configure_logfire, recorded
 from poros.warehouse.providers import eodhd
 
 _NEW_YORK = ZoneInfo("America/New_York")
@@ -61,8 +57,8 @@ class Command(BaseCommand):
         # Taken once, so that a run that passes midnight keeps its day.
         today = datetime.now(_NEW_YORK).date()
         self._requests_left: float = math.inf
-        _configure_logfire()
-        with _recorded(
+        configure_logfire()
+        with recorded(
             "capture run", job=options["job"], missing=options["missing"], landed=0
         ) as run:
             if name and DATASETS[name].today_only and (before_last or session not in (None, today)):
@@ -134,7 +130,7 @@ class Command(BaseCommand):
         self.stdout.write(f"landed {run['landed']}, sessions still missing: {still}")
 
     def _capture(self, dataset: Dataset, session: date, run: dict[str, Any]) -> None:
-        with _recorded(
+        with recorded(
             "capture", job=run["job"], dataset=dataset.name, session=session.isoformat()
         ) as record:
             if dataset.page_size is None:
@@ -213,44 +209,3 @@ def _count(text: str) -> int:
     if count < 1:
         raise ValueError(text)
     return count
-
-
-def _configure_logfire() -> None:
-    """Send this process's records when there is a token. No automatic tracing is switched on."""
-    logfire.configure(
-        send_to_logfire=bool(settings.LOGFIRE_TOKEN),
-        token=settings.LOGFIRE_TOKEN or None,
-        service_name="poros",
-        service_version=version("poros"),
-        environment=settings.LOGFIRE_ENVIRONMENT,
-        console=False,
-        metrics=False,
-        inspect_arguments=False,
-        # Logfire takes the word "session" for a login's, and would blank out the trading day.
-        scrubbing=logfire.ScrubbingOptions(
-            callback=lambda match: match.value if match.pattern_match[0] == "session" else None
-        ),
-    )
-
-
-@contextmanager
-def _recorded(name: str, **fields: Any) -> Iterator[dict[str, Any]]:
-    """Send one record when the block ends, however it ends, with the fields it has by then.
-
-    It is not a Logfire span, which would attach an exception with its traceback and its causes.
-    """
-    started = time.monotonic()
-    fields["result"] = "failed"
-    try:
-        yield fields
-        fields["result"] = "ok"
-    except CommandError as error:
-        fields["error"] = str(error)
-        raise
-    except BaseException as error:
-        # Only the command's own messages are known to be safe to send.
-        fields["error"] = type(error).__name__
-        raise
-    finally:
-        fields["seconds"] = round(time.monotonic() - started, 3)
-        logfire.log("info" if fields["result"] == "ok" else "error", name, fields)

@@ -6,12 +6,13 @@ here works out what changes, and `_record` puts that into the tables and into a 
 
 from collections.abc import Collection, Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Exists, F, Max, OuterRef, Q
+from django.db.models import Exists, F, Max, Min, OuterRef, Q
 
 from poros.warehouse.identity import changes, rule
 from poros.warehouse.identity.changes import Effect, to_moment, to_text
@@ -20,6 +21,28 @@ from poros.warehouse.identity.models import Change, Code, Flag, Key, Security
 
 class RefusedError(Exception):
     """The change does not fit the register, and nothing was changed. The message says why."""
+
+
+@dataclass(frozen=True)
+class Known:
+    """The moments of capture that the register knows of, each None when there is none."""
+
+    first: datetime | None
+    observed: datetime | None  # The last one observed.
+    newest: datetime | None  # The last one of any change, a person's decision included.
+
+
+def known() -> Known:
+    """Say what the register knows, after applying the files that the database lacks."""
+    with _locked():
+        _catch_up()
+        return Known(
+            **Change.objects.aggregate(
+                first=Min("at"),
+                observed=Max("at", filter=Q(kind="observation")),
+                newest=Max("at"),
+            )
+        )
 
 
 def resolve(code: str, at: datetime) -> int | None:

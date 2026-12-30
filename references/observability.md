@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture` sends records of its runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and two alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture` and `poros identity observe` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -8,6 +8,8 @@
 | `LOGFIRE_ENVIRONMENT` | Where the records come from: `dev`, `staging` or `prod`, and `dev` unless set. **The server's is `prod`,** the only one that the alerts look at |
 
 ## What is sent
+
+### By capture
 
 Each record is sent when its run or capture ends, however it ends. A process that is killed sends none for what was still running, which the second alert is for.
 
@@ -26,9 +28,27 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 
 `error` is the message that the command prints, such as `bars for 2027-01-04: HTTP 403`. A run in which several parts failed has all their messages, with `; ` between them. For an error that is not the command's own, such as a full disk, it is only the error's type.
 
+### By observe
+
+`poros identity observe` ([identity](identity.md#observing)) sends one record for each run, `observe run`:
+
+| Field | Holds |
+| --- | --- |
+| `job` | What was given as `--job`, or `by hand` |
+| `observed` | How many mappings the register took |
+| `arrived_at` | The moment of the newest of them. Not there when there was none |
+| `followed` | How many times a security was followed to another code |
+| `flags_raised` | How many flags this run raised |
+| `flags_open` | How many flags are open after it, older ones included |
+| `seconds`, `result`, `error` | As for capture. `error` names the mappings that could not be observed, and why |
+
+They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags` says which security it is.
+
+### With every record
+
 Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
 
-**When Logfire cannot be reached,** capture runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although capture is well.
+**When Logfire cannot be reached,** a command runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although capture is well.
 
 ## What is never sent
 
@@ -38,11 +58,11 @@ Logfire's SDK adds the environment, the version of Poros, the line of code that 
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`core/tests/test_capture_records.py` checks this over every byte that would have been sent.
+`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, and `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK.
 
 ## The alerts
 
-Both run over Logfire's `records` table. The tests run these queries as they stand here.
+They run over Logfire's `records` table. The tests run these queries as they stand here.
 
 ### A capture run failed
 
@@ -90,6 +110,29 @@ It gives one row when there is no good run, also when nothing arrived at all, an
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
 - **The server has to run `daily` every day,** weekends too. After a day without a run, it fires.
 
+### A flag is open
+
+| Setting | Value |
+| --- | --- |
+| Check every | 1 hour |
+| Look at rows from | The last hour |
+| Notify | On every check with rows |
+
+```sql
+SELECT trace_id, start_timestamp, attributes->>'job' AS job,
+  attributes->>'flags_raised' AS flags_raised, attributes->>'flags_open' AS flags_open
+FROM records
+WHERE service_name = 'poros'
+  AND deployment_environment = 'prod'
+  AND span_name = 'observe run'
+  AND (attributes->>'flags_raised')::int > 0
+```
+
+It fires within the hour after a run that raised a flag, also when that run failed over another mapping. What to do then is in [identity](identity.md#when-the-alert-comes).
+
+- **It does not come again** for a flag that stays open. `flags_open` in each later record still counts it, and so does `poros identity flags`.
+- **A run that is killed after it raised a flag sends no record,** and the next run doesn't raise the flag again. After such a run, look at `poros identity flags`.
+
 ## Creating them
 
 Once, in Logfire's web app, by the project's owner. The free plan (Personal) has room for ten alerts and sends them by email only, to members of the organization.
@@ -98,7 +141,7 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 2. Open **Alerts**, then **New alert**, then **Custom query**.
 3. Name it, paste the query, and set the three values from its table.
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
-5. Choose **Create alert**, and do the same for the other one.
+5. Choose **Create alert**, and do the same for the other two.
 
 **Alerts that were created before 0.3.1** need the queries above pasted in again. Change the second one only after the first `daily` of 0.3.1 has ended well: older records have no `job`, so it would fire until then.
 

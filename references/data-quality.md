@@ -25,6 +25,7 @@ The samples named below:
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
+- **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
 ## All datasets
 
@@ -220,6 +221,20 @@ The samples named below:
 
   Of the 500 NYSE and NASDAQ common stocks with the most money traded on 2026-12-24, all have a FIGI and 495 a CIK.
 - **Means:** coverage is good where Poros trades, and poor for warrants, units and the like.
+
+### A mapping can have an empty text where another has null
+
+- **Seen:** 30 Dec 2026, in the three whole mappings, by kind of value.
+- **Detail:** the empty texts:
+
+  | Mapping | Rows | Empty `figi` | Empty `cik` | Empty `cusip` |
+  | --- | --- | --- | --- | --- |
+  | 28 Oct 2026 | 110,367 | 0 | 1 | 5 |
+  | 15 Nov 2026 | 110,503 | 0 | 0 | 3 |
+  | 30 Dec 2026 | 110,805 | 0 | 0 | 0 |
+
+  No field was ever missing, every symbol ended in `.US`, no value had spaces around it, and none was of another kind than text or null.
+- **Means:** an empty text is read as none ([identity](identity.md#observing)), so that one row doesn't cost a whole day's mapping. For a FIGI, the worst that follows is a flag on one security.
 
 ### A FIGI can be out of date
 
