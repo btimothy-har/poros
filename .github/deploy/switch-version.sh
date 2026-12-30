@@ -126,8 +126,8 @@ check "the check of the DAGs" "Airflow cannot read one of this version's DAGs" \
   -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler \
   bash -c 'for file in /opt/airflow/dags/*.py; do python "$file" || exit; done'
 
-# 2. The old version makes way. A capture that runs is stopped, and so are a load and a backfill:
-# what they landed or loaded stays. The next daily run goes on from there, and a backfill waits for
+# 2. The old version makes way. A capture that runs is stopped, and so are an observe, a load and
+# a backfill: what they landed, observed or loaded stays. The next daily run goes on from there, and a backfill waits for
 # a new start.
 say "stopping what runs"
 containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
@@ -142,7 +142,7 @@ for _ in 1 2 3; do
   [ -z "$old" ] || podman rm --force --depend --ignore $old >>"$log" 2>&1 || true
 done
 [ -z "$(containers)" ] || fail "the old version's containers could not be removed"
-podman rm --force --ignore poros-capture poros-load poros-backfill >>"$log" 2>&1
+podman rm --force --ignore poros-capture poros-observe poros-load poros-backfill >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"

@@ -1,4 +1,4 @@
-"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's two halves."""
+"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's parts."""
 
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -130,43 +130,50 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
         assert secret not in everything
 
 
-def daily(provider: Provider, settings: Settings, job: str, *, capture: bool, load: bool) -> None:
-    """Run both halves as the DAG does, each ending well or failing."""
-    provider(lambda _request: httpx.Response(200 if capture else 403, content=b"[]"))
-    if not load:
+def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> None:
+    """Run the three commands as the DAG does, of which the `failing` ones cannot end well."""
+    provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
+    if "observe" in failing:  # The register's files lack the first.
+        (settings.ARCHIVE_DIR / "identity").mkdir()
+        (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").touch()
+    if "load" in failing:
         settings.CLICKHOUSE = {**settings.CLICKHOUSE, "port": 1}
-    for command in (["capture", "bars", "--session", "2027-01-04"], ["load"]):
+    for command in (
+        ["capture", "bars", "--session", "2027-01-04"],
+        ["identity", "observe"],
+        ["load"],
+    ):
         try:
             call_command(*command, "--job", job)
         except CommandError:
-            assert not (capture and load)
+            assert failing
 
 
-@pytest.mark.usefixtures("clickhouse")
+@pytest.mark.usefixtures("clickhouse", "db")
 @pytest.mark.parametrize(
-    ("capture", "load", "job", "environment", "hours_ago", "found"),
+    ("failing", "job", "environment", "hours_ago", "found"),
     [
-        pytest.param(True, True, "daily", "prod", 25, [], id="both good"),
-        pytest.param(True, True, "daily", "prod", 27, [(0,)], id="both good too long ago"),
-        pytest.param(True, False, "daily", "prod", 1, [(1,)], id="only the load failed"),
-        pytest.param(False, True, "daily", "prod", 1, [(1,)], id="only the capture failed"),
-        pytest.param(True, True, "backfill", "prod", 1, [(0,)], id="another job"),
-        pytest.param(True, True, "daily", "dev", 1, [(0,)], id="elsewhere"),
+        pytest.param([], "daily", "prod", 25, [], id="all good"),
+        pytest.param([], "daily", "prod", 27, [(0,)], id="all good too long ago"),
+        pytest.param(["capture"], "daily", "prod", 1, [(2,)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(2,)], id="only the observe failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(2,)], id="only the load failed"),
+        pytest.param([], "backfill", "prod", 1, [(0,)], id="another job"),
+        pytest.param([], "daily", "dev", 1, [(0,)], id="elsewhere"),
     ],
 )
-def test_the_alert_for_no_good_run_is_content_only_with_a_good_capture_and_a_good_load(
+def test_the_alert_for_no_good_run_is_content_only_with_a_good_one_of_each_part(
     provider: Provider,
     settings: Settings,
     alert: Alert,
-    capture: bool,  # noqa: FBT001
-    load: bool,  # noqa: FBT001
+    failing: list[str],
     job: str,
     environment: str,
     hours_ago: int,
     found: list[tuple[int]],
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = environment
-    daily(provider, settings, job, capture=capture, load=load)
+    daily(provider, settings, job, *failing)
     assert alert("No good daily run in 26 hours", hours_ago) == found
 
 
@@ -174,27 +181,27 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
     assert alert("No good daily run in 26 hours", 1) == [(0,)]
 
 
-@pytest.mark.usefixtures("clickhouse")
+@pytest.mark.usefixtures("clickhouse", "db")
 @pytest.mark.parametrize(
-    ("capture", "load", "environment", "found"),
+    ("failing", "environment", "found"),
     [
-        pytest.param(True, True, "prod", [], id="both good"),
-        pytest.param(False, True, "prod", ["capture run"], id="only the capture failed"),
-        pytest.param(True, False, "prod", ["load run"], id="only the load failed"),
-        pytest.param(False, False, "dev", [], id="failed elsewhere"),
+        pytest.param([], "prod", {}, id="all good"),
+        pytest.param(["capture"], "prod", {"capture run": "HTTP 403"}, id="the capture"),
+        pytest.param(["observe"], "prod", {"observe run": "lacks 000000001"}, id="the observe"),
+        pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
+        pytest.param(["capture", "observe", "load"], "dev", {}, id="elsewhere"),
     ],
 )
-def test_the_alert_for_a_failed_run_finds_the_servers_half_that_failed(
+def test_the_alert_for_a_failed_run_finds_the_servers_part_that_failed(
     provider: Provider,
     settings: Settings,
     alert: Alert,
-    capture: bool,  # noqa: FBT001
-    load: bool,  # noqa: FBT001
+    failing: list[str],
     environment: str,
-    found: list[str],
+    found: dict[str, str],
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = environment
-    daily(provider, settings, "daily", capture=capture, load=load)
+    daily(provider, settings, "daily", *failing)
     rows = alert("A run failed", 0)
-    assert [row[2] for row in rows] == found
-    assert all("HTTP 403" in row[-1] or "ClickHouse failed" in row[-1] for row in rows)
+    assert [row[2] for row in rows] == list(found)
+    assert all(found[row[2]] in row[-1] for row in rows)

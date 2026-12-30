@@ -18,9 +18,9 @@ the repository, human or agent, and `references/` has the detail.
 The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
-sessions that are missing, and then loads bars, splits and dividends into ClickHouse, both once a day by Airflow. It has a register of security IDs, which
-commands fill from the landed ID mapping. And it has named universes, each with the days on which a security is a member,
-which a command loads from files.
+sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
+once a day by Airflow. The register of security IDs is filled by a command, from the landed ID mapping.
+And it has named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
@@ -85,6 +85,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   generated from that API.
 - **ClickHouse never goes through Django's ORM.** Numbered SQL files define the raw tables, and dbt defines the models.
 - **Airflow has its own database and its own user** on the same Postgres server, and never opens Poros's.
+  The scheduler's container does hold the address of Poros's database, password included, to hand it on. Of a
+  DAG's tasks, only `observe` opens that database, in a container of its own that runs `poros`.
 
 ## Hard limits
 

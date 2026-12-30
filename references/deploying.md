@@ -24,8 +24,8 @@ What a run does:
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, and that Airflow can load each file of the DAGs. The new version's
    settings and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture or a load that is running, a [backfill](#a-backfill) too. What it landed or
-   loaded stays. The next daily run goes on from there, and a backfill has to be started again.
+4. **Stops the old version,** and with it a capture, an observe or a load that is running, a [backfill](#a-backfill) too. What it
+   landed, observed or loaded stays. The next daily run goes on from there, and a backfill has to be started again.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -155,7 +155,8 @@ triggerer.
 ## The DAGs
 
 Each has a task `capture`, which starts a container of the Poros image that runs `poros capture`
-([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `load`, [below](#the-daily-load). Both are switched on from the start, and only `daily` ever starts by itself.
+([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe), and
+after it a task `load`, [below too](#the-daily-load). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -166,7 +167,7 @@ Each has a task `capture`, which starts a container of the Poros image that runs
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
-| Container | `poros-capture`, then `poros-load` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -183,19 +184,37 @@ Each has a task `capture`, which starts a container of the Poros image that runs
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's. The symbol
   list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
-- **The key, and ClickHouse's address with its password, are handed over as the operator's `private_environment`,** which
+- **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
-  capture gets only the key, and a load only ClickHouse's address.
+  capture gets only the key, an observe only the database's address, and a load only ClickHouse's.
+- **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
+  the key and ClickHouse's address. It only hands it on, and the container of the task `observe` opens the database.
+  Airflow's API and its DAG processor don't have it.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
+
+### The daily observe
+
+The task `observe` runs `poros identity observe` ([identity](identity.md#observing)), which follows each admitted security
+through every ID mapping that has landed since the last one, and flags what a person has to decide. Why it is where it is:
+decision [45](decisions/045-daily-follows-the-admitted-securities.md).
+
+- **It runs when `capture` has ended with all its tries, well or not,** and before the load, so that a flag is seen early.
+- **A raised flag does not fail the run.** [An alert](observability.md#a-flag-is-open) tells of it, every day until it is closed.
+- **While no security is admitted,** it ends well and changes nothing.
+- **A try is stopped after 10 minutes,** and its container removed. It can only take that long when something else holds a
+  lock on the register, such as a `poros shell` with a transaction left open. The next try goes on from the register's files.
+- **The load runs whatever becomes of it:** about 10 minutes later when it fails three times, and about 40 when all three
+  tries are stopped at the limit.
 
 ### The daily load
 
 The task `load` runs `poros load` ([bronze](bronze.md#loading)), which loads every landed capture of bars, splits and
 dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed.
 
-- **It runs when `capture` has ended with all its tries, well or not.** It never touches what the capture landed.
-- **The run ends as failed when either of the two failed.** A third task, `both_ended_well`, sees to that. It does nothing,
+- **It runs when `capture` and `observe` have ended with all their tries, well or not.** It never touches what the capture
+  landed.
+- **The run ends as failed when any of the three failed.** A fourth task, `all_ended_well`, sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
 - **A failed or stopped load is tried again alone,** and goes on from what is loaded.
@@ -334,6 +353,16 @@ podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily         
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"requests": 20}'
 stack --profile commands run --rm poros migrate                                   # a one-off command
 stack down                                                                        # stop. The root folder stays
+```
+
+**To try the register,** admit the stand-in's two codes, then change what its ID mapping shows: `renamed` has `AAA` go on as
+another code, and `flagged` gives `BBB` another FIGI too. The capture of `daily` lands one mapping a day, so a second one on
+the same day is captured by hand, and the next `daily` observes it.
+
+```sh
+stack --profile commands run --rm poros identity admit AAA --etf BBB
+podman exec poros-server_eodhd_1 sh -c 'echo renamed > /tmp/mapping'
+stack --profile commands run --rm poros capture id-mapping --session "$(TZ=America/New_York date +%F)"
 ```
 
 If a pull stops because a registry login helper is missing, put `{}` in a file and name it in `REGISTRY_AUTH_FILE`, as
