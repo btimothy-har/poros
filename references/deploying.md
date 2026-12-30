@@ -75,8 +75,8 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ```
 
 3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 for the last 10
-   weekdays of three datasets, at 100 call units each, and about 113 for today's state, at about 1 unit each. The history is only fetched when somebody starts
-   [a backfill](#a-backfill).
+   weekdays of three datasets, at 100 call units each, and about 113 for today's state, at about 1 unit each. The
+   history is only fetched when somebody starts [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
    ```json

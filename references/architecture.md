@@ -1,8 +1,8 @@
 # Architecture
 
 How Poros is meant to work. Only two things are built: landing daily bars, splits and dividends,
-and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)), which is the daily DAG's one step so far ([deploying](deploying.md)), and loading the landed bars
-into bronze ([bronze](bronze.md)), which a command does and no DAG yet. So read the present tense as the design. The rules that
+and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)), which is the daily DAG's one step so
+far ([deploying](deploying.md)), and loading the landed bars into bronze ([bronze](bronze.md)), which a command does and no DAG yet. So read the present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
 

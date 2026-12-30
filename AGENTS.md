@@ -17,8 +17,8 @@ the repository, human or agent, and `references/` has the detail.
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping, catches up on the sessions that are missing, and loads the landed bars into
-ClickHouse. `identity` is still empty.
+market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping, catches up on the
+sessions that are missing, and loads the landed bars into ClickHouse. `identity` is still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
