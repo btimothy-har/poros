@@ -1,16 +1,16 @@
 # Architecture
 
-How Poros is meant to work. Only landing daily bars and splits is built ([landing](landing.md)), and it is the DAG's one
-step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that hold while building it
-are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what is still open in the
-[roadmap](../docs/roadmap.md).
+How Poros is meant to work. Only landing daily bars, splits and dividends is built ([landing](landing.md)), and it is the
+DAG's one step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that hold while
+building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what is still open
+in the [roadmap](../docs/roadmap.md).
 
 ## The loop
 
 Airflow runs one DAG, which runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
-1. Capture last session's bars and splits
+1. Capture last session's bars, splits and dividends
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
 4. Position manager decides: hold, trail or close
@@ -40,7 +40,8 @@ random one), two baselines (SPY buy-and-hold and always flat), simulated fills i
 unattended.
 
 **Not in v1:** models in any seat, any agent runtime, hypothesis tracking, a Regime that stands down, shorting, IBKR,
-intraday, fundamentals, dividends, SGD conversion.
+intraday, fundamentals, SGD conversion, and any use of dividends, which are only captured (decision
+[37](decisions/037-dividends-are-captured-from-now-on.md)).
 
 ## The warehouse
 
@@ -55,9 +56,11 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 
 - **Capture** is a fixed list of plain requests. One that fails fails the run
   (decision [23](decisions/023-capture-is-a-fixed-list-of-requests.md)).
-- **v1 fetches three things:** daily bars and daily splits for the whole market, from about 2005 on, and the trading
-  calendar (decisions [24](decisions/024-raw-is-wide-and-models-are-narrow.md) and
-  [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md)).
+- **v1 fetches four things:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
+  [24](decisions/024-raw-is-wide-and-models-are-narrow.md),
+  [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
+  [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits
+  and dividends waits until something needs it.
 - **History comes through the same daily requests,** one past session at a time, by the daily job catching up:
   `poros capture --missing`.
 - **The trading calendar** comes from EODHD's exchange details.

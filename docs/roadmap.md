@@ -1,6 +1,6 @@
 # Roadmap
 
-Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars and splits and catches up on missing sessions. The server's stack, with Airflow running the capture once a day, comes up from one compose file and was tried on a Mac. No server runs it yet. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
+Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars, splits and dividends and catches up on missing sessions. The server's stack, with Airflow running the capture once a day, comes up from one compose file and was tried on a Mac. No server runs it yet. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
 
 | Milestone | Done when | Target |
 | --- | --- | --- |
@@ -32,7 +32,7 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 | Admission checks | Which checks does a name pass before it is admitted to the universe? | None yet | Admitting the S&P 500 |
 | Two reads in silver | How does silver serve both live runs and replays? | Two reads: as known at a moment for live runs, and as dated to it for replays. History is fetched long after its sessions, so a filter on what was known would hide all of it | The first silver model |
 | Reach of the daily file | Does EODHD serve its whole-market daily file as far back as 2005? Does an old day show a renamed company under its old code or its current one? Are names delisted since in it? | None yet. One real call will show it | Filling the history |
-| Real EODHD calls | Is the spend of calls fine? | About 200 a session, out of 100,000 a day. Filling the history is an estimated 5,500 past sessions for each dataset, at about 100 each, so days of the allowance | The first real captures and the daily run |
+| Real EODHD calls | Is the spend of calls fine? | About 300 a session for the three datasets, an estimate, out of 100,000 a day. Filling the history is an estimated 5,500 past sessions for each dataset, at about 100 each, so days of the allowance | The first real captures and the daily run |
 | Backup home | Where do backups go? | A private Cloudflare R2 (object storage) bucket, at [US$0.0185 a GB each month](https://developers.cloudflare.com/r2/pricing) after 10 GB free, so 40 GB is under US$1 | Backups |
 
 ### Before M2, the harness core

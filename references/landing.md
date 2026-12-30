@@ -19,7 +19,7 @@ uv run --project core --env-file .env poros capture bars --session 2027-01-04   
 - **Holidays are asked for too,** since capture has no calendar. The answer is landed like any other, and so is an empty one.
 - **A session that has a capture is never fetched again by `--missing`,** whatever the answer held. `--session` does fetch it again, and adds another pair.
 
-Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits`.
+Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits, 1 of dividends`.
 
 ## Layout
 
@@ -102,6 +102,26 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | --- | --- | --- |
 | `bars` | EODHD `/eod-bulk-last-day/US` with `date` and `fmt=json` | The whole US market's daily bars for one session |
 | `splits` | The same, with `type=splits` | The whole US market's splits for one session |
+| `dividends` | The same, with `type=dividends` | The whole US market's dividends for one session, [field by field](#a-dividend) below |
+
+A dataset that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
+
+### A dividend
+
+The answer is a JSON list with one object for each dividend whose `date` is the session. This is what one real answer held, on 30 December 2026, for a session in December 2026:
+
+| Field | Holds |
+| --- | --- |
+| `code` | The provider's code |
+| `exchange` | `US`. Bars call this field `exchange_short_name` |
+| `date` | The session |
+| `dividend` | A decimal with five places, as a string |
+| `currency` | Such as `USD` |
+| `unadjustedValue` | A decimal with ten places, as a string |
+| `declarationDate`, `recordDate`, `paymentDate` | A date, or null, as in most rows |
+| `period` | A word such as `Semiannual`, or null, as in most rows |
+
+**A day without any dividend** lands like any other, as a capture whose response is the empty list, `[]`. That is assumed from how splits answer. No such day has been asked for yet.
 
 ## Where it can live
 
