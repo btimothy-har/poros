@@ -33,7 +33,16 @@
 | Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
 | Universe | The securities that Poros may trade, with the dates of their membership. In v1, a frozen snapshot of the S&P 500 |
 | Admitted | A name is admitted when it has passed the checks. It gets its security ID then |
+| Security | One share class. Two classes of one company are two securities |
 | Security ID | Poros's own lasting number for a security. The provider's codes can be reused, and this never is |
+| Register | The record of all security IDs, and of which codes and FIGIs each had and when: [identity](identity.md) |
+| Code | The provider's name for a security in its files, mostly the ticker. It can be renamed and reused |
+| FIGI | A public identifier of one share class. It stays when the ticker changes |
+| CIK | The number that the US securities regulator gives a company. Its share classes have the same one |
+| Moment of capture | When a response arrived. What a code means depends on it, and not on the session |
+| Observation | What the provider's ID mapping showed for the whole market at one moment of capture |
+| Followed | A security is followed when its FIGI is seen under another code, and that code becomes its own |
+| Flag | What the register asks a person to look at. While it is open, the security's code is in doubt |
 | Intraday | Within a session: anything finer than daily bars |
 
 ## Names

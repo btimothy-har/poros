@@ -88,6 +88,7 @@ django_settings_module = "poros.project.settings"
 
 [tool.importlinter]
 root_package = "poros"
+include_external_packages = true
 
 # A layer may import the ones below it, never one above. "Commands" are Django's management commands.
 [[tool.importlinter.contracts]]
@@ -100,3 +101,12 @@ layers = [
     "poros.warehouse.capture",
     "poros.warehouse.providers",
 ]
+
+[[tool.importlinter.contracts]]
+name = "the ID rule and its archive files use no Django"
+type = "forbidden"
+source_modules = [
+    "poros.warehouse.identity.rule",
+    "poros.warehouse.identity.changes",
+]
+forbidden_modules = ["django"]

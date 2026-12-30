@@ -37,6 +37,7 @@ bars/                                              dataset
 - The name both files share is the moment the response arrived, in UTC to the microsecond. It has a fixed width, so names sort in order of time.
 - `.response.gz` is the response's body in gzip, unchanged. Compression that HTTP itself applied to the transfer has been undone. The body may be empty or not JSON: it is what the provider said.
 - Files are never overwritten, changed or deleted. Fetching a session again adds another pair.
+- The folder `identity` is no dataset. It has the [register of security IDs](identity.md#the-files).
 
 ## What counts as a capture
 
