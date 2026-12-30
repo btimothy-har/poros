@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, time
 
 from django.db import connection, transaction
-from django.db.models import F, Q
+from django.db.models import F, Q, QuerySet
 
 from poros.warehouse.identity.changes import to_text
 from poros.warehouse.identity.models import Code, Flag
@@ -64,7 +64,7 @@ def load(file: MemberFile) -> Loaded:
             )
         listed = _securities(file, now, loaded.refused)
         if universe and loaded.refused:
-            loaded.kept = _seem_gone(universe, listed, loaded.refused)
+            loaded.kept = _seem_gone(universe, file, listed, loaded.refused)
         if not listed:
             return loaded
         if universe is None:
@@ -89,7 +89,7 @@ def _securities(file: MemberFile, now: datetime, refused: dict[str, str]) -> dic
 
 def _security(code: str, day: date, now: datetime) -> int:
     """The security that a code means now: most get their ID only after the day of the list."""
-    held = Code.objects.filter(code=code).exclude(until=F("since")).order_by("since")
+    held = _holders(code)
     security_id = resolve(code, now)
     if security_id is None:
         last = held.last()
@@ -105,8 +105,7 @@ def _security(code: str, day: date, now: datetime) -> int:
             f"it is in doubt: flag {flag.id} is open on security {flag.security_id}"
         )
     # The list may be older than a change of hands, and then means the one that had it before.
-    since_the_list = Q(until__gt=datetime.combine(day, time.min, UTC))
-    other = held.filter(since_the_list).exclude(security=security_id).last()
+    other = held.filter(_ended_after(day)).exclude(security=security_id).last()
     if other and other.until:
         raise _RefusedError(
             f"security {security_id} has it now, but security {other.security_id} "
@@ -115,12 +114,27 @@ def _security(code: str, day: date, now: datetime) -> int:
     return security_id
 
 
-def _seem_gone(universe: Universe, listed: dict[int, Row], refused: dict[str, str]) -> list[int]:
+def _seem_gone(
+    universe: Universe, file: MemberFile, listed: dict[int, Row], refused: dict[str, str]
+) -> list[int]:
     """The members that the file does not list, neither by a security nor by a refused code."""
-    had_a_refused_code = Code.objects.filter(code__in=refused).values("security_id")
-    gone = universe.members.filter(until=None).exclude(security__in=listed)
-    gone = gone.exclude(security__in=had_a_refused_code)
-    return list(gone.order_by("security_id").values_list("security_id", flat=True))
+    may_be_listed = set(listed)
+    for code in refused:
+        # Whoever had the code since the day of the list, or else the last one that had it.
+        held = _holders(code)
+        since_the_list = held.filter(Q(until__isnull=True) | _ended_after(file.day))
+        may_be_listed.update(holder.security_id for holder in since_the_list or held.reverse()[:1])
+    current = universe.members.filter(until=None).values_list("security_id", flat=True)
+    return sorted(set(current) - may_be_listed)
+
+
+def _holders(code: str) -> QuerySet[Code]:
+    """Each time that a security had the code, oldest first."""
+    return Code.objects.filter(code=code).exclude(until=F("since")).order_by("since")
+
+
+def _ended_after(day: date) -> Q:
+    return Q(until__gt=datetime.combine(day, time.min, UTC))
 
 
 def _load_members(

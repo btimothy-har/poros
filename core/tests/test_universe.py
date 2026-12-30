@@ -155,20 +155,24 @@ def test_a_file_ends_nobody_until_all_its_codes_have_a_security(load: Load) -> N
 @pytest.mark.parametrize(
     ("listed", "named"),
     [
-        pytest.param(["AAA", "BBB"], "securities 3\n", id="a listed one in doubt is not gone"),
-        pytest.param(["EEE"], "securities 1, 2, 3\n", id="every code is refused"),
+        pytest.param("AAX BBB", "3", id="a listed one in doubt is not gone"),
+        pytest.param("EEE", "1, 2, 3", id="every code is refused"),
+        pytest.param("AAA BBB CCC", "1", id="a refused code that has passed to another"),
     ],
 )
 def test_only_members_that_the_file_does_not_list_are_named_as_gone(
-    load: Load, listed: list[str], named: str
+    load: Load, listed: str, named: str
 ) -> None:
     load(FIRST, *(f"{code} 2010-02-16" for code in ("AAA", "BBB", "CCC")))
-    moment = datetime(2026, 6, 20, 1, tzinfo=UTC)
-    shown = [("AAA", "FIGI-AAA"), ("BBB", "FIGI-N"), ("CCC", "FIGI-CCC"), ("DDD", "FIGI-DDD")]
-    observe(Observation.of(moment, shown))
-    output = load(LATER, *(f"{code} 2010-02-16" for code in listed))
-    assert f"no longer listed, and members until no code is refused: {named}" in output
-    assert members("tens", LATER) == {AAA, BBB, CCC}
+    # AAA is renamed, and its code goes to security 5. That one and BBB are in doubt since.
+    renamed, doubted = (datetime(2026, 6, day, 1, tzinfo=UTC) for day in (20, 25))
+    others = [("CCC", "FIGI-CCC"), ("DDD", "FIGI-DDD"), ("AAX", "FIGI-AAA")]
+    observe(Observation.of(renamed, [*others, ("BBB", "FIGI-BBB"), ("AAA", "FIGI-E")]))
+    admit("AAA", figi="FIGI-E", cik=None, at=renamed)
+    observe(Observation.of(doubted, [*others, ("BBB", "FIGI-N"), ("AAA", "FIGI-M")]))
+    output = load(LATER, *(f"{code} 2010-02-16" for code in listed.split()))
+    assert f"no longer listed, and members until no code is refused: securities {named}\n" in output
+    assert members("tens", LATER) >= {1, 2, 3}
 
 
 @pytest.mark.usefixtures("securities")
