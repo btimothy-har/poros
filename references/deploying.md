@@ -24,8 +24,8 @@ What a run does:
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, and that Airflow can load each file of the DAGs. The new version's
    settings and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture, an observe or a load that is running, a [backfill](#a-backfill) too. What it
-   landed, observed or loaded stays. The next daily run goes on from there, and a backfill has to be started again.
+4. **Stops the old version,** and with it a capture, an observe, a copy or a load that is running, a [backfill](#a-backfill) too. What it
+   landed, observed or loaded stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -140,7 +140,7 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | Container | Image | What it does |
 | --- | --- | --- |
 | `postgres` | Postgres | Poros's database, and beside it Airflow's, with a user that cannot open Poros's |
-| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads |
+| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads, and [the spine](spine.md), which it copies |
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
 | `airflow-dag-processor` | The same | Reads the DAGs' files |
@@ -155,8 +155,8 @@ triggerer.
 ## The DAGs
 
 Each has a task `capture`, which starts a container of the Poros image that runs `poros capture`
-([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe), and
-after it a task `load`, [below too](#the-daily-load). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
+([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
+then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -167,7 +167,7 @@ after it a task `load`, [below too](#the-daily-load). Both DAGs are switched on 
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
-| Container | `poros-capture`, then `poros-observe`, then `poros-load` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -186,9 +186,12 @@ after it a task `load`, [below too](#the-daily-load). Both DAGs are switched on 
   list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
-  capture gets only the key, an observe only the database's address, and a load only ClickHouse's.
+  capture gets only the key, an observe only the database's address, and a load only ClickHouse's. **A copy is the one task
+  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets. It is
+  also the only one without the archive.
 - **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
-  the key and ClickHouse's address. It only hands it on, and the container of the task `observe` opens the database.
+  the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe` and `copy` open the
+  database.
   Airflow's API and its DAG processor don't have it.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
@@ -204,17 +207,31 @@ decision [45](decisions/045-daily-follows-the-admitted-securities.md).
 - **While no security is admitted,** it ends well and changes nothing.
 - **A try is stopped after 10 minutes,** and its container removed. It can only take that long when something else holds a
   lock on the register, such as a `poros shell` with a transaction left open. The next try goes on from the register's files.
-- **The load runs whatever becomes of it:** about 10 minutes later when it fails three times, and about 40 when all three
-  tries are stopped at the limit.
+- **The copy and the load run whatever becomes of it:** about 10 minutes later when it fails three times, and about 40 when
+  all three tries are stopped at the limit.
+
+### The daily copy
+
+The task `copy` runs `poros universe copy` ([the spine](spine.md#the-copy)), which replaces the tables in ClickHouse that say
+which security a bronze row belongs to and who is in which universe. Why it is where it is: decision
+[47](decisions/047-the-spine-is-copied-into-clickhouse.md).
+
+- **It runs when `observe` has ended with all its tries, well or not,** and before the load. After a failed observe it
+  copies the register as the database holds it.
+- **While nothing is admitted,** it ends well and the tables are empty.
+- **When it fails, the run ends as failed, and the tables stay as they were.** Only one that is stopped while it puts the
+  new tables in place can leave [some new and some old](spine.md#the-copy), each of them whole.
+- **A try is stopped after 10 minutes.** It can only take that long when a store does not answer.
+- **The load runs whatever becomes of it,** as late as after a failed observe. When both fail, the two waits add up.
 
 ### The daily load
 
 The task `load` runs `poros load` ([bronze](bronze.md#loading)), which loads every landed capture of bars, splits and
 dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed.
 
-- **It runs when `capture` and `observe` have ended with all their tries, well or not.** It never touches what the capture
+- **It runs when `capture`, `observe` and `copy` have ended with all their tries, well or not.** It never touches what the capture
   landed.
-- **The run ends as failed when any of the three failed.** A fourth task, `all_ended_well`, sees to that. It does nothing,
+- **The run ends as failed when any of the four failed.** A fifth task, `all_ended_well`, sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
 - **A failed or stopped load is tried again alone,** and goes on from what is loaded.

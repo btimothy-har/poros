@@ -1,7 +1,8 @@
-"""The raw tables, as numbered SQL files with one statement each.
+"""The raw tables and the spine's, as numbered SQL files with one statement each.
 
-Every load runs them all, in order. So each one has to be safe to run again, and one that has been
-merged is never edited: a change to a table is the next file, such as `ADD COLUMN IF NOT EXISTS`.
+Every load and every copy of the spine runs them all, in order. So each one has to be safe to run
+again, and one that has been merged is never edited: a change to a table is the next file, such as
+`ADD COLUMN IF NOT EXISTS`.
 """
 
 from pathlib import Path

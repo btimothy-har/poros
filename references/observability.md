@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture`, `poros load` and `poros identity observe` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture`, `poros load`, `poros identity observe` and `poros universe copy` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -59,6 +59,17 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 
 They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags` says which security it is.
 
+### By copy
+
+`poros universe copy` ([the spine](spine.md#the-copy)) sends one record for each run, `copy run`:
+
+| Field | Holds |
+| --- | --- |
+| `job` | `daily`, or `by hand` for a run that no DAG started |
+| `rows` | How many rows each table has now, as in `{"spine_code": 1, "spine_member": 1, "spine_sector": 1}`. Not there on a failure |
+| `seconds`, `result` | As for capture |
+| `error` | Only on a failure: the store and the kind of error, as in `not copied: Postgres failed (OperationalError)`. For ClickHouse with its own code when it gave one, as for load |
+
 ### With every record
 
 Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
@@ -69,12 +80,12 @@ Logfire's SDK adds the environment, the version of Poros, the line of code that 
 
 **The key, an address, a header, or anything the provider said.** EODHD takes its key in the address, so:
 
-- **ClickHouse's address and its own messages are left out too,** of the records and of what `poros load` prints. The logger of `urllib3`, which its client uses, stays at ERROR, because its warnings hold the address.
+- **The stores' addresses and their own messages are left out too,** of the records and of what `poros load` and `poros universe copy` print. The logger of `urllib3`, which its client uses, stays at ERROR, because its warnings hold the address.
 - **No automatic tracing is switched on,** of HTTP or of anything else. Never call one of Logfire's `instrument_` functions for `httpx`.
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, and `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK.
+`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK, and `core/tests/test_universe_copy.py` checks both for copy.
 
 ## The alerts
 
@@ -93,11 +104,11 @@ SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attribut
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run')
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs, the copies and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good daily run in 26 hours
 
@@ -112,18 +123,18 @@ SELECT count(DISTINCT span_name) AS good_kinds
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run')
   AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT span_name) < 3
+HAVING count(DISTINCT span_name) < 4
 ```
 
-It gives one row unless there is a good capture, a good observe run and a good load, also when nothing arrived at all, and no row when there are all three.
+It gives one row unless there is a good capture, a good observe run, a good copy and a good load, also when nothing arrived at all, and no row when there are all four.
 
-- **It asks for three kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md) and [45](decisions/045-daily-follows-the-admitted-securities.md)). An observe run that was killed or stopped at its limit sends no record, so only this alert tells of it.
-- **While no security is admitted,** the observe run still sends its record and ends well, so this alert stays quiet.
-- **The three good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
+- **It asks for four kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md) and [47](decisions/047-the-spine-is-copied-into-clickhouse.md)). An observe run or a copy that was killed or stopped at its limit sends no record, so only this alert tells of it.
+- **While no security is admitted,** the observe run and the copy still send their records and end well, so this alert stays quiet.
+- **The four good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
 - **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
@@ -163,6 +174,6 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
 5. Choose **Create alert**, and do the same for the other two.
 
-**Alerts that were created before `daily` had its task `observe`** need all three queries above pasted in again. Change the second one only after the first `daily` of the version that brings the task has ended well: before that there is no `observe run` of `daily`, so it would fire until then.
+**Alerts that were created before `daily` had its tasks `observe` and `copy`** need all three queries above pasted in again. Change the second one only after the first `daily` of the version that brings the tasks has ended well: before that there is no `observe run` and no `copy run` of `daily`, so it would fire until then.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.

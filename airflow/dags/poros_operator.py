@@ -19,6 +19,7 @@ LOGFIRE = ("LOGFIRE_TOKEN", "LOGFIRE_ENVIRONMENT")
 TO_CAPTURE = ("EODHD_API_KEY", "EODHD_BASE_URL")
 TO_LOAD = ("POROS_CLICKHOUSE_URL",)
 TO_OBSERVE = ("POROS_DATABASE_URL",)
+TO_COPY = ("POROS_DATABASE_URL", "POROS_CLICKHOUSE_URL")
 
 
 class PorosOperator(DockerOperator):
@@ -26,16 +27,23 @@ class PorosOperator(DockerOperator):
 
     `limits` are settings of that command. Airflow stores and shows them, so no secret goes there.
     `passed_on` names the variables that it gets besides, which Airflow neither stores nor shows.
+    Without `archive`, its container has no way to the archive.
     """
 
     def __init__(
-        self, *, passed_on: tuple[str, ...], limits: dict[str, str] | None = None, **options: Any
+        self,
+        *,
+        passed_on: tuple[str, ...],
+        limits: dict[str, str] | None = None,
+        archive: bool = True,
+        **options: Any,
     ) -> None:
+        landing = Mount("/archive", f"{os.environ['POROS_ROOT']}/archive", type="bind")
         super().__init__(
             image=os.environ["POROS_IMAGE"],
             docker_url="unix:///run/podman/podman.sock",
             network_mode="poros-server",
-            mounts=[Mount("/archive", f"{os.environ['POROS_ROOT']}/archive", type="bind")],
+            mounts=[landing] if archive else [],
             mount_tmp_dir=False,
             auto_remove="force",
             environment=limits or {},

@@ -7,6 +7,7 @@ from importlib.metadata import version
 from typing import Any
 
 import logfire
+from clickhouse_connect.driver.exceptions import ClickHouseError
 from django.conf import settings
 from django.core.management.base import CommandError
 
@@ -50,3 +51,10 @@ def recorded(name: str, **fields: Any) -> Iterator[dict[str, Any]]:
     finally:
         fields["seconds"] = round(time.monotonic() - started, 3)
         logfire.log("info" if fields["result"] == "ok" else "error", name, fields)
+
+
+def clickhouse_failed(error: ClickHouseError) -> str:
+    """Say that ClickHouse failed. Its own message can hold the address and the user."""
+    code = getattr(error, "code", None)
+    known = f", its code {code}" if code else ""
+    return f"ClickHouse failed ({type(error).__name__}{known})"

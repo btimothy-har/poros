@@ -129,7 +129,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 
 ## How the tables are defined
 
-By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. Every load runs them all, in order, and so do the tests, through the command. So:
+By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are [the spine's](spine.md#the-tables). Every load and every copy of the spine runs them all, in order, and so do the tests, through the command. So:
 
 - **Each file has to be safe to run again,** as `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` are.
 - **A file that has been merged is never edited,** since a table that is already there would not change. A change is the next file.

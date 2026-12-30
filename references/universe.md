@@ -16,7 +16,7 @@ uv run --project core --env-file .env poros identity admit --file codes.txt --et
 uv run --project core --env-file .env poros universe load sp-500-2026-12-28                       # put them in the universe
 ```
 
-The argument is a path, or the name of a file in `core/poros/warehouse/universe/lists`, which is in the image too. They are started by hand, and no DAG runs them. `admit` takes its codes from what `codes` prints, so there is no second copy of the list, and has [checks of its own](identity.md#the-command).
+The argument is a path, or the name of a file in `core/poros/warehouse/universe/lists`, which is in the image too. They are started by hand, and no DAG runs them. The fourth, `poros universe copy`, is [the daily copy to ClickHouse](spine.md#the-copy). `admit` takes its codes from what `codes` prints, so there is no second copy of the list, and has [checks of its own](identity.md#the-command).
 
 `load` prints each member that starts, ends or is taken back, and each sector that changed, and then the counts.
 
@@ -135,6 +135,8 @@ ORDER BY security_id, since DESC
 ```
 
 A member whose code is in doubt is still a member. It is its new prices that [belong to nobody](identity.md#flags) until the flag is settled.
+
+**In ClickHouse,** a model reads the members and sectors from [the spine](spine.md), which `daily` copies there.
 
 ## The tables
 
