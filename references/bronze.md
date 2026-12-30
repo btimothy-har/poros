@@ -16,7 +16,8 @@ It loads every landed capture that the dataset's table does not hold yet, the ol
 - **One load at a time.** Two at once would both add what is missing. So a load takes a lock on the archive's folder, and a second one stops at once with `another load is running, so this one did nothing`. The lock leaves no file and is gone when its load ends, however it ends. **It only works when both loads see the same folder on the same machine.** Two machines that load into one ClickHouse are not kept apart.
 - **To rebuild,** drop the table and load again.
 - **An answer of `[]` has no rows,** and is no failure. It leaves no trace in the table, so each run reads it again. That is cheap: on 30 December 2026, reading, checking and parsing 2,000 invented empty captures took 0.1 seconds on a Mac, with a warm cache. The server's disk was not measured.
-- **A known gap: a capture can get in twice.** ClickHouse's client sends an insert again by itself when the connection closes before the answer. If the first one had gone in, all of its rows are there twice. This was read in the client's code and has not been seen. It would show as more rows for a capture's `session` and `arrived_at` than its file has.
+- **An insert that is sent twice goes in once.** ClickHouse's client sends an insert again by itself when the connection closes before the answer, even when the first one had gone in. So each table remembers its last 100 inserts, and one with the same rows as one of those adds nothing (decision [46](decisions/046-bronze-drops-an-insert-that-comes-twice.md)). Two captures never have the same rows, since every row carries its capture's `session` and `arrived_at`, so a session captured twice is still there twice.
+- **After you delete rows by hand, a load may say it added them and not have.** See [after a delete by hand](#after-a-delete-by-hand) before you do.
 
 Each capture gets a line, and each dataset ends with one that counts the captures and rows it added, and the captures that were there.
 
@@ -47,6 +48,36 @@ What has to be there:
 | Bars | `code`, `exchange_short_name`, `date` | The prices and the volume |
 | Splits | `code`, `exchange`, `date`, `split` | Nothing |
 | Dividends | `code`, `exchange`, `date`, `dividend`, `unadjustedValue`, `currency` | `declarationDate`, `recordDate`, `paymentDate`, `period` |
+
+### Is a capture in a table twice?
+
+```sh
+uv run --project core --env-file .env poros load --check          # all three datasets
+uv run --project core --env-file .env poros load bars --check     # one of them
+```
+
+It counts each capture's rows in its table and in its file, and loads and changes nothing. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
+
+- **`… 2000 rows in bronze_bars, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
+- **`… not checked, …`** means there is nothing to compare with: the capture's file is missing from the archive that the command reads, or cannot be read. First see that `POROS_ARCHIVE_DIR` is the archive that was loaded.
+
+It fails when there is either.
+
+### After a delete by hand
+
+A table goes on remembering an insert after its rows are deleted. So the next load prints that it added them, adds nothing, and does the same every time until 100 newer inserts have pushed it out. **Before that load, make the table forget:**
+
+```sql
+-- arrived_at is in UTC, as the check prints it.
+DELETE FROM bronze_bars WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
+ALTER TABLE bronze_bars MODIFY SETTING non_replicated_deduplication_window = 0;
+```
+
+```sh
+uv run --project core --env-file .env poros load bars
+```
+
+The load sets the window back to 100 before it inserts. Do this while no load is running. If a load already said it added the rows and they are not there, run the `ALTER` and load again. `TRUNCATE` and `DROP TABLE` make a table forget by themselves.
 
 ## The tables
 

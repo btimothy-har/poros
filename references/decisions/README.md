@@ -85,6 +85,8 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 42. [The daily run loads bronze in a task of its own](042-daily-loads-bronze-in-a-task-of-its-own.md): `airflow`, `core/poros/warehouse/management`
 - 43. [Only plain shares on a main exchange are admitted, and an ETF by name](043-which-codes-may-be-admitted.md): `core/poros/warehouse/identity`
 - 45. [The daily run follows the admitted securities, before the load](045-daily-follows-the-admitted-securities.md): `airflow`, `core/poros/warehouse/management`
+||||||| f4e15b7
+- 46. [Bronze drops an insert that comes twice](046-bronze-drops-an-insert-that-comes-twice.md): `core/poros/warehouse/raw`
 
 ### The two sides and the server
 
