@@ -8,6 +8,19 @@ A ticker is not a company: tickers are renamed and reused. So Poros gives each s
 
 All codes, FIGIs and CIKs on this page are invented.
 
+## The commands
+
+```sh
+uv run --project core --env-file .env poros identity admit OLDX --file codes.txt --etf FUND   # give IDs, from the newest mapping
+uv run --project core --env-file .env poros identity observe                                  # follow and flag, by every new mapping
+uv run --project core --env-file .env poros identity flags                                    # what a person has to look at
+uv run --project core --env-file .env poros identity rebuild                                  # fill an empty database from the files
+```
+
+They read the ID mapping and the symbol list from [landing](landing.md#who-is-who) and ask the provider for nothing. The sections below have each one: [admit](#the-command), [observe](#observing), [flags](#when-the-alert-comes) and [rebuild](#rebuilding). No DAG runs any of them yet.
+
+**What admit, observe and flags print holds real FIGIs.** Don't paste it into a pull request or an issue: this repository is public.
+
 ## Moments of capture
 
 **A code belongs to a security between two moments of capture, not between two market dates.** The provider moves a company's whole past under its code of today, so what a code means depends on when the file was fetched, and not on the day that a row is about.
@@ -64,6 +77,35 @@ They are Django models in `identity/models.py`, in Poros's Postgres database. `s
 
 ## Admitting a security
 
+### The command
+
+`poros identity admit` takes provider codes as arguments, from `--file` with one a line, or both. A code is written as in the bars, such as `BBB-B`. The mapping adds `.US`, and nobody types that.
+
+It reads the newest landed `id-mapping` and the newest `symbols` of the same day. **A code is admitted when it passes every check** (decision [43](decisions/043-which-codes-may-be-admitted.md)):
+
+1. The symbol list has it as `Common Stock`, on `NYSE`, `NASDAQ`, `NYSE ARCA`, `NYSE MKT` or `BATS`. An `ETF` on one of those is admitted only when it is named with `--etf CODE`, which can be repeated.
+2. The mapping shows it with exactly one FIGI, and shows that FIGI on no other code.
+3. The register does not refuse it ([below](#the-function)).
+
+The CIK is recorded when the mapping has one. When it has none, or its rows name two, the security is admitted without.
+
+- **A code that fails is listed with its reason,** the others are admitted, and the command ends with an error.
+- **It can be run again.** A code that a security already holds with that FIGI is left as it is, and nothing is checked or written for it.
+- **The moment of admission is the arrival of the mapping.** `--since MOMENT --reason TEXT` gives all codes of the run an earlier start, for bars that were fetched before. The moment needs a time zone, as in `2027-01-05T13:00:00Z`.
+
+**Nothing at all is admitted when:**
+
+| What is so | Why, and what to do |
+| --- | --- |
+| An older mapping is not observed yet | After an admission from the newest it would be refused for good, and a rename in it missed. Run `poros identity observe` first |
+| The newest mapping is older than something the register knows, and was not observed | A rename in between would be missed. Wait for the next mapping |
+| No symbol list has landed for the day of the newest mapping | The type and exchange cannot be checked. Capture `symbols` on that same day, or wait for the next |
+| A file cannot be read as it should be | The message names it |
+
+The newest mapping itself may be unobserved. When a ticker was reused, observe first all the same: until the register has followed the old company away, it refuses the code.
+
+### The function
+
 ```python
 from poros.warehouse.identity.register import admit
 
@@ -80,7 +122,7 @@ admit("OLDX", figi="FIGI-A", cik="CIK-A", at=moment)  # returns the new ID
 
 `identity/rule.py`, without Django. It takes the securities as the register holds them and one observation: for each code in the whole market its FIGI or none, as of one moment of capture. Rows that repeat the same values count once.
 
-**An observation has to be whole.** A FIGI that is missing from half a mapping looks as if it were gone. An empty one is refused.
+**An observation has to be whole.** Landing sees to that: a mapping lands with all its pages or not at all. A FIGI that is missing from half a mapping looks as if it were gone. An empty one is refused.
 
 For each security, it says one of these. In the examples, security 7 has the FIGI `FIGI-A` and the code `OLDX`.
 
@@ -130,6 +172,15 @@ It costs prices that are missing until somebody looks, and that is the better mi
 
 ### Observing
 
+`poros identity observe` gives the register every landed mapping that is newer than the last one it observed, oldest first. It prints what was followed and what was flagged, each flag in its sentence, and [reports the run](observability.md#by-observe) to Logfire.
+
+- **It starts at the first admission.** Mappings from before it are left out, and while no security is admitted nothing is observed and no file is written.
+- **A mapping that cannot be read, or that the register refuses, is named and passed over.** The later ones are still observed, and the command ends with an error. Once a newer one is observed, it is not tried again.
+- **A field that is missing makes a mapping unreadable.** Read as empty, it would flag every security.
+- **It costs well under a second for each mapping,** nearly all of it for reading the pages: 0.2 seconds on a Mac, for 111 invented pages with 110,805 rows. With nothing new it reads no page. Admitting 500 codes took 4 seconds there.
+
+It is a thin layer over this function:
+
 ```python
 from poros.warehouse.identity.register import observe
 from poros.warehouse.identity.rule import Observation
@@ -140,6 +191,34 @@ observe(Observation.of(moment, [("NEWX", "FIGI-A"), ("OLDX", None)]))
 - **The same observation again changes nothing.**
 - **One older than the newest moment in the register is refused.** It could follow a rename backwards.
 - **One in which nothing changed is still recorded,** so that the register knows the last moment it saw.
+
+## When the alert comes
+
+[The alert](observability.md#a-flag-is-open) says that a flag was raised, and not on which security. **New prices of that security are held back until somebody decides,** so do this the same day:
+
+1. **See what it is about:** `poros identity flags` lists each open flag:
+
+   ```text
+   flag 3: security 7, code OLDX, code_shows_another_figi, since 2026-03-10T01:00:00.000000Z and still stands
+     Security 7: OLDX shows FIGI-B, and FIGI-A is on no code
+   ```
+
+2. **Find out what happened to the company:** renamed, delisted, reorganised, or a mistake of the provider's. The FIGIs can be looked up at [OpenFIGI](https://www.openfigi.com/), and the company's news says the rest.
+3. **Decide,** by [the table of reasons](#flags). In `poros shell`, with the flag's own moment:
+
+   ```python
+   from poros.warehouse.identity.models import Flag
+   from poros.warehouse.identity.register import give_figi
+
+   flag = Flag.objects.get(id=3)
+   give_figi(7, "FIGI-B", at=flag.since, reason="the same company, reorganised", flags=[3])
+   ```
+
+4. **Look again:** `poros identity flags` no longer has it.
+
+A flag that has ended by itself says `until` when, and is listed until somebody closes it.
+
+**Don't date a decision "now".** The register refuses every mapping older than the newest moment it knows, so a mapping that is landed and not yet observed would be passed over.
 
 ## What a person decides
 
@@ -231,7 +310,7 @@ The folder is flat and the ending is its own, so the listing of the provider's c
 **It cannot be seen when the database does not know them either.** The files that remain are an unbroken chain, so a rebuild, or a database restored from a backup older than the lost files, is taken as complete. **The IDs issued in the lost files would then be handed out again.** An empty folder with an empty database is the same case, and looks like a first start. So:
 
 - **Restore the whole folder,** from the newest copy there is, before a rebuild and before the first change on a restored database.
-- **Compare before going on:** `rebuild` returns the number of the last file. When an older database, a log or a table elsewhere knows a higher number or a higher security ID, files are missing. Stop there, and make no change.
+- **Compare before going on:** the rebuild prints the number of the last file. When an older database, a log or a table elsewhere knows a higher number or a higher security ID, files are missing. Stop there, and make no change.
 - **If the lost files cannot be found, ask Brian.** Nothing here can make up for them.
 
 ### Rebuilding
@@ -239,7 +318,7 @@ The folder is flat and the ending is its own, so the listing of the provider's c
 Into a database that is migrated and empty, with `POROS_ARCHIVE_DIR` set to the archive:
 
 ```sh
-uv run --project core --env-file .env poros shell -c "from poros.warehouse.identity.register import rebuild; print(rebuild())"
+uv run --project core --env-file .env poros identity rebuild
 ```
 
-It applies every file in order, all or nothing, and returns the number of the last one. It gives the same IDs, because they are in the files, and the next ID is again the highest plus one. It is refused when the database holds a security or a change, and when there is no file.
+It applies every file in order, all or nothing, and prints the number of the last one, how many securities there are and the highest ID. It gives the same IDs, because they are in the files, and the next ID is again the highest plus one. It is refused when the database holds a security or a change, and when there is no file.

@@ -208,7 +208,7 @@ The answer is a JSON list with one object for each dividend whose `date` is the 
 
 ### Who is who
 
-What real answers held on 30 December 2026. Nothing reads these three yet.
+What real answers held on 30 December 2026. The register of security IDs reads `symbols` and `id-mapping` ([identity](identity.md#the-commands)). Nothing reads `symbol-changes` yet.
 
 | Dataset | Form | Fields |
 | --- | --- | --- |

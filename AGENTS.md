@@ -19,14 +19,14 @@ The top level lists the parts of Poros. So far they are `core`, the Python side,
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, and loads bars, splits and dividends into ClickHouse. It has a register of security IDs, which
-nothing fills yet.
+commands fill from the landed ID mapping.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
 | `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `core/poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire, and `poros load` | All below |
-| `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, and its files in the archive | `raw` and below |
+| `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load` and `poros identity`, and `records.py`, which reports runs to Logfire | All below |
+| `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, its files in the archive, and the checks before an admission | `raw` and below |
 | `core/poros/warehouse/migrations`, `models.py` | Where Django looks for the app's migrations and models. Each model is defined in its own folder | |
 | `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse, and in `tables` the numbered SQL files that define the raw tables | `capture` and below |
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |

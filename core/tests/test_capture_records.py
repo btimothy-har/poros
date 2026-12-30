@@ -1,9 +1,6 @@
 """What `poros capture` reports to Logfire, read from the requests that would have gone there."""
 
 import io
-import json
-import re
-from collections.abc import Callable
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -11,18 +8,16 @@ from typing import Any
 import httpx
 import pytest
 from django.core.management import CommandError, call_command
-from django.db import connection
 from pytest_django.fixtures import Settings
 
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import KEY, Answer, Logfire, Provider, land_todays_state
+from tests.conftest import KEY, Alert, Answer, Logfire, Provider, land_todays_state
 from tests.test_capture_missing import Clock
 
 pytestmark = pytest.mark.usefixtures("archive")
 
 HEADER = "a header of the provider"
 WORDS = "the provider's own words"
-OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
 
 def lands(request: httpx.Request) -> httpx.Response:
@@ -173,35 +168,6 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     assert sent.requests == []
 
 
-@pytest.fixture
-def alert(db: None, sent: Logfire) -> Callable[[str, int], list[tuple[Any, ...]]]:  # noqa: ARG001
-    """Run an alert's query from the reference over what was sent, as if it came some hours ago.
-
-    Logfire's SQL follows Postgres's, and this table has the columns of its `records` that the
-    queries read.
-    """
-    queries = re.findall(r"### (.+?)\n.*?```sql\n(.+?)```", OBSERVABILITY.read_text(), re.DOTALL)
-
-    def run(title: str, hours_ago: int) -> list[tuple[Any, ...]]:
-        with connection.cursor() as cursor:
-            cursor.execute(
-                "CREATE TEMPORARY TABLE records (start_timestamp timestamptz, trace_id text,"
-                " service_name text, deployment_environment text, span_name text, attributes jsonb)"
-            )
-            cursor.executemany(
-                "INSERT INTO records VALUES"
-                " (now() - make_interval(hours => %s), 'a-trace', 'poros', %s, %s, %s)",
-                [
-                    (hours_ago, record["environment"], record["name"], json.dumps(record))
-                    for record in sent.records()
-                ],
-            )
-            cursor.execute(dict(queries)[title])
-            return cursor.fetchall()
-
-    return run
-
-
 @pytest.mark.parametrize(
     ("answer", "job", "environment", "hours_ago", "found"),
     [
@@ -218,7 +184,7 @@ def alert(db: None, sent: Logfire) -> Callable[[str, int], list[tuple[Any, ...]]
 def test_the_alert_for_no_good_run_finds_something_unless_the_servers_daily_had_one_in_26_hours(
     provider: Provider,
     settings: Settings,
-    alert: Callable[[str, int], list[tuple[Any, ...]]],
+    alert: Alert,
     answer: Answer | None,
     job: str,
     environment: str,
@@ -243,7 +209,7 @@ def test_the_alert_for_no_good_run_finds_something_unless_the_servers_daily_had_
 def test_the_alert_for_a_failed_run_finds_the_servers_with_their_message(
     provider: Provider,
     settings: Settings,
-    alert: Callable[[str, int], list[tuple[Any, ...]]],
+    alert: Alert,
     answer: Answer,
     environment: str,
     found: list[str],

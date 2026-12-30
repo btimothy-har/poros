@@ -3,7 +3,7 @@
 How Poros is meant to work. Only three things are built: landing daily bars, splits and dividends,
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)), which is the daily DAG's one step so
 far ([deploying](deploying.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which a command
-does and no DAG yet; and the register of security IDs ([identity](identity.md)), which nothing fills yet. So read the
+does and no DAG yet; and the register of security IDs ([identity](identity.md)), which commands fill and no DAG yet. So read the
 present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
