@@ -32,8 +32,10 @@
 | Silver | The third layer: one clean row for each security and session, for the universe's members and SPY |
 | Gold | The fourth layer: only what a seat or the scorecard reads |
 | Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
-| Universe | The securities that Poros may trade, with the dates of their membership. In v1, a frozen snapshot of the S&P 500 |
-| Admitted | A name is admitted when it has passed the checks. It gets its security ID then |
+| Universe | A named set of securities that Poros may trade, each with the days on which it is in: [universes](universe.md). The first is a snapshot of the S&P 500 |
+| Member | A security that is in a universe on a day |
+| Member file | A list of the members of one universe on one day, by the provider's codes |
+| Admitted | A security is admitted when its code has passed the checks. It gets its security ID then, and is in no universe by that |
 | Security | One share class. Two classes of one company are two securities |
 | Security ID | Poros's own lasting number for a security. The provider's codes can be reused, and this never is |
 | Register | The record of all security IDs, and of which codes and FIGIs each had and when: [identity](identity.md) |

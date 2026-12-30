@@ -96,6 +96,7 @@ name = "warehouse imports run one way"
 type = "layers"
 layers = [
     "poros.warehouse.management",
+    "poros.warehouse.universe",
     "poros.warehouse.identity",
     "poros.warehouse.raw",
     "poros.warehouse.capture",

@@ -3,7 +3,7 @@ status: active
 areas: [core/poros/warehouse/identity]
 supersedes: [19]
 amends: [16]
-amended_by: [30]
+amended_by: [30, 44]
 ---
 
 ## 26. The v1 universe is a frozen snapshot of the S&P 500

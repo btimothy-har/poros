@@ -1,8 +1,9 @@
 # Architecture
 
-How Poros is meant to work. Only three things are built: landing daily bars, splits and dividends,
+How Poros is meant to work. Only four things are built: landing daily bars, splits and dividends,
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
-does after the capture ([deploying](deploying.md#the-dags)); and the register of security IDs ([identity](identity.md)), which commands fill and no DAG yet. So read the
+does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which commands fill and no DAG yet; and
+the universes ([universes](universe.md)), which a command loads from files. So read the
 present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
@@ -37,8 +38,9 @@ Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-e
 
 ## v1 scope
 
-**In v1:** the S&P 500 as it stood on one day, about 503 tickers (decision
-[26](decisions/026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md)), rules in every seat (the Trader is a seeded
+**In v1:** one universe, the S&P 500 as it stood on one day, 503 tickers (decisions
+[26](decisions/026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md) and
+[44](decisions/044-the-universe-is-a-table-of-named-universes.md)), rules in every seat (the Trader is a seeded
 random one), two baselines (SPY buy-and-hold and always flat), simulated fills in USD, and 20 forward sessions run
 unattended.
 
@@ -69,7 +71,9 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
-- **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
+- **A security is admitted through checks,** and gets its ID then. Being in a universe is another matter: named universes
+  have members with a first and a last day, loaded from files ([universes](universe.md), decision
+  [44](decisions/044-the-universe-is-a-table-of-named-universes.md)).
 - **The register of security IDs** says which security a provider's code meant at a moment of capture, and follows a
   security to a new code by its FIGI ([identity](identity.md), decision
   [41](decisions/041-poros-issues-its-own-security-ids.md)).
