@@ -123,6 +123,35 @@ def test_sessions_with_bars_and_splits_are_completed_with_dividends_alone(
     assert after.items() >= before.items()
 
 
+def test_the_last_weekdays_alone_are_fetched_for_every_dataset(
+    eodhd: Eodhd, settings: Settings
+) -> None:
+    settings.CAPTURE_START = date(2026, 12, 31)
+    said = capture("--missing", "--last", "2")
+    assert eodhd.asked == [
+        "bars 2027-01-08",
+        "splits 2027-01-08",
+        "dividends 2027-01-08",
+        "bars 2027-01-07",
+        "splits 2027-01-07",
+        "dividends 2027-01-07",
+    ]
+    assert said[-1] == "landed 6, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"
+
+
+def test_before_the_last_weekdays_one_datasets_older_sessions_are_fetched_up_to_the_cap(
+    eodhd: Eodhd, settings: Settings
+) -> None:
+    settings.CAPTURE_START = date(2026, 12, 31)
+    settings.CAPTURE_MAX_REQUESTS = 3
+    capture("bars", "--session", "2027-01-05")
+    eodhd.asked_since()
+
+    said = capture("bars", "--missing", "--before-last", "2")
+    assert eodhd.asked == ["bars 2027-01-06", "bars 2027-01-04", "bars 2027-01-01"]
+    assert said[-1] == "landed 3, sessions still missing: 1 of bars"
+
+
 def test_a_dataset_name_limits_the_run_to_that_dataset(eodhd: Eodhd) -> None:
     said = capture("splits", "--missing")
     assert eodhd.asked == ["splits 2027-01-08", "splits 2027-01-07"]

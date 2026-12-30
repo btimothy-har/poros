@@ -1,13 +1,13 @@
 # Architecture
 
-How Poros is meant to work. Only landing daily bars, splits and dividends is built ([landing](landing.md)), and it is the
-DAG's one step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that hold while
-building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what is still open
-in the [roadmap](../docs/roadmap.md).
+How Poros is meant to work. Only landing daily bars, splits and dividends is built ([landing](landing.md)), and it is
+the daily DAG's one step so far ([deploying](deploying.md)), so read the present tense as the design. The rules that
+hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
+is still open in the [roadmap](../docs/roadmap.md).
 
 ## The loop
 
-Airflow runs one DAG, which runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
+Airflow's DAG `daily` runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
 1. Capture last session's bars, splits and dividends
@@ -61,8 +61,8 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
   [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits
   and dividends waits until something needs it.
-- **History comes through the same daily requests,** one past session at a time, by the daily job catching up:
-  `poros capture --missing`.
+- **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
+  started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
 - **A name is admitted to the universe** through checks, and gets its security ID then. Membership is dated rows.
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is

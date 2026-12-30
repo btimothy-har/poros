@@ -89,6 +89,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 32. [Logs and alerts go to Pydantic Logfire](032-logs-and-alerts-go-to-logfire.md): `core/poros/warehouse/management`
 - 34. [A deploy is a workflow started by hand, for a tag](034-a-deploy-is-a-workflow-started-by-hand.md): `.github/workflows`, `.github/deploy`
 - 36. [The server has one env file, and the daily run's schedule and limits are code](036-one-env-file-and-the-daily-run-in-code.md): `.github/workflows`, `.github/deploy`, `airflow`
+- 38. [The history has its own job, started by hand](038-the-history-has-its-own-job.md): `airflow`
 
 ### The trading side
 

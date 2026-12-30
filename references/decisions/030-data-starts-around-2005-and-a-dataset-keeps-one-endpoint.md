@@ -2,7 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/providers]
 amends: [16, 24, 26]
-amended_by: [37]
+amended_by: [37, 38]
 ---
 
 ## 30. Data starts around 2005, and a dataset keeps one endpoint
@@ -21,6 +21,6 @@ the single ticker api."
   history. Now the past is fetched as the present is, for the whole market. So the members of decisions 24 and 26 get no
   history of their own either.
 - **Weighed:** one call for each member's whole history, which is far fewer calls.
-- **Cost:** about 5,500 past sessions for each dataset, at about 100 of the provider's call units each, which is an
-  estimate and not measured. So filling the history takes days of the allowance, and bronze holds 20 years of the whole
-  market.
+- **Cost:** about 5,500 past sessions for each dataset, at 100 of the provider's call units each, as measured on 30 December
+  2026 over 18 requests of all three datasets. So filling the history takes days of the allowance, and bronze holds 20
+  years of the whole market.

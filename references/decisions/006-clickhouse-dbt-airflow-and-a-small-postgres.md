@@ -1,5 +1,6 @@
 ---
 status: active
+amended_by: [38]
 ---
 
 ## 6. ClickHouse, dbt, Airflow and a small Postgres

@@ -5,21 +5,23 @@ Landing is where every provider response is kept, unchanged. `poros capture` wri
 ```sh
 uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
 uv run --project core --env-file .env poros capture bars --missing               # the same, for one dataset
+uv run --project core --env-file .env poros capture --missing --last 10          # only the last 10 weekdays
+uv run --project core --env-file .env poros capture bars --missing --before-last 10    # only what is older than those
 uv run --project core --env-file .env poros capture bars --session 2027-01-04    # one session, also when it is here already
 ```
 
 ## Keeping it up to date
 
-`--missing` is the daily job ([deploying](deploying.md)) and the history fill in one. It fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set, and always in the daily job) up to the day before today in New York that has no capture yet.
+`--missing` fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet. Two jobs on the server use it ([deploying](deploying.md#the-dags)): `daily` with `--last 10` for every dataset, and `backfill`, started by hand, with `--before-last 10` for one.
 
 - **Landing is the only memory.** Each run works out what is missing from the folders, so a run that stopped halfway is carried on by the next one.
 - **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets).
-- **`POROS_CAPTURE_MAX_REQUESTS` caps one run.** A run that reaches it ends without an error. Unless it is set, there is no limit. The daily job's cap is in [its DAG](deploying.md#the-dag), and is no setting of the server.
+- **`POROS_CAPTURE_MAX_REQUESTS` caps one run.** A run that reaches it ends without an error. Unless it is set, there is no limit. The caps of the two jobs are in [their DAGs](deploying.md#the-dags), and are no setting of the server.
 - **A failure stops the run,** and the command fails. What had landed stays.
 - **Holidays are asked for too,** since capture has no calendar. The answer is landed like any other, and so is an empty one.
 - **A session that has a capture is never fetched again by `--missing`,** whatever the answer held. `--session` does fetch it again, and adds another pair.
 
-Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits, 1 of dividends`.
+Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits, 1 of dividends`. With `--last` or `--before-last` it counts only the sessions that they leave.
 
 ## Layout
 
@@ -120,8 +122,9 @@ The answer is a JSON list with one object for each dividend whose `date` is the 
 | `dividend` | A decimal with five places, as a string |
 | `currency` | Such as `USD` |
 | `unadjustedValue` | A decimal with ten places, as a string |
-| `declarationDate`, `recordDate`, `paymentDate` | A date, or null, as in most rows |
-| `period` | A word such as `Semiannual`, or null, as in most rows |
+| `declarationDate` | A date, or null, as in about four rows of five |
+| `recordDate`, `paymentDate` | A date, or null, as in about half of the rows |
+| `period` | A word such as `Semiannual`, or null, as in about four rows of five |
 
 **A day without any dividend** lands like any other, as a capture whose response is the empty list, `[]`. That is assumed from how splits answer. No such day has been asked for yet.
 

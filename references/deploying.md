@@ -22,9 +22,10 @@ What a run does:
    already is used as it is.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
-   version can use the rest, that every image is there, and that Airflow can load the daily run. The new version's
-   settings and the daily run are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** a capture that is running too. What it landed stays, and the next run goes on from there.
+   version can use the rest, that every image is there, and that Airflow can load each file of the DAGs. The new version's
+   settings and the DAGs are checked in a container each, with a limit of 10 minutes.
+4. **Stops the old version,** and with it a capture that is running, a [backfill](#a-backfill) too. What it landed stays. The
+   next daily run goes on from there, and a backfill has to be started again.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -38,7 +39,7 @@ container's log.
 
 ### The first start of an image
 
-**On a new server, and after a change of Airflow's version, the check of the daily run can take minutes.** The first time
+**On a new server, and after a change of Airflow's version, the check of the DAGs can take minutes.** The first time
 that a container of an image starts under a `keep-id` user, podman without root copies the whole image for that user,
 unless `podman info` says `Supports shifting: true`. It keeps the copy, so later starts don't pay.
 
@@ -50,7 +51,7 @@ unless `podman info` says `Supports shifting: true`. It keeps the copy, so later
 
 The first real deploy failed on this. The check's limit was 2 minutes then, which left Airflow under 4 seconds, and the
 run said that Airflow could not read the daily run. Started again, it passed that check in 11 seconds. Now a check that
-runs out of time says that it was **cut off at its limit**, which says nothing about the DAG or the settings. Look at
+runs out of time says that it was **cut off at its limit**, which says nothing about the DAGs or the settings. Look at
 the server's disk, or for a check that hangs, and start the deploy again: a copy that was finished is used.
 
 ## Before the first deploy
@@ -73,9 +74,9 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ssh app-<app>@<server> 'cut -d= -f1 /run/drydock/secrets/app-<app>/secrets.env'   # the names, not the values
    ```
 
-3. **The cap, which is in the code.** The first start can run a capture at once, with real requests to EODHD, and about
-   11,500 are missing. [`airflow/dags/daily.py`](../airflow/dags/daily.py) lets one run make 10. See that the version to
-   deploy says so.
+3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 at most, the last 10
+   weekdays of three datasets, at 100 call units each. The history is only fetched when somebody starts
+   [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
    ```json
@@ -101,8 +102,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    **Public**, and run the deploy again. The image holds only what is in this repository.
 8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
    24 minutes after 08:00 in New York, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or
-   wait for the next 08:00. When it has ended well, the cap goes to 900 in the next version: at 100 of the 100,000 call
-   units a day each, that is close to the most that a day allows.
+   wait for the next 08:00.
 
 **A server that was made anew** needs the app added again under the same name, `drydock app secrets <server> <app>`, and
 a new `DEPLOY_SSH_KEY` if the login key changed. The root folder comes back with its volume. The deploy switches podman's
@@ -115,7 +115,9 @@ socket on itself, and lets the containers start again after a reboot.
 | `TS_OAUTH_ID`, `TS_OAUTH_SECRET` | Secrets of the repository on GitHub |
 | `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_SSH_USER`, `ENVIRONMENT_CONFIG_FILE` | Secrets of GitHub's environment `production` |
 | `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `POROS_ROOT`, `AIRFLOW_PORT` (8080 when left out) | The 1Password Environment `poros-production`, which drydock writes to the env file on the server |
-| When the daily run starts, the first session it fetches, and how many requests it may make | [`airflow/dags/daily.py`](../airflow/dags/daily.py). A change is a new version |
+| When the daily run starts, and how many requests it may make | [`airflow/dags/daily.py`](../airflow/dags/daily.py). A change is a new version |
+| A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
+| How many weekdays `daily` looks after, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
 | `POROS_IMAGE` | The deploy sets it from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
@@ -141,7 +143,7 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | `clickhouse` | ClickHouse | Empty until there are loaders |
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
-| `airflow-dag-processor` | The same | Reads the DAG's file |
+| `airflow-dag-processor` | The same | Reads the DAGs' files |
 | `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
 
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
@@ -150,25 +152,66 @@ triggerer.
 
 **Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`. The login is `admin`.
 
-## The DAG
+## The DAGs
 
-`daily`, in [`airflow/dags/daily.py`](../airflow/dags/daily.py), has one task, `capture`. It starts a container of the
-Poros image that runs `poros capture --missing` ([landing](landing.md)).
+Each has one task, `capture`, which starts a container of the Poros image that runs `poros capture`
+([landing](landing.md#keeping-it-up-to-date)). Both are switched on from the start, and only `daily` ever starts by itself.
 
-- **When, and how much, is in the file itself:** every day, weekends too, at 08:00 New York time, from the session of
-  2005-01-03 on, with at most 10 requests a run. The server has no setting for any of it. It is switched on from the start.
-- **Bringing the stack up for the first time can start a run at once:** Airflow makes up for the newest 08:00 when no
+| | `daily` | `backfill` |
+| --- | --- | --- |
+| File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
+| Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
+| Datasets | All three | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays | What is missing before those, back to 2005-01-03, newest first |
+| Requests in one run | 30 at most, which fits those sessions | As many as the start says, 6,000 at most |
+| After a failure | Tried twice more, 5 minutes apart | Never tried again |
+| Container | `poros-capture` | `poros-backfill` |
+
+- **The limits are in the files,** and the server has no setting for them.
+- **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
+  don't overlap. The one exception is a `daily` that runs past midnight in New York, when the 10 weekdays move on: a
+  backfill started in those minutes could fetch the oldest of its sessions too.
+- **Neither runs twice at once:** Airflow allows one run of each at a time, and the containers' names are fixed, so Podman
+  refuses a second one.
+- **Started in the very same moment, one of the two can fail at once,** before any request. On a Mac, podman could not
+  always start two such containers together, with errors of `crun` such as `` mount `devpts` ``. Half a second apart, it
+  always could. `daily` is tried again, and a backfill has to be started again. So don't start one at 08:00 sharp.
+- **Bringing the stack up for the first time can start `daily` at once:** Airflow makes up for the newest 08:00 when no
   more than a tenth of a day has passed since, which is 2 hours and 24 minutes. On the server that means real requests
   to EODHD, as many as the cap allows.
-- **Never twice at once:** Airflow allows one run at a time, and the container's name, `poros-capture`, is fixed, so
-  Podman refuses a second one.
-- **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run, and
-  `--missing` fetches whatever is not there.
-- **A failed task is tried twice more,** 5 minutes apart. Then the run has failed.
+- **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
+  fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's.
 - **The key is handed over as the operator's `private_environment`,** which Airflow keeps out of its database and its
   screen. Never use `environment` or `env_file` for it: both are stored.
-- **A capture that somebody starts by hand does not have the DAG's cap.** `run --rm poros capture --missing` has no limit
+- **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
+
+### A backfill
+
+**Every start is real spend and waits for Brian's yes, every time.** A request costs 100 of EODHD's call units, and the
+account has 100,000 a day, which another app shares. The whole history of one dataset is about 5,730 requests, so about
+573,000 units and an estimated 10 hours. Brian tops up extra units for the bars. Whether EODHD draws on those by itself
+when the day's are used up was not checked. If it does not, the backfill fails there.
+
+- **On Airflow's screen:** open `backfill`, choose **Trigger**, and fill in `dataset` and `requests`.
+- **From the command line,** on the server as the app's account:
+
+  ```sh
+  podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"dataset": "bars", "requests": 6000}'
+  ```
+
+**`requests` has to be given.** A start without it, or with more than 6,000, is refused with the reason, and no run is made.
+
+**What it landed stays,** however it ends, and the next start goes on from there. When nothing is missing it makes no
+request and ends well.
+
+**A deploy stops a backfill that runs.** Airflow then gives the run a second try by itself, which `backfill.py` refuses, so
+the run ends as failed with two tries and nothing more is spent. Deploy before a backfill or after it, or start it again
+once the deploy has ended, with Brian's yes for the rest.
+
+**When only the scheduler's container stops, the backfill's runs on,** up to the number that it was given, although Airflow
+shows the run as failed after a while. `podman ps --filter name=poros-backfill` shows whether it still runs, and
+`podman stop poros-backfill` ends it. Until it has ended, a new start fails.
 
 ## The env file
 
@@ -228,6 +271,7 @@ stack() { podman-compose --env-file var/server.env -f compose.yml -f core/tests/
 
 stack up --detach --wait --build                                                  # build and start everything
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now
+podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"requests": 20}'
 stack --profile commands run --rm poros migrate                                   # a one-off command
 stack down                                                                        # stop. The root folder stays
 ```

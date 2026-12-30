@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture]
 amends: [24, 30]
+amended_by: [38]
 ---
 
 ## 37. Dividends are captured from now on, and their history waits
@@ -19,5 +20,5 @@ price/bars first."
   filled first.
 - **Until that backfill is there,** `poros capture --missing` still goes back to its first session for every dataset, and
   so fetches past dividends too, as far as its cap on requests lets it.
-- **Cost:** a third request for each session, at an estimated 100 of the provider's call units. And until the history is
-  filled, total return can be compared only over the sessions whose dividends were captured.
+- **Cost:** a third request for each session, at 100 of the provider's call units, as measured on 30 December 2026. And until
+  the history is filled, total return can be compared only over the sessions whose dividends were captured.
