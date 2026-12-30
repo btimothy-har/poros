@@ -84,6 +84,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 41. [Poros issues its own security IDs, and follows a security by its FIGI](041-poros-issues-its-own-security-ids.md): `core/poros/warehouse/identity`
 - 42. [The daily run loads bronze in a task of its own](042-daily-loads-bronze-in-a-task-of-its-own.md): `airflow`, `core/poros/warehouse/management`
 - 43. [Only plain shares on a main exchange are admitted, and an ETF by name](043-which-codes-may-be-admitted.md): `core/poros/warehouse/identity`
+- 44. [The universe is a table of named universes, and the S&P 500 is the first](044-the-universe-is-a-table-of-named-universes.md): `core/poros/warehouse/universe`
 - 45. [The daily run follows the admitted securities, before the load](045-daily-follows-the-admitted-securities.md): `airflow`, `core/poros/warehouse/management`
 - 46. [Bronze drops an insert that comes twice](046-bronze-drops-an-insert-that-comes-twice.md): `core/poros/warehouse/raw`
 

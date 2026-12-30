@@ -1,6 +1,6 @@
 # Roadmap
 
-Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars, splits and dividends, catches up on missing sessions, and lands each day's symbol list, symbol changes and ID mapping, and `poros load`, which puts the landed bars, splits and dividends into ClickHouse. A register of security IDs is there too, with commands that admit securities from the landed ID mapping, follow them from day to day and flag what a person has to decide. The daily run does the following and flagging, admitting is done by hand, and nothing is admitted on the server yet. The server's stack has run on a server since 30 December 2026, with Airflow running the capture of the last sessions once a day. From 0.4.0 on, which is not deployed yet, that daily run also loads ClickHouse. The history since 2005 has a job of its own, which is started by hand. Its first run, for the bars, began on 30 December 2026. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
+Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars, splits and dividends, catches up on missing sessions, and lands each day's symbol list, symbol changes and ID mapping, and `poros load`, which puts the landed bars, splits and dividends into ClickHouse. A register of security IDs is there too, with commands that admit securities from the landed ID mapping, follow them from day to day and flag what a person has to decide. Named universes stand beside it, each with the days on which a security is a member, and a command loads them from files. The first file is the S&P 500 as of 28 December 2026. The daily run does the following and flagging. Admitting and loading a universe are done by hand, and nothing is admitted or loaded into a universe on the server yet. The server's stack has run on a server since 30 December 2026, with Airflow running the capture of the last sessions once a day. From 0.4.0 on, which is not deployed yet, that daily run also loads ClickHouse. The history since 2005 has a job of its own, which is started by hand. Its first run, for the bars, began on 30 December 2026. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
 
 | Milestone | Done when | Target |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ After v1, the work is counted in phases. **None of them is planned yet.** This i
 
 | Phase | What is named so far |
 | --- | --- |
-| 2 | The universe of stocks varies by date, and grows |
+| 2 | The universe of stocks varies by date, and grows. The table for it is there already, with dated members |
 | 3 | A penalty for trying many ideas is needed by then |
 | 4 | Regime’s first real rules for standing down are needed by then |
 | 5 | Models enter the seats (settled), and what a model may explore is needed by then |

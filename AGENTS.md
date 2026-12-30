@@ -20,12 +20,14 @@ server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with it
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The register of security IDs is filled by a command, from the landed ID mapping.
+And it has named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
 | `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load` and `poros identity`, and `records.py`, which reports runs to Logfire | All below |
+| `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
+| `core/poros/warehouse/universe` | Named universes with dated members, the sector of each security, and in `lists` the member files | `identity` and below |
 | `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, its files in the archive, and the checks before an admission | `raw` and below |
 | `core/poros/warehouse/migrations`, `models.py` | Where Django looks for the app's migrations and models. Each model is defined in its own folder | |
 | `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse, and in `tables` the numbered SQL files that define the raw tables | `capture` and below |
@@ -47,7 +49,7 @@ landing   files              each response as received, with a manifest, under P
   │ core/poros/warehouse/raw
   ▼
 bronze    ClickHouse         the same, typed, nothing removed
-  │ dbt, from the universe's members and their security IDs (core/poros/warehouse/identity)
+  │ dbt, from a universe's members (core/poros/warehouse/universe) and their security IDs (core/poros/warehouse/identity)
   ▼
 silver    ClickHouse         one clean row for each security and session
   │ dbt
@@ -63,6 +65,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   and `references/bronze.md`. A file that has been merged is never edited.
 - **A table in Postgres, or a change to one:** the model in its folder, its name in `core/poros/warehouse/models.py`, and a new
   migration from `poros makemigrations`. A migration that has been merged is never edited.
+- **Another universe, or a newer list of one:** a member file in `core/poros/warehouse/universe/lists`, with its source, as in
+  `references/universe.md`. No code names a universe.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
@@ -133,6 +137,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
 | What is in bronze, and how is it loaded? | [references/bronze.md](references/bronze.md) |
 | Which security does a code mean, how is an ID issued, and what does a flag want? | [references/identity.md](references/identity.md) |
+| Who is in a universe on a day, and how is a list loaded or corrected? | [references/universe.md](references/universe.md) |
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
