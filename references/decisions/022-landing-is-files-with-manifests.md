@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/raw]
 supersedes: [18]
+amended_by: [39]
 ---
 
 ## 22. Landing is compressed files, each with a manifest

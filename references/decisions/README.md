@@ -79,6 +79,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 27. [The trading calendar comes from EODHD's exchange details](027-the-trading-calendar-comes-from-eodhd.md)
 - 30. [Data starts around 2005, and a dataset keeps one endpoint](030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`
 - 37. [Dividends are captured from now on, and their history waits](037-dividends-are-captured-from-now-on.md): `core/poros/warehouse/capture`
+- 39. [Python loads bronze, exactly and whole](039-python-loads-bronze-exactly-and-whole.md): `core/poros/warehouse/raw`
 
 ### The two sides and the server
 

@@ -22,6 +22,7 @@ The samples named below:
 
 - **28 Dec 2026:** real captures of two sessions of bars (2005-01-03 and 2026-12-24) and three days of splits.
 - **30 Dec 2026:** 18 real whole-market captures for sessions from 2005 to 2022, and ten per-ticker reference histories. All small.
+- **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 
 ## All datasets
 
@@ -88,20 +89,32 @@ The samples named below:
 ### Many rows have no volume, and a few have no positive close
 
 - **Seen:** 30 Dec 2026, the bars files looked at.
-- **Detail:** more than half the rows of every file have volume 0 or none. No close, or one of 0 or less, is in 2 rows in 2005 and 453 in 2026.
+- **Detail:** more than half the rows of every file have volume 0 or none. No close, or one of 0 or less, is in 2 rows in 2005 and 453 in 2026. In the 144 sessions of 30 Dec 2026, none of the six numbers was null.
 - **Means:** a row is not proof of a trade or of a usable price.
 
 ### A row has nine fields, and no name or type
 
-- **Seen:** 28 Dec 2026, two sessions.
-- **Detail:** code, exchange short name, date, open, high, low, close, adjusted close, volume. Every row carried the date that was asked for.
-- **Means:** the file cannot say what kind of security a code is.
+- **Seen:** 28 Dec 2026, two sessions; 30 Dec 2026, 144 sessions.
+- **Detail:** code, exchange short name, date, open, high, low, close, adjusted close, volume. In all of the 144 sessions every row had exactly these nine and carried the date that was asked for, code, exchange and date were never null or empty, and the longest code had 12 characters.
+- **Means:** a loader can refuse a field it does not know. The file cannot say what kind of security a code is.
 
 ### Prices are JSON numbers, and volume is adjusted for later splits
 
 - **Seen:** 28 Dec 2026, two sessions.
 - **Detail:** prices are not strings. Volume is adjusted as of the day of the fetch, and can have decimals.
 - **Means:** prices have to be parsed as exact decimals from the numbers. The same session fetched on two days can differ in volume, and an old volume carries later splits.
+
+### The numbers are short, and never have an exponent
+
+- **Seen:** 30 Dec 2026, 144 sessions.
+- **Detail:** prices have at most 6 digits before the point and 4 after, and volume at most 10 and 2. None came as a string.
+- **Means:** all of them fit bronze's `Decimal(38, 18)` with much room.
+
+### `adjusted_close` can be negative
+
+- **Seen:** 30 Dec 2026, 144 sessions.
+- **Detail:** 17 rows, all in sessions from June to December 2026.
+- **Means:** bronze keeps them as they are. Silver cannot take an adjusted close as a usable price without a check.
 
 ### A holiday is not empty
 

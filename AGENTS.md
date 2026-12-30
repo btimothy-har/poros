@@ -17,15 +17,16 @@ the repository, human or agent, and `references/` has the detail.
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, and catches up on the sessions that are missing. `raw` and `identity` are still empty.
+market's daily bars, splits and dividends, catches up on the sessions that are missing, and loads the landed bars into
+ClickHouse. `identity` is still empty.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
 | `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
-| `core/poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire | All below |
+| `core/poros/warehouse/management` | The commands, such as `poros capture`, which reports its runs to Logfire, and `poros load` | All below |
 | `core/poros/warehouse/identity` | Security IDs | `raw` and below |
-| `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse | `capture` and below |
+| `core/poros/warehouse/raw` | The loaders, from landing into ClickHouse, and in `tables` the numbered SQL files that define the raw tables | `capture` and below |
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
@@ -33,8 +34,8 @@ market's daily bars, splits and dividends, and catches up on the sessions that a
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
-**How a session's prices get from the provider to a seat.** It is built as far as landing, and the rest is the
-design:
+**How a session's prices get from the provider to a seat.** It is built as far as bronze, for bars only, and the rest
+is the design:
 
 ```text
 core/poros/warehouse/management   a command starts it
@@ -57,6 +58,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
 
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`.
+- **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
+  and `references/bronze.md`. A file that has been merged is never edited.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
@@ -123,6 +126,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What does this word mean? | [references/glossary.md](references/glossary.md) |
 | How do I run or write a test, and reach a store? | [references/testing.md](references/testing.md) |
 | What is in landing, and how is it read? | [references/landing.md](references/landing.md) |
+| What is in bronze, and how is it loaded? | [references/bronze.md](references/bronze.md) |
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |

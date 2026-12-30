@@ -2,11 +2,12 @@ from argparse import ArgumentParser
 from typing import Any
 
 import clickhouse_connect
+from clickhouse_connect.driver.client import Client
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.warehouse.capture.datasets import DATASETS
-from poros.warehouse.capture.landing import captures
+from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.raw import bars
 from poros.warehouse.raw.tables import create_tables
 
@@ -30,18 +31,24 @@ class Command(BaseCommand):
             ]
             for capture in missing:
                 try:
-                    rows = bars.read(capture)
+                    count = _load(client, capture)
                 except bars.UnloadableError as error:
                     failed.append(f"{capture.response}: {error}")
                     continue
-                if rows:
-                    bars.insert(client, rows)
-                    loaded += 1
-                    added += len(rows)
-                self.stdout.write(f"{name} for {capture.session}: {len(rows)} rows")
+                loaded += count > 0
+                added += count
+                self.stdout.write(f"{name} for {capture.session}: {count} rows")
         self.stdout.write(
             f"loaded {loaded} captures of {name} with {added} rows, "
             f"{len(landed) - len(missing)} of {len(landed)} in {settings.ARCHIVE_DIR} were there"
         )
         if failed:
             raise CommandError("\n".join([f"{len(failed)} captures not loaded:", *failed]))
+
+
+def _load(client: Client, capture: Capture) -> int:
+    """Return how many rows it had. They are let go of here, before the next capture is read."""
+    rows = bars.read(capture)
+    if rows:
+        bars.insert(client, rows)
+    return len(rows)
