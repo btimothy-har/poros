@@ -1,0 +1,157 @@
+# Data quality
+
+What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names. Smaller companies are not checked.
+
+## Adding to this page
+
+Add what you learn in the same pull request. A finding goes under its dataset, or under [all datasets](#all-datasets), in this form:
+
+```markdown
+### What was seen, in one sentence
+
+- **Seen:** the date of the check, and from how many sessions or names. Call a small sample small.
+- **Detail:** the counts, codes and sessions. Leave the line out if there is nothing to add.
+- **Means:** what it means for Poros. A consequence to keep in mind, not a decision.
+```
+
+- **No real value of a security:** no price, amount or volume. Say what was compared with what, and whether it matched.
+- **A later check that changes a finding** changes it where it stands, and adds its date.
+- **A doubt** goes under [not checked yet](#not-checked-yet). Once it is checked, it moves up as a finding.
+
+The samples named below:
+
+- **28 Dec 2026:** real captures of two sessions of bars (2005-01-03 and 2026-12-24) and three days of splits.
+- **30 Dec 2026:** 18 real whole-market captures for sessions from 2005 to 2022, and ten per-ticker reference histories. All small.
+
+## All datasets
+
+### The whole-market files reach back to 2005
+
+- **Seen:** 28 Dec 2026, one session of bars.
+- **Detail:** 2005-01-03 is served: 19,139 rows, 2.9 MB, 0.43 MB in gzip. For comparison, 2026-12-24 has 49,218 rows, 7.4 MB, 1.0 MB in gzip.
+- **Means:** history can come through the daily request (decision [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md)). It says nothing about how complete an old file is.
+
+### A whole-market request costs 100 call units
+
+- **Seen:** 28 and 30 Dec 2026, for bars, splits and dividends.
+- **Detail:** a per-ticker split or dividend history costs 1 unit.
+- **Means:** filling history spends the allowance by the session, not by the name.
+
+## Bars
+
+### A reused ticker removes the old company from old days
+
+- **Seen:** 28 Dec 2026, two sessions; 30 Dec 2026, a few names looked for in sessions from 2005 to 2022.
+- **Detail:** a name delisted since is in an old day under its last code, unless the ticker was reused later. Missing from every old bars file looked at: Sprint (S), the old Dell, the old GM, Wachovia (WB) and Sun (JAVA). There: Lehman, Merrill, Yahoo, Kodak and Motorola (MOT). Freddie Mac is there as FMCC, not FRE. Neither file of 28 Dec has an `_old` code.
+- **Means:** for the universe, an old day's file is not the list of all that traded then, so a universe or a replay built from it leaves out some companies that are gone. For silver, a missing row does not show that a company did not trade, and a code alone does not say which company it was.
+
+### A renamed company is under today's code in old days, and can be there twice
+
+- **Seen:** 28 Dec 2026, two sessions; 30 Dec 2026, a few names.
+- **Detail:** it is under today's code, and sometimes under its old code as well. On 2012-06-15 both RTX and UTX are there, with different closes. META, BKNG and GOOGL are there under today's code before their renames, and FB and PCLN are not.
+- **Means:** for the universe, one company can show up as two codes, and an old day can hold a member under a code it did not have then. For silver, which keeps one row for each security and session, two rows can stand for one security and disagree.
+
+### `close` is not always the traded close
+
+- **Seen:** 30 Dec 2026, one name: RTX beside UTX on 2012-06-15.
+- **Detail:** the row under today's code looks adjusted for later spin-offs. That is a reading of the two rows, and how often it happens is not known.
+- **Means:** a `close` in an old day may carry what happened after that day, which matters wherever a seat or a score needs the price as it was.
+
+### Old closes matched the known ones, where compared
+
+- **Seen:** 30 Dec 2026, four closes of three names, a very small sample.
+- **Detail:** AAPL on 2008-09-12, SPY on 2016-06-15 and 2019-06-14, and MSFT on 2012-06-15, each compared with the known close for that day.
+- **Means:** old files are not plainly wrong for big names. It does not show this for other names or sessions.
+
+### Old days have fewer rows
+
+- **Seen:** 28 and 30 Dec 2026, one session in each of six years.
+- **Detail:**
+
+  | Session | Rows |
+  | --- | --- |
+  | 2005-01-03 | 19,139 |
+  | 2008-09-12 | 26,100 |
+  | 2012-06-15 | 33,531 |
+  | 2016-06-15 | 45,424 |
+  | 2019-06-14 | 46,441 |
+  | 2026-12-24 | 49,218 |
+
+- **Means:** a row count is only to be judged against sessions near it in time. Whether the smaller files have gaps is not known.
+
+### Many rows have no volume, and a few have no positive close
+
+- **Seen:** 30 Dec 2026, the bars files looked at.
+- **Detail:** more than half the rows of every file have volume 0. A close of 0 or less is in 2 rows in 2005 and 453 in 2026.
+- **Means:** a row is not proof of a trade or of a usable price.
+
+### A row has nine fields, and no name or type
+
+- **Seen:** 28 Dec 2026, two sessions.
+- **Detail:** code, exchange short name, date, open, high, low, close, adjusted close, volume. Every row carried the date that was asked for.
+- **Means:** the file cannot say what kind of security a code is.
+
+### Prices are JSON numbers, and volume is adjusted for later splits
+
+- **Seen:** 28 Dec 2026, two sessions.
+- **Detail:** prices are not strings. Volume is adjusted as of the day of the fetch, and can have decimals.
+- **Means:** prices have to be parsed as exact decimals from the numbers. The same session fetched on two days can differ in volume, and an old volume carries later splits.
+
+### A holiday is not empty
+
+- **Seen:** 28 Dec 2026, one holiday.
+- **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day.
+- **Means:** a file with rows does not show that the market traded.
+
+## Splits
+
+### Known old splits were all there, with the right ratio
+
+- **Seen:** 30 Dec 2026, seven known splits from 2005 to 2022, a small sample of big names.
+- **Detail:** the ratio is text, such as `2.000000/1.000000`.
+- **Means:** the worry that split history is spotty did not show in this sample. It is not evidence for smaller companies.
+
+### A day holds a handful of rows
+
+- **Seen:** 28 and 30 Dec 2026, a few days.
+- **Detail:** the fields are `code`, `date`, `exchange` and `split`. A day had 5 to 15 rows, and a day without a split is `[]`.
+- **Means:** an empty list is an answer, not a failure.
+
+## Dividends
+
+### Known old payments were all there
+
+- **Seen:** 30 Dec 2026, eleven known payments from 2005 to 2020, a small sample of big names.
+- **Detail:** `dividend` is the split-adjusted amount, and `unadjustedValue` the amount as paid.
+- **Means:** what was paid at the time is `unadjustedValue`. The sample does not show that old days are complete.
+
+### Old days have far fewer rows
+
+- **Seen:** 30 Dec 2026, a few sessions.
+- **Detail:**
+
+  | Session | Rows |
+  | --- | --- |
+  | In 2005 | 84 |
+  | In 2008 | 84 |
+  | In 2011 | 134 |
+  | In 2014 | 143 |
+  | In 2017 | 201 |
+  | In 2019 | 439 |
+  | In 2020 | 298 |
+  | 2026-12-15 | 2,152 |
+
+- **Means:** not known whether the old market paid fewer or rows are missing.
+
+### Dates and period are often null
+
+- **Seen:** 30 Dec 2026, the dividend files looked at.
+- **Detail:** `declarationDate` and `period` are null in about four rows of five, `recordDate` and `paymentDate` in about half.
+- **Means:** nothing can count on any of the four being there.
+
+## Not checked yet
+
+- **Whether small companies' old splits and dividends are as complete as the big names'.**
+- **Whether the fewer dividend rows of old days are a thinner market or gaps.**
+- **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
+- **How soon after the close a session's file is complete.**
