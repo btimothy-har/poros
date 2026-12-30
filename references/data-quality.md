@@ -1,6 +1,6 @@
 # Data quality
 
-What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names. Smaller companies are not checked.
+What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names, compared with EODHD's own per-ticker histories. Smaller companies are not checked, and nothing has been compared with a source outside EODHD.
 
 ## Adding to this page
 
@@ -60,8 +60,14 @@ The samples named below:
 ### Old closes matched the known ones, where compared
 
 - **Seen:** 30 Dec 2026, four closes of three names, a very small sample.
-- **Detail:** AAPL on 2008-09-12, SPY on 2016-06-15 and 2019-06-14, and MSFT on 2012-06-15, each compared with the known close for that day.
+- **Detail:** AAPL on 2008-09-12, SPY on 2016-06-15 and 2019-06-14, and MSFT on 2012-06-15, each compared with a close known from memory, not with a second source.
 - **Means:** old files are not plainly wrong for big names. It does not show this for other names or sessions.
+
+### A row can stand for a security that did not exist that day
+
+- **Seen:** 30 Dec 2026, one name.
+- **Detail:** on 2012-06-15 there is a row for GOOG, though that share class first traded in April 2014. Its close is all but the same as GOOGL's.
+- **Means:** for the universe and for silver, a row in an old day does not show that the security was trading then.
 
 ### Old days have fewer rows
 
@@ -82,7 +88,7 @@ The samples named below:
 ### Many rows have no volume, and a few have no positive close
 
 - **Seen:** 30 Dec 2026, the bars files looked at.
-- **Detail:** more than half the rows of every file have volume 0. A close of 0 or less is in 2 rows in 2005 and 453 in 2026.
+- **Detail:** more than half the rows of every file have volume 0 or none. No close, or one of 0 or less, is in 2 rows in 2005 and 453 in 2026.
 - **Means:** a row is not proof of a trade or of a usable price.
 
 ### A row has nine fields, and no name or type
@@ -107,8 +113,8 @@ The samples named below:
 
 ### Known old splits were all there, with the right ratio
 
-- **Seen:** 30 Dec 2026, seven known splits from 2005 to 2022, a small sample of big names.
-- **Detail:** the ratio is text, such as `2.000000/1.000000`.
+- **Seen:** 30 Dec 2026, eight splits of six companies on seven sessions from 2005 to 2022, a small sample of big names.
+- **Detail:** AAPL (three), C, KO, NFLX, TSLA and GOOGL, compared with EODHD's per-ticker history. The ratios are also the publicly known ones. The ratio is text, such as `2.000000/1.000000`.
 - **Means:** the worry that split history is spotty did not show in this sample. It is not evidence for smaller companies.
 
 ### A day holds a handful of rows
@@ -121,9 +127,9 @@ The samples named below:
 
 ### Known old payments were all there
 
-- **Seen:** 30 Dec 2026, eleven known payments from 2005 to 2020, a small sample of big names.
-- **Detail:** `dividend` is the split-adjusted amount, and `unadjustedValue` the amount as paid.
-- **Means:** what was paid at the time is `unadjustedValue`. The sample does not show that old days are complete.
+- **Seen:** 30 Dec 2026, ten payments of three companies from 2005 to 2020, a small sample of big names.
+- **Detail:** MSFT three (2005, 2008, 2011), XOM three (2014, 2017, 2019) and AAPL four (2014, 2017, 2019, 2020), compared with EODHD's per-ticker dividend history. `dividend` is the split-adjusted amount and `unadjustedValue` the amount as paid, and both matched.
+- **Means:** what was paid at the time is `unadjustedValue`. This shows that two endpoints of the provider agree, not that either is right against an outside source, nor that old days are complete.
 
 ### Old days have far fewer rows
 
@@ -132,13 +138,13 @@ The samples named below:
 
   | Session | Rows |
   | --- | --- |
-  | In 2005 | 84 |
-  | In 2008 | 84 |
-  | In 2011 | 134 |
-  | In 2014 | 143 |
-  | In 2017 | 201 |
-  | In 2019 | 439 |
-  | In 2020 | 298 |
+  | 2005-02-15 | 84 |
+  | 2008-11-18 | 84 |
+  | 2011-11-15 | 134 |
+  | 2014-02-06 | 143 |
+  | 2017-11-10 | 201 |
+  | 2019-05-10 | 439 |
+  | 2020-08-07 | 298 |
   | 2026-12-15 | 2,152 |
 
 - **Means:** not known whether the old market paid fewer or rows are missing.
@@ -155,3 +161,5 @@ The samples named below:
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **How soon after the close a session's file is complete.**
+- **Whether the data agrees with a source outside EODHD.** Nothing has been compared with one.
+- **How often `close` under today's code is adjusted.**
