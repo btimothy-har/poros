@@ -12,6 +12,8 @@ make 1 job consistently use the same api endpoint so we dont trip ourselves up. 
 the single ticker api."
 
 - **Nothing before about 2005 is fetched.**
+- **The reach back to 2005 is confirmed:** on 28 December 2026 the daily request answered for 2005-01-03. How complete
+  old files are is another matter ([data quality](../data-quality.md)).
 - **A dataset has one endpoint for good.** Daily bars never come from the endpoint for a single ticker.
 - **What follows:** history comes through the same daily request for the whole market, one past session at a time, by the
   daily job catching up. Past and present bars then have one shape and one loader.

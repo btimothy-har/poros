@@ -106,6 +106,8 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 
 A dataset that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
 
+What has been seen in these files, and what has not been checked, is in [data quality](data-quality.md).
+
 ### A dividend
 
 The answer is a JSON list with one object for each dividend whose `date` is the session. This is what one real answer held, on 30 December 2026, for a session in December 2026:
