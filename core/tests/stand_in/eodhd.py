@@ -46,8 +46,12 @@ def answer(path: str, asked: dict[str, str]) -> object:
 
 
 def rows(asked: dict[str, str]) -> list[dict[str, object]]:
+    if asked.get("type") == "splits":
+        split = {"code": "AAA", "exchange": "US", "date": asked.get("date")}
+        return [{**split, "split": "2.000000/1.000000"}]
     if asked.get("type") != "dividends":
-        return [{"code": "AAA", "date": asked.get("date"), "close": 12.34}]
+        bar = {"code": "AAA", "exchange_short_name": "US", "date": asked.get("date")}
+        return [{**bar, "close": 12.34}]
     dividend: dict[str, object] = {
         "code": "AAA",
         "exchange": "US",

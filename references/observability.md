@@ -44,7 +44,7 @@ Logfire's SDK adds the environment, the version of Poros, the line of code that 
 
 Both run over Logfire's `records` table. The tests run these queries as they stand here.
 
-### A capture run failed
+### A run failed
 
 | Setting | Value |
 | --- | --- |
@@ -53,17 +53,17 @@ Both run over Logfire's `records` table. The tests run these queries as they sta
 | Notify | On every check with rows |
 
 ```sql
-SELECT trace_id, start_timestamp, attributes->>'job' AS job, attributes->>'error' AS error
+SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attributes->>'error' AS error
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name = 'capture run'
+  AND span_name IN ('capture run', 'load run')
   AND attributes->>'result' = 'failed'
 ```
 
 The runs of both jobs count here, and `job` says which one failed. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
-### No good capture run in 26 hours
+### No good daily run in 26 hours
 
 | Setting | Value |
 | --- | --- |
@@ -72,15 +72,15 @@ The runs of both jobs count here, and `job` says which one failed. **When the me
 | Notify | On every check with rows |
 
 ```sql
-SELECT count(*) AS good_runs
+SELECT count(DISTINCT span_name) AS good_kinds
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name = 'capture run'
+  AND span_name IN ('capture run', 'load run')
   AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(*) = 0
+HAVING count(DISTINCT span_name) < 2
 ```
 
 It gives one row when there is no good run, also when nothing arrived at all, and no row when there is one.

@@ -1,5 +1,6 @@
 import gzip
 import json
+import re
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -13,6 +14,7 @@ import logfire
 import pytest
 from clickhouse_connect.driver.client import Client
 from django.conf import settings
+from django.db import connection
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.proto.common.v1.common_pb2 import KeyValue
 from pytest_django.fixtures import Settings
@@ -25,9 +27,11 @@ from poros.warehouse.capture.landing import land
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 KEY = "invented-key-0123"
+OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
 type Answer = Callable[[httpx.Request], httpx.Response]
 type Provider = Callable[[Answer], None]
+type Alert = Callable[[str, int], list[tuple[Any, ...]]]
 
 
 @dataclass
@@ -156,3 +160,32 @@ def provider(monkeypatch: pytest.MonkeyPatch) -> Provider:
         )
 
     return answer_with
+
+
+@pytest.fixture
+def alert(db: None, sent: Logfire) -> Alert:  # noqa: ARG001
+    """Run an alert's query from the reference over what was sent, as if it came some hours ago.
+
+    Logfire's SQL follows Postgres's, and this table has the columns of its `records` that the
+    queries read.
+    """
+    queries = re.findall(r"### (.+?)\n.*?```sql\n(.+?)```", OBSERVABILITY.read_text(), re.DOTALL)
+
+    def run(title: str, hours_ago: int) -> list[tuple[Any, ...]]:
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "CREATE TEMPORARY TABLE records (start_timestamp timestamptz, trace_id text,"
+                " service_name text, deployment_environment text, span_name text, attributes jsonb)"
+            )
+            cursor.executemany(
+                "INSERT INTO records VALUES"
+                " (now() - make_interval(hours => %s), 'a-trace', 'poros', %s, %s, %s)",
+                [
+                    (hours_ago, record["environment"], record["name"], json.dumps(record))
+                    for record in sent.records()
+                ],
+            )
+            cursor.execute(dict(queries)[title])
+            return cursor.fetchall()
+
+    return run

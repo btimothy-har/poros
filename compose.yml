@@ -101,7 +101,8 @@ services:
     environment:
       <<: *airflow-settings
       AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
-      # What a DAG's task hands to its Poros container
+      # What a DAG's task hands to its Poros container. Each gets only what its command needs
+      POROS_CLICKHOUSE_URL: http://poros:${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}@clickhouse:8123/poros
       EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}

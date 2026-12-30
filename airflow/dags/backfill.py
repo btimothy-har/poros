@@ -5,7 +5,7 @@ from typing import Any
 
 from airflow.exceptions import AirflowFailException
 from airflow.sdk import DAG, Param
-from poros_operator import LAST_WEEKDAYS, PorosOperator
+from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, PorosOperator
 
 FIRST_SESSION = "2005-01-03"
 CEILING = 6000  # requests that one start may ask for: more than one dataset's whole history
@@ -51,6 +51,7 @@ with DAG(
         container_name="poros-backfill",
         command=["capture", "{{ params.dataset }}", "--missing"]
         + ["--before-last", LAST_WEEKDAYS, "--job", "backfill"],
+        passed_on=TO_CAPTURE,
         limits={
             "POROS_CAPTURE_START": FIRST_SESSION,
             "POROS_CAPTURE_MAX_REQUESTS": "{{ params.requests }}",

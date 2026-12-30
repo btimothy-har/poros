@@ -13,17 +13,23 @@ from docker.types import Mount
 # session is ever due in both.
 LAST_WEEKDAYS = "10"
 
-# Only the scheduler's container has these, and a task runs there.
-PASSED_ON = ("EODHD_API_KEY", "EODHD_BASE_URL", "LOGFIRE_TOKEN", "LOGFIRE_ENVIRONMENT")
+# What a task's container gets from the scheduler's, which alone has these and runs the tasks. Every
+# one gets Logfire's, and beside them only what its own command needs.
+LOGFIRE = ("LOGFIRE_TOKEN", "LOGFIRE_ENVIRONMENT")
+TO_CAPTURE = ("EODHD_API_KEY", "EODHD_BASE_URL")
+TO_LOAD = ("POROS_CLICKHOUSE_URL",)
 
 
 class PorosOperator(DockerOperator):
     """Run one `poros` command through Podman, which answers Docker's API on its socket.
 
     `limits` are settings of that command. Airflow stores and shows them, so no secret goes there.
+    `passed_on` names the variables that it gets besides, which Airflow neither stores nor shows.
     """
 
-    def __init__(self, *, limits: dict[str, str], **options: Any) -> None:
+    def __init__(
+        self, *, passed_on: tuple[str, ...], limits: dict[str, str] | None = None, **options: Any
+    ) -> None:
         super().__init__(
             image=os.environ["POROS_IMAGE"],
             docker_url="unix:///run/podman/podman.sock",
@@ -31,10 +37,10 @@ class PorosOperator(DockerOperator):
             mounts=[Mount("/archive", f"{os.environ['POROS_ROOT']}/archive", type="bind")],
             mount_tmp_dir=False,
             auto_remove="force",
-            environment=limits,
+            environment=limits or {},
             # `environment` is kept in Airflow's database and shown on its screen. This is not.
             private_environment={
-                name: os.environ[name] for name in PASSED_ON if os.environ.get(name)
+                name: os.environ[name] for name in (*LOGFIRE, *passed_on) if os.environ.get(name)
             },
             do_xcom_push=False,
             **options,
