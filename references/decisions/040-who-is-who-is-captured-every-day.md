@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/providers, airflow]
 amends: [22, 23, 24, 38]
+amended_by: [42]
 ---
 
 ## 40. Who is who is captured every day

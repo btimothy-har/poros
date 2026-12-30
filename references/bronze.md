@@ -1,28 +1,37 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. Nothing is removed and nothing is corrected. It has the bars, the splits and the dividends, and no DAG loads them yet: somebody runs the commands.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. Nothing is removed and nothing is corrected. It has the bars, the splits and the dividends. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
 ```sh
-uv run --project core --env-file .env poros load bars
-uv run --project core --env-file .env poros load splits
-uv run --project core --env-file .env poros load dividends
+uv run --project core --env-file .env poros load          # all three datasets
+uv run --project core --env-file .env poros load bars    # one of them
 ```
 
-Each loads every landed capture of its dataset that its table does not hold yet, the oldest arrival first. They need two settings, `POROS_ARCHIVE_DIR` for the archive and `POROS_CLICKHOUSE_URL` for the database, and make the tables that are not there. Without an `.env`, leave out `--env-file .env` and set them in the shell.
+It loads every landed capture that the dataset's table does not hold yet, the oldest arrival first. When one dataset fails, the others are still loaded, and the command fails at its end. It needs two settings, `POROS_ARCHIVE_DIR` for the archive and `POROS_CLICKHOUSE_URL` for the database, and make the tables that are not there. Without an `.env`, leave out `--env-file .env` and set them in the shell.
 
 - **Run again, it adds nothing.** The table is the only record of what is loaded: a capture whose session and arrival are in it is not opened again. A run that stopped halfway is carried on by the next one.
 - **A capture goes in whole or not at all,** in one insert.
-- **One load at a time.** Two at once would both add what is missing.
+- **One load at a time.** Two at once would both add what is missing. So a load takes a lock on the archive's folder, and a second one stops at once with `another load is running, so this one did nothing`. The lock leaves no file and is gone when its load ends, however it ends. **It only works when both loads see the same folder on the same machine.** Two machines that load into one ClickHouse are not kept apart.
 - **To rebuild,** drop the table and load again.
 - **An answer of `[]` has no rows,** and is no failure. It leaves no trace in the table, so each run reads it again. That is cheap: on 30 December 2026, reading, checking and parsing 2,000 invented empty captures took 0.1 seconds on a Mac, with a warm cache. The server's disk was not measured.
+- **A known gap: a capture can get in twice.** ClickHouse's client sends an insert again by itself when the connection closes before the answer. If the first one had gone in, all of its rows are there twice. This was read in the client's code and has not been seen. It would show as more rows for a capture's `session` and `arrived_at` than its file has.
 
-Each capture gets a line, and the run ends with one that counts the captures and rows it added, and the captures that were there.
+Each capture gets a line, and each dataset ends with one that counts the captures and rows it added, and the captures that were there.
 
 ### A capture that cannot be loaded
 
-None of its rows go in. The others are loaded, and then the command fails and names each bad one with its file and the reason. It does so on every run until the loader can read that file, because landing never changes. The reasons:
+None of its rows go in. The command prints its file and the reason, loads the others, and then fails with the names of the bad ones, ten for each dataset at most.
+
+**It fails like that on every run until the loader can read that file,** because landing never changes. On the server that is an alert every day, and it is meant to be: somebody has to look.
+
+1. Read the reason in the log of the task `load` on Airflow's screen. The alert has only the file's name.
+2. Never change or delete the file.
+3. If the answer is good and the loader is too strict, as with a new field, change the loader, in a ticket. The next load takes the capture.
+4. If the answer itself is bad, capture the session again with `--session`. The new capture is loaded beside it. The bad one goes on failing, so what the loader does with it needs a ticket too.
+
+The reasons:
 
 - The files are damaged or missing, or the body does not match its manifest.
 - The body is empty, is not JSON, or is not a list.
