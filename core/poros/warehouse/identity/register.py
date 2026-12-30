@@ -250,8 +250,8 @@ def _apply_effect(change: changes.Change, fields: dict[str, Any]) -> None:
 
 def _securities() -> list[rule.Security]:
     figis = dict(Key.objects.filter(kind="figi", until=None).values_list("security_id", "value"))
-    # The last one recorded, not the one that starts last: a person can take a code back and open one
-    # from an earlier moment. While a code is open no other can be opened, so an open one is last.
+    # The last one recorded, not the one that starts last: a person can take a code back and open
+    # one from an earlier moment. While one is open no other can be opened, so an open one is last.
     last_codes = {code.security_id: code for code in Code.objects.order_by("id")}
     flags = {
         flag.security_id: rule.Standing(flag.id, flag.reason, flag.details)
