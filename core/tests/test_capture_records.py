@@ -29,10 +29,6 @@ def refuses(request: httpx.Request) -> httpx.Response:
     return httpx.Response(403, headers={"x-said": HEADER}, text=f"{WORDS}: {request.url}")
 
 
-def refuses_splits(request: httpx.Request) -> httpx.Response:
-    return refuses(request) if "type" in request.url.params else lands(request)
-
-
 def is_unreachable(request: httpx.Request) -> httpx.Response:
     raise httpx.ConnectError(f"cannot reach {request.url}")
 

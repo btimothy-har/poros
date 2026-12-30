@@ -31,6 +31,7 @@ OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
 type Answer = Callable[[httpx.Request], httpx.Response]
 type Provider = Callable[[Answer], None]
+# An alert's title and how many hours ago the records came, to the rows that its query finds.
 type Alert = Callable[[str, int], list[tuple[Any, ...]]]
 
 
@@ -169,7 +170,9 @@ def alert(db: None, sent: Logfire) -> Alert:  # noqa: ARG001
     Logfire's SQL follows Postgres's, and this table has the columns of its `records` that the
     queries read.
     """
-    queries = re.findall(r"### (.+?)\n.*?```sql\n(.+?)```", OBSERVABILITY.read_text(), re.DOTALL)
+    queries = re.findall(
+        r"### ([^\n]+)\n(?:(?!###).)*?```sql\n(.+?)```", OBSERVABILITY.read_text(), re.DOTALL
+    )
 
     def run(title: str, hours_ago: int) -> list[tuple[Any, ...]]:
         with connection.cursor() as cursor:

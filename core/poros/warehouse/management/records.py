@@ -1,4 +1,4 @@
-"""How a command reports its runs to Logfire. `references/observability.md` has the rules."""
+"""What the commands report to Logfire. `references/observability.md` lists the records."""
 
 import time
 from collections.abc import Iterator
