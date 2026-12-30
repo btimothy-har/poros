@@ -1,53 +1,120 @@
+import fcntl
+import os
 from argparse import ArgumentParser
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Any
 
 import clickhouse_connect
 from clickhouse_connect.driver.client import Client
+from clickhouse_connect.driver.exceptions import ClickHouseError
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
+from poros.warehouse.management.records import configure_logfire, recorded
 from poros.warehouse.raw import bars, dividends, splits
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import create_tables
 
 _TABLES = {"bars": bars.TABLE, "splits": splits.TABLE, "dividends": dividends.TABLE}
+_NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 
 
 class Command(BaseCommand):
-    help = "Load every landed capture that ClickHouse does not hold yet. Run one load at a time."
+    help = "Load every landed capture that ClickHouse does not hold yet. One load runs at a time."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
-        parser.add_argument("dataset", choices=list(_TABLES))
+        parser.add_argument(
+            "dataset", nargs="?", choices=list(_TABLES), help="all of them, when left out"
+        )
+        parser.add_argument(
+            "--job", default="by hand", help="the job that this run is, for its record in Logfire"
+        )
 
     def handle(self, *_args: Any, **options: Any) -> None:
-        name = options["dataset"]
+        names = [options["dataset"]] if options["dataset"] else list(_TABLES)
+        configure_logfire()
+        with (
+            recorded(
+                "load run",
+                job=options["job"],
+                captures=dict.fromkeys(names, 0),
+                rows=dict.fromkeys(names, 0),
+            ) as run,
+            _only_load(settings.ARCHIVE_DIR),
+        ):
+            # One dataset's failure does not keep the others from loading.
+            failures = [failure for name in names for failure in self._load_missing(name, run)]
+            if failures:
+                raise CommandError("; ".join(failures))
+
+    def _load_missing(self, name: str, run: dict[str, Any]) -> list[str]:
+        """Return what went wrong, in words that are safe to send: no address, and nothing that
+        the provider or ClickHouse said."""
         table = _TABLES[name]
         landed = captures(settings.ARCHIVE_DIR, DATASETS[name])
-        loaded = added = 0
-        failed = []
-        with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
-            create_tables(client)
-            held = table.held(client)
-            missing = [
-                capture for capture in landed if (capture.session, capture.arrived_at) not in held
+        failures = []
+        refused = []
+        try:
+            with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
+                create_tables(client)
+                held = table.held(client)
+                missing = [
+                    capture
+                    for capture in landed
+                    if (capture.session, capture.arrived_at) not in held
+                ]
+                for capture in missing:
+                    try:
+                        count = _load(client, table, capture)
+                    except UnloadableError as error:
+                        refused.append(capture)
+                        self.stderr.write(f"{capture.response}: {error}")
+                        continue
+                    run["captures"][name] += count > 0
+                    run["rows"][name] += count
+                    self.stdout.write(f"{name} for {capture.session}: {count} rows")
+            self.stdout.write(
+                f"loaded {run['captures'][name]} captures of {name} with {run['rows'][name]} rows, "
+                f"{len(landed) - len(missing)} of {len(landed)} in {settings.ARCHIVE_DIR} "
+                "were there"
+            )
+        except ClickHouseError as error:
+            # Its message can hold the address and the user.
+            code = getattr(error, "code", None)
+            known = f", its code {code}" if code else ""
+            failures.append(f"{name} not loaded: ClickHouse failed ({type(error).__name__}{known})")
+        if refused:
+            files = [
+                f"{name}/{capture.session}/{capture.response.name}" for capture in refused[:_NAMED]
             ]
-            for capture in missing:
-                try:
-                    count = _load(client, table, capture)
-                except UnloadableError as error:
-                    failed.append(f"{capture.response}: {error}")
-                    continue
-                loaded += count > 0
-                added += count
-                self.stdout.write(f"{name} for {capture.session}: {count} rows")
-        self.stdout.write(
-            f"loaded {loaded} captures of {name} with {added} rows, "
-            f"{len(landed) - len(missing)} of {len(landed)} in {settings.ARCHIVE_DIR} were there"
-        )
-        if failed:
-            raise CommandError("\n".join([f"{len(failed)} captures not loaded:", *failed]))
+            more = [f"and {len(refused) - _NAMED} more"] if len(refused) > _NAMED else []
+            failures.append(f"{len(refused)} captures not loaded: {', '.join([*files, *more])}")
+        return failures
+
+
+@contextmanager
+def _only_load(archive_dir: Path) -> Iterator[None]:
+    """Two loads at once would both add what is missing, so the second one is refused.
+
+    The lock is on the archive's folder itself, which leaves no file there, and the system takes it
+    back however the process ends. It holds between containers of one machine that mount the folder.
+    """
+    if not archive_dir.exists():  # Nothing has landed, so there is nothing to add twice.
+        yield
+        return
+    folder = os.open(archive_dir, os.O_RDONLY)
+    try:
+        try:
+            fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as error:
+            raise CommandError("another load is running, so this one did nothing") from error
+        yield
+    finally:
+        os.close(folder)
 
 
 def _load(client: Client, table: Table, capture: Capture) -> int:

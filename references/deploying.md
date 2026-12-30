@@ -24,8 +24,8 @@ What a run does:
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, and that Airflow can load each file of the DAGs. The new version's
    settings and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture that is running, a [backfill](#a-backfill) too. What it landed stays. The
-   next daily run goes on from there, and a backfill has to be started again.
+4. **Stops the old version,** and with it a capture or a load that is running, a [backfill](#a-backfill) too. What it landed or
+   loaded stays. The next daily run goes on from there, and a backfill has to be started again.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -140,7 +140,7 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | Container | Image | What it does |
 | --- | --- | --- |
 | `postgres` | Postgres | Poros's database, and beside it Airflow's, with a user that cannot open Poros's |
-| `clickhouse` | ClickHouse | Empty until there are loaders |
+| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads |
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
 | `airflow-dag-processor` | The same | Reads the DAGs' files |
@@ -154,8 +154,8 @@ triggerer.
 
 ## The DAGs
 
-Each has one task, `capture`, which starts a container of the Poros image that runs `poros capture`
-([landing](landing.md#keeping-it-up-to-date)). Both are switched on from the start, and only `daily` ever starts by itself.
+Each has a task `capture`, which starts a container of the Poros image that runs `poros capture`
+([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `load`, [below](#the-daily-load). Both are switched on from the start, and only `daily` ever starts by itself.
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -164,9 +164,9 @@ Each has one task, `capture`, which starts a container of the Poros image that r
 | Datasets | All six | One: bars, unless the start names another |
 | Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
-| After a failure | Tried twice more, 5 minutes apart | Never tried again |
-| Takes | About a quarter of an hour, nearly all of it for the ID mapping | About 6 seconds a request |
-| Container | `poros-capture` | `poros-backfill` |
+| After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
+| Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
+| Container | `poros-capture`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -183,10 +183,50 @@ Each has one task, `capture`, which starts a container of the Poros image that r
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's. The symbol
   list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
-- **The key is handed over as the operator's `private_environment`,** which Airflow keeps out of its database and its
-  screen. Never use `environment` or `env_file` for it: both are stored.
+- **The key, and ClickHouse's address with its password, are handed over as the operator's `private_environment`,** which
+  Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
+  capture gets only the key, and a load only ClickHouse's address.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
+
+### The daily load
+
+The task `load` runs `poros load` ([bronze](bronze.md#loading)), which loads every landed capture of bars, splits and
+dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed.
+
+- **It runs when `capture` has ended with all its tries, well or not.** It never touches what the capture landed.
+- **The run ends as failed when either of the two failed.** A third task, `both_ended_well`, sees to that. It does nothing,
+  and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
+  success.
+- **A failed or stopped load is tried again alone,** and goes on from what is loaded.
+- **There is no time limit.** One could only cut off a healthy first load. A ClickHouse that stops answering ends the load
+  after 5 minutes, and the alert for [no good daily run](observability.md#no-good-daily-run-in-26-hours) covers a run that
+  hangs.
+- **Don't start a load by hand around 08:00.** While it runs, the one of `daily` is [refused](bronze.md#loading) and fails.
+- **When only the scheduler's container stops, the load runs on.** Its next try is refused while it does.
+
+### The first load
+
+**The first `daily` of 0.4.0 finds the whole history unloaded, and loads it.** Nothing has to be done by hand. When it is
+stopped, by a deploy or a failure, at most the capture that it was in is missing. Everything else is there, and the next
+try or the next day's run goes on.
+
+**It needs about 25 GB of free disk when it starts.** That is an estimate: about 12 GB for 5,700 sessions, as scaled up from
+322,000 real rows, and about as much again for a while, because ClickHouse keeps parts that it has merged for some minutes.
+
+Measured on a Mac on 30 December 2026, with invented rows:
+
+| | |
+| --- | --- |
+| 300 sessions of 47,000 rows | 0.5 seconds each, about 95,000 rows a second |
+| The same, stopped by force after 40 seconds | 77 captures were there, all whole. The next load added the other 223 |
+| Memory at its peak | 0.2 GB for the loader and 1.1 GB for ClickHouse |
+| Disk | 0.85 GB at the end, and 2.9 GB with the merged parts that were not removed yet |
+| Parts that were not merged yet | 13 at most, so merging kept up |
+| 5,700 captures of each dataset with nothing new, as on any later day | 1.5 seconds for bars, 3.6 for splits, 1.4 for dividends |
+
+- **Scaled up from that:** 5,700 full sessions take about 48 minutes on that Mac.
+- **Not measured:** the server's speed and disk, and how ClickHouse merges at the full size.
 
 ### What a daily run costs
 
@@ -204,7 +244,7 @@ The cap counts requests, and they do not cost the same:
   stopped halfway keeps nothing: about 13 minutes and 111 units, at most twice.
 - **A failure in the prices does not keep today's state from landing, nor the other way round.** The run still ends as
   failed.
-- **A deploy stops a daily run that is running,** and the mapping then starts again from its first page.
+- **A deploy stops a daily run that is running,** and a mapping that was being fetched starts again from its first page.
 
 ### A backfill
 

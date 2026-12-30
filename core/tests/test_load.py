@@ -1,5 +1,7 @@
 """`poros load bars`, run on invented captures and this copy's own ClickHouse database."""
 
+import fcntl
+import os
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -119,29 +121,36 @@ def test_a_number_is_stored_exactly_as_the_file_writes_it(
     ],
 )
 def test_a_capture_that_cannot_be_loaded_is_named_and_the_others_are_loaded(
-    archive: Path, clickhouse: Client, body: str, reason: str
+    archive: Path,
+    clickhouse: Client,
+    capsys: pytest.CaptureFixture[str],
+    body: str,
+    reason: str,
 ) -> None:
     bad = landed(archive, body)
     landed(archive, f"[{row('GOOD')}]", TUESDAY, LATER)
     before = {path: path.read_bytes() for path in archive.rglob("*.*") if path.is_file()}
     with pytest.raises(CommandError) as failure:
         call_command("load", "bars")
-    assert f"{bad.response}: {reason}" in str(failure.value)
+    name = f"bars/2027-01-04/{bad.response.name}"
+    assert str(failure.value) == f"1 captures not loaded: {name}"
+    assert f"{bad.response}: {reason}" in capsys.readouterr().err
     assert sessions_and_codes(clickhouse) == [("2027-01-05", "GOOD")]
     assert {path: path.read_bytes() for path in archive.rglob("*.*") if path.is_file()} == before
 
 
 def test_a_damaged_file_is_named_and_the_others_are_loaded(
-    archive: Path, clickhouse: Client
+    archive: Path, clickhouse: Client, capsys: pytest.CaptureFixture[str]
 ) -> None:
     damaged, gone = landed(archive, "[]"), landed(archive, "[]", at=LATER)
     damaged.response.write_bytes(b"not gzip")
     gone.response.unlink()
     landed(archive, f"[{row('GOOD')}]", TUESDAY)
-    with pytest.raises(CommandError) as failure:
+    with pytest.raises(CommandError, match="2 captures not loaded"):
         call_command("load", "bars")
-    assert f"{damaged.response} is damaged" in str(failure.value)
-    assert f"{gone.response}: its files cannot be read" in str(failure.value)
+    printed = capsys.readouterr().err
+    assert f"{damaged.response} is damaged" in printed
+    assert f"{gone.response}: its files cannot be read" in printed
     assert sessions_and_codes(clickhouse) == [("2027-01-05", "GOOD")]
 
 
@@ -159,6 +168,33 @@ def test_a_second_load_adds_only_what_has_landed_since(archive: Path, clickhouse
         ("2027-01-04", "BBB"),
         ("2027-01-05", "CCC"),
     ]
+
+
+def test_a_load_beside_a_running_one_is_refused_and_adds_nothing(
+    archive: Path, clickhouse: Client
+) -> None:
+    landed(archive, f"[{row()}]")
+    call_command("load", "bars")
+    before = table(clickhouse)
+    landed(archive, f"[{row()}]", TUESDAY)
+    running = os.open(archive, os.O_RDONLY)
+    try:
+        fcntl.flock(running, fcntl.LOCK_EX)
+        with pytest.raises(CommandError, match="another load is running"):
+            call_command("load", "bars")
+    finally:
+        os.close(running)
+    assert table(clickhouse) == before
+    call_command("load", "bars")
+    assert len(table(clickhouse)) == 2
+
+
+def test_a_load_before_anything_has_landed_ends_well_with_an_empty_table(
+    archive: Path, clickhouse: Client
+) -> None:
+    assert not archive.exists()
+    call_command("load", "bars")
+    assert table(clickhouse) == []
 
 
 def test_odd_rows_all_stay(archive: Path, clickhouse: Client) -> None:

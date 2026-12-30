@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture` and `poros identity observe` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture`, `poros load` and `poros identity observe` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -28,6 +28,21 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 
 `error` is the message that the command prints, such as `bars for 2027-01-04: HTTP 403`. A run in which several parts failed has all their messages, with `; ` between them. For an error that is not the command's own, such as a full disk, it is only the error's type.
 
+### By load
+
+`poros load` ([bronze](bronze.md#loading)) sends one record for each run, `load run`:
+
+| Field | Holds |
+| --- | --- |
+| `job` | `daily`, or `by hand` for a run that no DAG started |
+| `captures` | How many captures it added for each dataset, as in `{"bars": 1, "splits": 0, "dividends": 1}`. One without rows is not counted |
+| `rows` | How many rows it added for each dataset |
+| `seconds`, `result` | As for capture |
+| `error` | Only on a failure: what was not loaded, see below |
+
+- **A capture that cannot be loaded** is in `error` by its file, as in `1 captures not loaded: bars/2027-01-04/20270105T013000.123456Z.response.gz`. Ten are named for each dataset, and the others counted. The reason can hold the provider's words, so it is only in the task's log.
+- **When ClickHouse fails,** `error` names the dataset and the kind of error, as in `bars not loaded: ClickHouse failed (OperationalError)`, with ClickHouse's own code when it gave one. OperationalError without a code mostly means that it cannot be reached.
+
 ### By observe
 
 `poros identity observe` ([identity](identity.md#observing)) sends one record for each run, `observe run`:
@@ -48,23 +63,24 @@ They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags
 
 Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
 
-**When Logfire cannot be reached,** a command runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although capture is well.
+**When Logfire cannot be reached,** a command runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although all is well.
 
 ## What is never sent
 
 **The key, an address, a header, or anything the provider said.** EODHD takes its key in the address, so:
 
+- **ClickHouse's address and its own messages are left out too,** of the records and of what `poros load` prints. The logger of `urllib3`, which its client uses, stays at ERROR, because its warnings hold the address.
 - **No automatic tracing is switched on,** of HTTP or of anything else. Never call one of Logfire's `instrument_` functions for `httpx`.
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, and `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK.
+`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, and `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK.
 
 ## The alerts
 
 They run over Logfire's `records` table. The tests run these queries as they stand here.
 
-### A capture run failed
+### A run failed
 
 | Setting | Value |
 | --- | --- |
@@ -73,17 +89,17 @@ They run over Logfire's `records` table. The tests run these queries as they sta
 | Notify | On every check with rows |
 
 ```sql
-SELECT trace_id, start_timestamp, attributes->>'job' AS job, attributes->>'error' AS error
+SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attributes->>'error' AS error
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name = 'capture run'
+  AND span_name IN ('capture run', 'load run')
   AND attributes->>'result' = 'failed'
 ```
 
-The runs of both jobs count here, and `job` says which one failed. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
-### No good capture run in 26 hours
+### No good daily run in 26 hours
 
 | Setting | Value |
 | --- | --- |
@@ -92,19 +108,21 @@ The runs of both jobs count here, and `job` says which one failed. **When the me
 | Notify | On every check with rows |
 
 ```sql
-SELECT count(*) AS good_runs
+SELECT count(DISTINCT span_name) AS good_kinds
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name = 'capture run'
+  AND span_name IN ('capture run', 'load run')
   AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(*) = 0
+HAVING count(DISTINCT span_name) < 2
 ```
 
-It gives one row when there is no good run, also when nothing arrived at all, and no row when there is one.
+It gives one row unless there is both a good capture and a good load, also when nothing arrived at all, and no row when there are both.
 
+- **It asks for two kinds of record,** so that a good load cannot hide a failed capture, nor the other way round (decision [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md)).
+- **The two good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
 - **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
@@ -143,6 +161,6 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
 5. Choose **Create alert**, and do the same for the other two.
 
-**Alerts that were created before 0.3.1** need the queries above pasted in again. Change the second one only after the first `daily` of 0.3.1 has ended well: older records have no `job`, so it would fire until then.
+**Alerts that were created before 0.4.0** need the first two queries above pasted in again. Change the second one only after the first `daily` of 0.4.0 has ended well: before that there is no `load run`, so it would fire until then.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.

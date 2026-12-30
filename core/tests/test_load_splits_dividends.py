@@ -178,13 +178,18 @@ def test_a_null_date_and_period_stay_null_and_a_period_is_kept_as_sent(
     ],
 )
 def test_a_capture_that_cannot_be_loaded_is_named_and_the_others_are_loaded(
-    archive: Path, clickhouse: Client, dataset: str, change: dict[str, Any], reason: str
+    archive: Path,
+    clickhouse: Client,
+    capsys: pytest.CaptureFixture[str],
+    dataset: str,
+    change: dict[str, Any],
+    reason: str,
 ) -> None:
     bad = landed(archive, dataset, body(dataset, {}, change))
     landed(archive, dataset, body(dataset, {"code": "GOOD"}), TUESDAY, LATER)
-    with pytest.raises(CommandError) as failure:
+    with pytest.raises(CommandError):
         call_command("load", dataset)
-    assert f"{bad.response}: {reason}" in str(failure.value)
+    assert f"{bad.response}: {reason}" in capsys.readouterr().err
     assert codes(clickhouse, dataset) == [(TUESDAY, "GOOD")]
 
 

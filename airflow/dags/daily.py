@@ -1,11 +1,12 @@
-"""The scheduled DAG. Its one task captures what is missing of the last sessions, and today's state
-of the datasets that have no past."""
+"""The scheduled DAG. It captures what is missing of the last sessions, and today's state of the
+datasets that have no past, and then loads every landed capture that ClickHouse does not hold."""
 
 from datetime import timedelta
 
+from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG
 from airflow.timetables.trigger import CronTriggerTimetable
-from poros_operator import LAST_WEEKDAYS, PorosOperator
+from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, TO_LOAD, PorosOperator
 
 # The daily run's schedule and limits. The server has no setting for them, so changing one takes a
 # new version.
@@ -25,12 +26,28 @@ with DAG(
     max_active_runs=1,
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
     is_paused_upon_creation=False,
-    # A retry asks only for what has not landed. The most that it repeats is the whole ID mapping.
+    # A retry asks only for what has not landed, and loads only what is not loaded. The most that it
+    # repeats is the whole ID mapping.
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
 ):
-    PorosOperator(
+    capture = PorosOperator(
         task_id="capture",
         container_name="poros-capture",
         command=["capture", "--missing", "--last", LAST_WEEKDAYS, "--job", "daily"],
+        passed_on=TO_CAPTURE,
         limits={"POROS_CAPTURE_MAX_REQUESTS": MAX_REQUESTS},
     )
+    # It loads what is there, also when the capture failed. It has no time limit, because the first
+    # load of the whole history takes long, and a load that is stopped is only carried on later.
+    load = PorosOperator(
+        task_id="load",
+        container_name="poros-load",
+        command=["load", "--job", "daily"],
+        passed_on=TO_LOAD,
+        trigger_rule="all_done",
+    )
+    # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
+    # the load, a run whose capture failed would count as a success.
+    both_ended_well = EmptyOperator(task_id="both_ended_well")
+    capture >> load
+    [capture, load] >> both_ended_well

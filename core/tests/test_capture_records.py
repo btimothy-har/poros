@@ -11,7 +11,7 @@ from django.core.management import CommandError, call_command
 from pytest_django.fixtures import Settings
 
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import KEY, Alert, Answer, Logfire, Provider, land_todays_state
+from tests.conftest import KEY, Answer, Logfire, Provider, land_todays_state
 from tests.test_capture_missing import Clock
 
 pytestmark = pytest.mark.usefixtures("archive")
@@ -27,10 +27,6 @@ def lands(request: httpx.Request) -> httpx.Response:
 
 def refuses(request: httpx.Request) -> httpx.Response:
     return httpx.Response(403, headers={"x-said": HEADER}, text=f"{WORDS}: {request.url}")
-
-
-def refuses_splits(request: httpx.Request) -> httpx.Response:
-    return refuses(request) if "type" in request.url.params else lands(request)
 
 
 def is_unreachable(request: httpx.Request) -> httpx.Response:
@@ -166,55 +162,3 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     assert capture("--missing") == "dividends for 2027-01-08: HTTP 403"
     assert sent.bodies() == []
     assert sent.requests == []
-
-
-@pytest.mark.parametrize(
-    ("answer", "job", "environment", "hours_ago", "found"),
-    [
-        pytest.param(lands, "daily", "prod", 25, [], id="a good run"),
-        pytest.param(lands, "daily", "prod", 27, [(0,)], id="a good run too long ago"),
-        pytest.param(
-            refuses_splits, "daily", "prod", 1, [(0,)], id="a failed run that landed a capture"
-        ),
-        pytest.param(lands, "backfill", "prod", 1, [(0,)], id="a good run of another job"),
-        pytest.param(lands, "daily", "dev", 1, [(0,)], id="a good run elsewhere"),
-        pytest.param(None, "daily", "prod", 1, [(0,)], id="no record at all"),
-    ],
-)
-def test_the_alert_for_no_good_run_finds_something_unless_the_servers_daily_had_one_in_26_hours(
-    provider: Provider,
-    settings: Settings,
-    alert: Alert,
-    answer: Answer | None,
-    job: str,
-    environment: str,
-    hours_ago: int,
-    found: list[tuple[int]],
-) -> None:
-    settings.LOGFIRE_ENVIRONMENT = environment
-    if answer:
-        provider(answer)
-        capture("--missing", "--job", job)
-    assert alert("No good capture run in 26 hours", hours_ago) == found
-
-
-@pytest.mark.parametrize(
-    ("answer", "environment", "found"),
-    [
-        pytest.param(refuses, "prod", ["bars for 2027-01-08: HTTP 403"], id="failed"),
-        pytest.param(refuses, "dev", [], id="failed elsewhere"),
-        pytest.param(lands, "prod", [], id="ended well"),
-    ],
-)
-def test_the_alert_for_a_failed_run_finds_the_servers_with_their_message(
-    provider: Provider,
-    settings: Settings,
-    alert: Alert,
-    answer: Answer,
-    environment: str,
-    found: list[str],
-) -> None:
-    settings.LOGFIRE_ENVIRONMENT = environment
-    provider(answer)
-    capture("--missing")
-    assert [row[-1] for row in alert("A capture run failed", 0)] == found

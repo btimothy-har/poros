@@ -80,6 +80,14 @@ if CAPTURE_MAX_REQUESTS is not None and CAPTURE_MAX_REQUESTS < 0:
 LOGFIRE_TOKEN = os.environ.get("LOGFIRE_TOKEN", "")
 LOGFIRE_ENVIRONMENT = os.environ.get("LOGFIRE_ENVIRONMENT") or "dev"
 
+# ClickHouse's client works through urllib3, whose warnings hold the address that did not answer.
+# The client sets the level of `urllib3` itself, so this names the logger below it.
+LOGGING = {
+    "version": 1,
+    "disable_existing_loggers": False,
+    "loggers": {"urllib3.connectionpool": {"level": "ERROR"}},
+}
+
 # `django.contrib.postgres` has the constraints of the register of security IDs.
 INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse"]
 
