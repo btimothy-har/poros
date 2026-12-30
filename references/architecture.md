@@ -1,7 +1,7 @@
 # Architecture
 
-How Poros is meant to work. Only two things are built: landing daily bars, splits and dividends
-([landing](landing.md)), which is the daily DAG's one step so far ([deploying](deploying.md)), and loading the landed bars
+How Poros is meant to work. Only two things are built: landing daily bars, splits and dividends,
+and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)), which is the daily DAG's one step so far ([deploying](deploying.md)), and loading the landed bars
 into bronze ([bronze](bronze.md)), which a command does and no DAG yet. So read the present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
@@ -11,7 +11,7 @@ is still open in the [roadmap](../docs/roadmap.md).
 Airflow's DAG `daily` runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
-1. Capture last session's bars, splits and dividends
+1. Capture last session's bars, splits and dividends, and today's symbol list, symbol changes and ID mapping
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
 4. Position manager decides: hold, trail or close
@@ -55,13 +55,15 @@ Four layers, each made from the one before (decision [21](decisions/021-the-ware
 | Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
-- **Capture** is a fixed list of plain requests. One that fails fails the run
-  (decision [23](decisions/023-capture-is-a-fixed-list-of-requests.md)).
-- **v1 fetches four things:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
+- **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
+  [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
+- **v1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
   [24](decisions/024-raw-is-wide-and-models-are-narrow.md),
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
   [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits
   and dividends waits until something needs it.
+- **It also lands who is who, every day:** the symbol list, the symbol changes and the ID mapping, for the whole market
+  (decision [40](decisions/040-who-is-who-is-captured-every-day.md)). They have no past to fetch, and stop at landing.
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.

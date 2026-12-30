@@ -16,14 +16,15 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | `job` | `daily` or `backfill`, or `by hand` for a run that no DAG started | The same |
 | `missing` | Whether it was `--missing`, or else one session | |
 | `landed` | How many captures landed | |
-| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill` | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill`. For `symbols`, `symbol-changes` and `id-mapping` it is today alone, so 0 or 1, and they are left out for `backfill` | |
 | `dataset`, `session` | | What was asked for |
-| `bytes` | | Size of the response, once it has landed |
+| `bytes` | | Size of the response, once it has landed, or of all pages together |
+| `pages` | | Only of `id-mapping`, once it has landed: how many pages it had. It is one record, not one for each page |
 | `seconds` | How long it took | How long it took |
 | `result` | `ok` or `failed` | `ok` or `failed` |
 | `error` | Only on a failure, see below | Only on a failure, see below |
 
-`error` is the message that the command prints, such as `bars for 2027-01-04: HTTP 403`. For an error that is not the command's own, such as a full disk, it is only the error's type.
+`error` is the message that the command prints, such as `bars for 2027-01-04: HTTP 403`. A run in which several parts failed has all their messages, with `; ` between them. For an error that is not the command's own, such as a full disk, it is only the error's type.
 
 Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
 
@@ -60,7 +61,7 @@ WHERE service_name = 'poros'
   AND attributes->>'result' = 'failed'
 ```
 
-The runs of both jobs count here, and `job` says which one failed.
+The runs of both jobs count here, and `job` says which one failed. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good capture run in 26 hours
 

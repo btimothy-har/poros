@@ -22,10 +22,11 @@
 
 | Word | Meaning |
 | --- | --- |
-| Capture | One request to a provider and the response to it, landed. A second fetch is a new capture. Also the folder that does it |
+| Capture | One request to a provider and the response to it, landed. When the answer comes in pages, all of them together are one capture. A second fetch is a new capture. Also the folder that does it |
+| Today's state | What the provider only tells as it is now, and never as it was: the symbol list, the symbol changes and the ID mapping |
 | Landing | The first layer: each response as received, in compressed files. Once written, a file never changes |
 | Archive | The folder that landing is in, `POROS_ARCHIVE_DIR` |
-| Manifest | The small file beside each landed response that says what it is |
+| Manifest | The small file of each capture that says what it is. Without one, a landed response does not count |
 | Bronze | The second layer: what landing holds, typed, with nothing removed |
 | Raw tables | The ClickHouse tables that the loaders fill, as against the dbt models built from them |
 | Silver | The third layer: one clean row for each security and session, for the universe's members and SPY |

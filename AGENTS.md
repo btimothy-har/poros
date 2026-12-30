@@ -17,7 +17,7 @@ the repository, human or agent, and `references/` has the detail.
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
 server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, catches up on the sessions that are missing, and loads the landed bars into
+market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping, catches up on the sessions that are missing, and loads the landed bars into
 ClickHouse. `identity` is still empty.
 
 | Folder | What lives there | What it may import |
@@ -57,7 +57,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 **Where a change goes, by example:**
 
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
-  `references/landing.md`, and a loader in `raw`.
+  `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`.
 - **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
   and `references/bronze.md`. A file that has been merged is never edited.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also

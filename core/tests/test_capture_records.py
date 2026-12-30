@@ -15,7 +15,7 @@ from django.db import connection
 from pytest_django.fixtures import Settings
 
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import KEY, Answer, Logfire, Provider
+from tests.conftest import KEY, Answer, Logfire, Provider, land_todays_state
 from tests.test_capture_missing import Clock
 
 pytestmark = pytest.mark.usefixtures("archive")
@@ -26,7 +26,8 @@ OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
 
 def lands(request: httpx.Request) -> httpx.Response:
-    return httpx.Response(200, headers={"x-said": HEADER}, text=f"{WORDS}: {request.url}")
+    address = request.url.copy_remove_param("api_token")  # An answer with the key never lands.
+    return httpx.Response(200, headers={"x-said": HEADER}, text=f"{WORDS}: {address}")
 
 
 def refuses(request: httpx.Request) -> httpx.Response:
@@ -42,8 +43,10 @@ def is_unreachable(request: httpx.Request) -> httpx.Response:
 
 
 @pytest.fixture(autouse=True)
-def two_sessions_due(settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Thursday 7 and Friday 8 January 2027 are due for every dataset, and there is a token."""
+def two_sessions_due(archive: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Thursday 7 and Friday 8 January 2027 are due for every dataset with a past, today's state
+    has landed, and there is a token."""
+    land_todays_state(archive, date(2027, 1, 11))
     monkeypatch.setattr(command, "datetime", Clock)
     settings.CAPTURE_START = date(2027, 1, 7)
     settings.CAPTURE_MAX_REQUESTS = 2
@@ -86,7 +89,10 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
             **of_daily,
             "missing": True,
             "landed": 2,
-            "still_missing": {"bars": 1, "splits": 1, "dividends": 2},
+            "still_missing": {
+                **{"bars": 1, "splits": 1, "dividends": 2},
+                **{"symbols": 0, "symbol-changes": 0, "id-mapping": 0},
+            },
             "result": "ok",
         },
     ]
@@ -158,7 +164,8 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     settings.LOGFIRE_TOKEN = ""
     provider(lands)
     assert capture("--missing").endswith(
-        "landed 2, sessions still missing: 1 of bars, 1 of splits, 2 of dividends\n"
+        "landed 2, sessions still missing: 1 of bars, 1 of splits, 2 of dividends"
+        ", 0 of symbols, 0 of symbol-changes, 0 of id-mapping\n"
     )
     provider(refuses)
     assert capture("--missing") == "dividends for 2027-01-08: HTTP 403"
