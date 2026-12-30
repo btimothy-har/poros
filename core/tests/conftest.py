@@ -3,6 +3,7 @@ import json
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,9 @@ from opentelemetry.proto.common.v1.common_pb2 import KeyValue
 from pytest_django.fixtures import Settings
 from requests import PreparedRequest, Response
 from requests.adapters import HTTPAdapter
+
+from poros.warehouse.capture.datasets import DATASETS
+from poros.warehouse.capture.landing import land
 
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
@@ -118,6 +122,15 @@ def archive(settings: Settings, tmp_path: Path) -> Path:
     settings.EODHD_API_KEY = KEY
     settings.EODHD_BASE_URL = "https://eodhd.com/api"
     return tmp_path / "archive"
+
+
+def land_todays_state(archive: Path, day: date) -> None:
+    """Land the datasets that have no past for `day`, so that a run is about the others alone."""
+    moment = datetime(day.year, day.month, day.day, 13, tzinfo=UTC)
+    for dataset in DATASETS.values():
+        if dataset.today_only:
+            times = {"requested_at": moment, "arrived_at": moment}
+            land(archive, dataset, day, params={}, content=b"", **times)
 
 
 @pytest.fixture(autouse=True)

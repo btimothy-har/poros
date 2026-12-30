@@ -74,9 +74,9 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ssh app-<app>@<server> 'cut -d= -f1 /run/drydock/secrets/app-<app>/secrets.env'   # the names, not the values
    ```
 
-3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 at most, the last 10
-   weekdays of three datasets, at 100 call units each. The history is only fetched when somebody starts
-   [a backfill](#a-backfill).
+3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 for the last 10
+   weekdays of three datasets, at 100 call units each, and about 113 for today's state, at about 1 unit each. The
+   history is only fetched when somebody starts [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
    ```json
@@ -161,10 +161,11 @@ Each has one task, `capture`, which starts a container of the Poros image that r
 | --- | --- | --- |
 | File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
 | Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
-| Datasets | All three | One: bars, unless the start names another |
-| Sessions | What is missing of the last 10 weekdays | What is missing before those, back to 2005-01-03, newest first |
-| Requests in one run | 30 at most, which fits those sessions | As many as the start says, 6,000 at most |
+| Datasets | All six | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past | What is missing before those, back to 2005-01-03, newest first |
+| Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Tried twice more, 5 minutes apart | Never tried again |
+| Takes | About a quarter of an hour, nearly all of it for the ID mapping | About 6 seconds a request |
 | Container | `poros-capture` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
@@ -180,11 +181,30 @@ Each has one task, `capture`, which starts a container of the Poros image that r
   more than a tenth of a day has passed since, which is 2 hours and 24 minutes. On the server that means real requests
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
-  fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's.
+  fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's. The symbol
+  list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key is handed over as the operator's `private_environment`,** which Airflow keeps out of its database and its
   screen. Never use `environment` or `env_file` for it: both are stored.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
+
+### What a daily run costs
+
+The cap counts requests, and they do not cost the same:
+
+| | Requests | EODHD's call units |
+| --- | --- | --- |
+| Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
+| The symbol list and the symbol changes | 2 | About 1 each |
+| The ID mapping | 111 pages on 30 December 2026. 168 are left for it when the others take all of theirs | About 1 each |
+| **One run** | **About 116, and 200 at most** | **About 413, and about 3,170 at most** |
+
+- **When the mapping outgrows the cap,** it fails after its first page and says so, and the other five still land.
+- **A retry asks only for what has not landed.** The most that it repeats is the whole ID mapping, since a mapping that
+  stopped halfway keeps nothing: about 13 minutes and 111 units, at most twice.
+- **A failure in the prices does not keep today's state from landing, nor the other way round.** The run still ends as
+  failed.
+- **A deploy stops a daily run that is running,** and the mapping then starts again from its first page.
 
 ### A backfill
 

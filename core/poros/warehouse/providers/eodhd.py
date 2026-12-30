@@ -1,5 +1,6 @@
 """EODHD, the market data provider: one plain request, and an error that is safe to show."""
 
+import json
 import logging
 from collections.abc import Mapping
 
@@ -14,11 +15,14 @@ logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 
 class EodhdError(Exception):
-    """EODHD did not answer with HTTP 200. The message holds no address, key or provider text."""
+    """EODHD's answer cannot be used. The message holds no address, key or provider text."""
 
 
 def fetch(path: str, params: Mapping[str, str], *, base_url: str, api_key: str) -> bytes:
-    """Return the body of EODHD's answer, without HTTP's own transfer compression."""
+    """Return the body of EODHD's answer, without HTTP's own transfer compression.
+
+    A body that holds the key is refused, because whatever this returns may be kept for good.
+    """
     try:
         response = httpx.get(
             f"{base_url}{path}",
@@ -28,8 +32,33 @@ def fetch(path: str, params: Mapping[str, str], *, base_url: str, api_key: str) 
     except httpx.HTTPError as error:
         failure = f"no answer ({type(error).__name__})"
     else:
-        if response.status_code == httpx.codes.OK:
+        if response.status_code != httpx.codes.OK:
+            failure = f"HTTP {response.status_code}"
+        elif api_key and api_key.encode() in response.content:
+            failure = "the answer holds the key"
+        else:
             return response.content
-        failure = f"HTTP {response.status_code}"
     # Raised out here so that httpx's error, which can hold the address, is not attached to it.
     raise EodhdError(failure)
+
+
+def total_rows(page: bytes, *, offset: int, limit: int) -> int:
+    """Return how many rows all pages have together, after checking that this one is whole.
+
+    The page's link to the next one is not looked at: an address can hold the key.
+    """
+    try:
+        answer = json.loads(page)
+    except (ValueError, RecursionError):
+        answer = None
+    # Raised out here, because the JSON error holds the whole page.
+    match answer:
+        case {"meta": {"total": int(total), "offset": int(start)}, "data": list(rows)}:
+            pass
+        case _:
+            raise EodhdError("the answer is not a page")
+    if start != offset:
+        raise EodhdError("the answer is another page")
+    if len(rows) != max(0, min(limit, total - offset)):
+        raise EodhdError("the page does not have the rows that its total implies")
+    return total

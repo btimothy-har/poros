@@ -5,6 +5,44 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
 KEY = "not-a-real-key"
+MAPPED = 2500  # rows of the ID mapping, which are three pages of 1,000
+
+
+def symbols() -> list[dict[str, object]]:
+    shared = {"Country": "USA", "Exchange": "NYSE", "Currency": "USD", "Isin": None}
+    return [
+        {"Code": "AAA", "Name": "Invented A Inc", **shared, "Type": "Common Stock"},
+        {"Code": "BBB", "Name": "Invented B Fund", **shared, "Type": "ETF"},
+    ]
+
+
+def id_mapping(asked: dict[str, str]) -> dict[str, object]:
+    limit, offset = int(asked["page[limit]"]), int(asked["page[offset]"])
+    unknown = dict.fromkeys(["isin", "figi", "lei", "cusip", "cik"])
+    following = f"http://eodhd:8000/api/id-mapping?page[offset]={offset + limit}"
+    return {
+        "meta": {"total": MAPPED, "limit": limit, "offset": offset},
+        "data": [
+            {"symbol": f"AAA{number}.US", **unknown, "figi": f"INVENTED{number}"}
+            for number in range(offset, min(offset + limit, MAPPED))
+        ],
+        "links": {"next": following if offset + limit < MAPPED else None},
+    }
+
+
+def symbol_changes(asked: dict[str, str]) -> list[dict[str, object]]:
+    change = {"old_symbol": "OLD", "new_symbol": "AAA", "company_name": "Invented A Inc"}
+    return [{**change, "effective": asked["from"], "exchange": "NYSE"}]
+
+
+def answer(path: str, asked: dict[str, str]) -> object:
+    if path.endswith("/exchange-symbol-list/US"):
+        return symbols()
+    if path.endswith("/id-mapping"):
+        return id_mapping(asked)
+    if path.endswith("/symbol-change-history"):
+        return symbol_changes(asked)
+    return rows(asked)
 
 
 def rows(asked: dict[str, str]) -> list[dict[str, object]]:
@@ -28,9 +66,10 @@ def rows(asked: dict[str, str]) -> list[dict[str, object]]:
 
 class StandIn(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        asked = {name: values[0] for name, values in parse_qs(urlsplit(self.path).query).items()}
+        address = urlsplit(self.path)
+        asked = {name: values[0] for name, values in parse_qs(address.query).items()}
         allowed = asked.get("api_token") == KEY
-        body = json.dumps(rows(asked) if allowed else "Unauthenticated").encode()
+        body = json.dumps(answer(address.path, asked) if allowed else "Unauthenticated").encode()
         self.send_response(200 if allowed else 401)
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()

@@ -2,7 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/raw]
 amends: [16]
-amended_by: [30, 37]
+amended_by: [30, 37, 40]
 ---
 
 ## 24. Raw is wide, and models are narrow

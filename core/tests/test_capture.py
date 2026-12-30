@@ -221,7 +221,7 @@ def test_an_answer_other_than_200_fails_with_its_status_and_lands_nothing(
     "which",
     [
         pytest.param(["bars", "--session", "2027-01-04"], id="one session"),
-        pytest.param(["--missing"], id="missing"),
+        pytest.param(["bars", "--missing"], id="missing"),
     ],
 )
 @pytest.mark.parametrize(

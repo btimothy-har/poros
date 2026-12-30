@@ -1,6 +1,6 @@
 # Data quality
 
-What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names, compared with EODHD's own per-ticker histories. Smaller companies are not checked, and nothing has been compared with a source outside EODHD.
+What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names, compared with EODHD's own per-ticker histories. Smaller companies are not checked, and of all that is here, only FIGIs have been compared with a source outside EODHD.
 
 ## Adding to this page
 
@@ -24,6 +24,7 @@ The samples named below:
 - **30 Dec 2026:** 18 real whole-market captures for sessions from 2005 to 2022, and ten per-ticker reference histories. All small.
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
+- **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
 
 ## All datasets
 
@@ -36,7 +37,7 @@ The samples named below:
 ### A whole-market request costs 100 call units
 
 - **Seen:** 28 and 30 Dec 2026, for bars, splits and dividends.
-- **Detail:** a per-ticker split or dividend history costs 1 unit.
+- **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them.
 - **Means:** filling history spends the allowance by the session, not by the name.
 
 ## Bars
@@ -181,11 +182,72 @@ The samples named below:
 - **Detail:** in the session of December 2026, `declarationDate` and `period` were null in about four rows of five, `recordDate` and `paymentDate` in about half. In the 1,383 rows, `declarationDate` was null in 282, `recordDate` in 67, `paymentDate` in 66 and `period` in 73. `period` was `Quarterly`, `Monthly`, `Other`, `Semiannual`, `Annual`, and `SemiAnnual` in 10 rows.
 - **Means:** nothing can count on any of the four being there, and one period can be written two ways.
 
+## Symbol list
+
+### It names what is listed today, and mostly without an ISIN
+
+- **Seen:** 30 Dec 2026, one list.
+- **Detail:** 50,190 codes, each with a name, country, exchange, currency and type. The types: 20,556 FUND, 17,549 Common Stock, 5,978 ETF, 4,716 Mutual Fund, and the rest others. Of 5,570 common stocks on NYSE and NASDAQ, 1,221 have an ISIN. Of 30 big names, none has one.
+- **Means:** an ISIN cannot be what tells securities apart. A reused ticker carries its new holder's name: S is SentinelOne.
+
+## ID mapping
+
+### It repeats rows, always with the same values
+
+- **Seen:** 30 Dec 2026, the whole US mapping.
+- **Detail:** 110,805 rows for 100,836 symbols, live and delisted. 6,502 symbols come more than once.
+- **Means:** rows cannot be counted as symbols.
+
+### FIGI is there for most symbols, and unique both ways
+
+- **Seen:** 30 Dec 2026, the whole US mapping.
+- **Detail:** of the 100,836 symbols, 69,891 have a FIGI, 38,309 a CIK, 26,234 an LEI, 5,619 an ISIN and 483 a CUSIP. No symbol has two FIGIs, and no FIGI is on two symbols. GOOGL and GOOG have different FIGIs and the same CIK. Of 2,064 symbols with `_old`, 116 have a FIGI.
+- **Means:** FIGI looks like the key of a share class, and CIK that of a company. Most `_old` codes have no FIGI.
+
+### Nearly all real stocks have a FIGI
+
+- **Seen:** 30 Dec 2026, the mapping against that day's symbol list.
+- **Detail:**
+
+  | Kind | Codes | With FIGI | With CIK |
+  | --- | --- | --- | --- |
+  | Common stock, NYSE and NASDAQ | 5,570 | 98.1% | 82.6% |
+  | Common stock, other exchanges | 307 | 97.7% | 67.8% |
+  | Common stock, OTC | 11,672 | 96.5% | 50.6% |
+  | ETF | 5,978 | 99.4% | 1.9% |
+  | Funds | 25,272 | 96.4% | 0.1% |
+  | Preferred, warrant, unit, notes | 1,391 | 54.4% | 49.9% |
+
+  Of the 500 NYSE and NASDAQ common stocks with the most money traded on 2026-12-24, all have a FIGI and 495 a CIK.
+- **Means:** coverage is good where Poros trades, and poor for warrants, units and the like.
+
+### A FIGI can be out of date
+
+- **Seen:** 30 Dec 2026, the 500 most traded common stocks, compared with OpenFIGI's public service.
+- **Detail:** 497 belong to the same ticker there. For RKLB, LH and OKE, EODHD's FIGI is one that OpenFIGI shows under a retired placeholder: the company got a new one without a rename.
+- **Means:** a FIGI that stays the same does not prove that nothing changed, and one that changes does not prove another company.
+
+## Symbol changes
+
+### After a rename the new code usually has the FIGI, but not always
+
+- **Seen:** 30 Dec 2026, the 336 renames of 2026 against that day's mapping. The 291 of 2025 look the same.
+- **Detail:** for 252 the new code has a FIGI, and the old code is still there without one. For 35 the new code has one and the old code is gone. For 21 the new code has none, for 21 the two codes have different ones, and 7 new codes are not in the mapping. Of 303 FIGIs of new codes, OpenFIGI has 298 under the same ticker.
+- **Means:** the new code has a FIGI in about 85% of renames. One snapshot does not show that it is the old code's. Over two months it had moved to the new code in 42 of 62 renames (decision [41](decisions/041-poros-issues-its-own-security-ids.md)). The rest need a person.
+
+### Known renames are there
+
+- **Seen:** 30 Dec 2026, June 2022, a very small sample.
+- **Detail:** 13 rows, FB to META among them, effective 2022-06-09.
+- **Means:** nothing about how complete the history is.
+
 ## Not checked yet
 
+- **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
+- **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.
 - **Whether small companies' old splits and dividends are as complete as the big names'.**
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **How soon after the close a session's file is complete.**
-- **Whether the data agrees with a source outside EODHD.** Nothing has been compared with one.
+- **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**

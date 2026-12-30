@@ -1,4 +1,4 @@
-"""Landing: every provider response, unchanged, as one compressed file with one manifest beside it.
+"""Landing: every provider response, unchanged, in a compressed file with a manifest beside it.
 
 The layout can never change, because what is landed is never rewritten. `references/landing.md`
 describes it for whoever reads it.
@@ -9,7 +9,7 @@ import hashlib
 import json
 import os
 import zlib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from importlib.metadata import version
@@ -18,6 +18,7 @@ from pathlib import Path
 from poros.warehouse.capture.datasets import Dataset
 
 MANIFEST_VERSION = 1
+PAGED_MANIFEST_VERSION = 2
 
 _RESPONSE = ".response.gz"
 _MANIFEST = ".manifest.json"
@@ -31,12 +32,25 @@ class LandingError(Exception):
 
 @dataclass(frozen=True)
 class Capture:
-    """One landed response, as its path alone describes it."""
+    """One landed capture, as its path alone describes it.
+
+    One of many pages has no file at `response`: its manifest names one for each page.
+    """
 
     session: date
     arrived_at: datetime
     response: Path
     manifest: Path
+
+
+@dataclass(frozen=True)
+class Page:
+    """One response of the many that make up a capture."""
+
+    params: Mapping[str, str]
+    requested_at: datetime
+    arrived_at: datetime
+    content: bytes
 
 
 def land(
@@ -50,12 +64,7 @@ def land(
     content: bytes,
 ) -> Capture:
     """Write a response and then its manifest, which is what makes it count as landed."""
-    folder = archive_dir / dataset.name / session.isoformat()
-    folder.mkdir(parents=True, exist_ok=True)
-    name = arrived_at.strftime(_NAME_TIME)
-    capture = Capture(
-        session, arrived_at, folder / f"{name}{_RESPONSE}", folder / f"{name}{_MANIFEST}"
-    )
+    capture = _new_capture(archive_dir, dataset, session, arrived_at)
     manifest = {
         "manifest_version": MANIFEST_VERSION,
         "poros_version": version("poros"),
@@ -63,11 +72,43 @@ def land(
         "request": {"provider": dataset.provider, "path": dataset.path, "params": dict(params)},
         "requested_at": requested_at.strftime(_MANIFEST_TIME),
         "arrived_at": arrived_at.strftime(_MANIFEST_TIME),
-        "content_sha256": hashlib.sha256(content).hexdigest(),
-        "content_bytes": len(content),
+        **_fingerprint(content),
     }
     _write_new(capture.response, gzip.compress(content))
-    _write_new(capture.manifest, (json.dumps(manifest, indent=2) + "\n").encode())
+    _write_manifest(capture, manifest)
+    return capture
+
+
+def land_pages(
+    archive_dir: Path, dataset: Dataset, session: date, pages: Sequence[Page]
+) -> Capture:
+    """Write all pages of a capture, and then the one manifest that makes them count as landed."""
+    arrived_at = pages[-1].arrived_at
+    capture = _new_capture(archive_dir, dataset, session, arrived_at)
+    name = capture.response.name.removesuffix(_RESPONSE)
+    listed = []
+    for number, page in enumerate(pages, start=1):
+        response = capture.response.with_name(f"{name}.{number:04}{_RESPONSE}")
+        _write_new(response, gzip.compress(page.content))
+        listed.append(
+            {
+                "response": response.name,
+                "params": dict(page.params),
+                "requested_at": page.requested_at.strftime(_MANIFEST_TIME),
+                "arrived_at": page.arrived_at.strftime(_MANIFEST_TIME),
+                **_fingerprint(page.content),
+            }
+        )
+    manifest = {
+        "manifest_version": PAGED_MANIFEST_VERSION,
+        "poros_version": version("poros"),
+        "dataset": dataset.name,
+        "request": {"provider": dataset.provider, "path": dataset.path},
+        "requested_at": pages[0].requested_at.strftime(_MANIFEST_TIME),
+        "arrived_at": arrived_at.strftime(_MANIFEST_TIME),
+        "pages": listed,
+    }
+    _write_manifest(capture, manifest)
     return capture
 
 
@@ -89,13 +130,53 @@ def captures(archive_dir: Path, dataset: Dataset) -> list[Capture]:
 
 def load(capture: Capture) -> bytes:
     """Return the response's bytes, after checking them against the manifest's hash."""
-    expected = json.loads(capture.manifest.read_bytes())["content_sha256"]
+    manifest = json.loads(capture.manifest.read_bytes())
+    if "pages" in manifest:
+        raise LandingError(f"{capture.manifest} is of many pages, which load_pages reads")
+    return _load_checked(capture.response, manifest["content_sha256"])
+
+
+def load_pages(capture: Capture) -> list[bytes]:
+    """Return the bytes of each page in order, after checking them against their hashes."""
+    manifest = json.loads(capture.manifest.read_bytes())
+    if "pages" not in manifest:
+        raise LandingError(f"{capture.manifest} is of one response, which load reads")
+    return [
+        _load_checked(capture.manifest.with_name(page["response"]), page["content_sha256"])
+        for page in manifest["pages"]
+    ]
+
+
+def _new_capture(
+    archive_dir: Path, dataset: Dataset, session: date, arrived_at: datetime
+) -> Capture:
+    """Make the folder of a capture, and name its files."""
+    folder = archive_dir / dataset.name / session.isoformat()
+    folder.mkdir(parents=True, exist_ok=True)
+    name = arrived_at.strftime(_NAME_TIME)
+    return Capture(
+        session, arrived_at, folder / f"{name}{_RESPONSE}", folder / f"{name}{_MANIFEST}"
+    )
+
+
+def _fingerprint(content: bytes) -> dict[str, str | int]:
+    return {
+        "content_sha256": hashlib.sha256(content).hexdigest(),
+        "content_bytes": len(content),
+    }
+
+
+def _write_manifest(capture: Capture, manifest: Mapping[str, object]) -> None:
+    _write_new(capture.manifest, (json.dumps(manifest, indent=2) + "\n").encode())
+
+
+def _load_checked(response: Path, expected: str) -> bytes:
     try:
-        content = gzip.decompress(capture.response.read_bytes())
+        content = gzip.decompress(response.read_bytes())
     except (gzip.BadGzipFile, EOFError, zlib.error) as error:
-        raise LandingError(f"{capture.response} is damaged") from error
+        raise LandingError(f"{response} is damaged") from error
     if hashlib.sha256(content).hexdigest() != expected:
-        raise LandingError(f"{capture.response} does not match its manifest's hash")
+        raise LandingError(f"{response} does not match its manifest's hash")
     return content
 
 
