@@ -189,6 +189,14 @@ def test_a_load_beside_a_running_one_is_refused_and_adds_nothing(
     assert len(table(clickhouse)) == 2
 
 
+def test_a_load_before_anything_has_landed_ends_well_with_an_empty_table(
+    archive: Path, clickhouse: Client
+) -> None:
+    assert not archive.exists()
+    call_command("load", "bars")
+    assert table(clickhouse) == []
+
+
 def test_odd_rows_all_stay(archive: Path, clickhouse: Client) -> None:
     without_close = row("NONE").replace('"close":1.5,', "")
     rows = [

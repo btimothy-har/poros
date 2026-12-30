@@ -103,10 +103,10 @@ def _only_load(archive_dir: Path) -> Iterator[None]:
     The lock is on the archive's folder itself, which leaves no file there, and the system takes it
     back however the process ends. It holds between containers of one machine that mount the folder.
     """
-    try:
-        folder = os.open(archive_dir, os.O_RDONLY)
-    except FileNotFoundError as error:
-        raise CommandError("the archive's folder is not there") from error
+    if not archive_dir.exists():  # Nothing has landed, so there is nothing to add twice.
+        yield
+        return
+    folder = os.open(archive_dir, os.O_RDONLY)
     try:
         try:
             fcntl.flock(folder, fcntl.LOCK_EX | fcntl.LOCK_NB)
