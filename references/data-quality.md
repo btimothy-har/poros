@@ -1,6 +1,6 @@
 # Data quality
 
-What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names, compared with EODHD's own per-ticker histories. Smaller companies are not checked, and nothing has been compared with a source outside EODHD.
+What we have seen of EODHD's data, and what we have not checked. The samples are small, so **nothing here says that the data is complete or right.** So far the old splits and dividends that were looked for were all there, in a small sample of big names, compared with EODHD's own per-ticker histories. Smaller companies are not checked, and of all that is here, only FIGIs have been compared with a source outside EODHD.
 
 ## Adding to this page
 
@@ -250,5 +250,5 @@ The samples named below:
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **How soon after the close a session's file is complete.**
-- **Whether the data agrees with a source outside EODHD.** Nothing has been compared with one.
+- **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**
