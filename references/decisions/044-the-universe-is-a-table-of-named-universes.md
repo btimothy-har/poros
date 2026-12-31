@@ -6,9 +6,9 @@ amends: [26]
 
 ## 44. The universe is a table of named universes, and the S&P 500 is the first
 
-Settled on 30 December 2026. The owner: "i think 0.5.0 should be built as a stand in reference table/spine that we can
-pull out or expand if we need to. that gives us the flexibility to adjust universes if we need to". And on who gets a
-security ID: "yeah i think for now we do selected and we keep the path to widen in future?"
+Settled on 30 December 2026. The owner asked for 0.5.0 to be built as a stand-in reference
+table, or spine, that can be pulled out or expanded, so that universes can be adjusted if needed. On who gets a security
+ID, the owner leaned to the selected ones for now, keeping the path to widen later.
 
 This changes decision [26](026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md), which reads as if the S&P 500 were
 the universe. It is what goes into the table first. How it works is in [universes](../universe.md).

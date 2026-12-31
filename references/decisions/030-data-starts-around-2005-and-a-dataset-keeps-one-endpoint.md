@@ -7,9 +7,9 @@ amended_by: [37, 38]
 
 ## 30. Data starts around 2005, and a dataset keeps one endpoint
 
-The owner, on 28 December 2026: "i would do start of universe at 20 years so 2005 thereabouts. nothing before. i would
-make 1 job consistently use the same api endpoint so we dont trip ourselves up. so the daily quotes job should not read
-the single ticker api."
+The owner decided on 28 December 2026 that the universe starts 20 years back, at about 2005, with nothing before, and
+that one job keeps to one endpoint, so that nothing is tripped up: the daily job does not read the endpoint for a single
+ticker.
 
 - **Nothing before about 2005 is fetched.**
 - **The reach back to 2005 is confirmed:** on 28 December 2026 the daily request answered for 2005-01-03. How complete

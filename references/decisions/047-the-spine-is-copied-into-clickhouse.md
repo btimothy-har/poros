@@ -8,7 +8,7 @@ amended_by: [49, 50, 52]
 ## 47. The spine is copied into ClickHouse every day
 
 Settled on 30 December 2026. The Foreman, the agent who runs the work, offered the owner "The spine copied into ClickHouse,
-if you want it in this version", and the owner said "yeah lets start" to the list that it was on, without a word on this
+if you want it in this version", and the owner agreed to start on the list that it was on, without a word on this
 one. The shape below was agreed between the Foreman and the agent who did the work. How it works is in [the
 spine](../spine.md).
 

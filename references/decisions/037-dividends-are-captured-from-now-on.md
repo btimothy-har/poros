@@ -7,9 +7,9 @@ amended_by: [38]
 
 ## 37. Dividends are captured from now on, and their history waits
 
-The whole market's dividends are a third dataset, beside bars and splits. The owner, on 30 December 2026: "okay for
-dividends.", and then: "capture all 3 daily going forward basis. backfills: build for all 3, but we only want to backfill
-price/bars first."
+The whole market's dividends are a third dataset, beside bars and splits. The owner agreed to
+dividends on 30 December 2026, and then decided that all three are captured daily from then on, that backfills are built for
+all three, and that only the bars are backfilled first.
 
 - **Why now:** v1 has to show that buy-and-hold tracks SPY within costs. Without dividends that can be shown on price
   only, and not on total return.

@@ -143,7 +143,8 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 3. **Test what the acceptance criteria name,** and don't pile on more.
 4. **This repository is public.** API keys, limits, trading records and real EODHD data (EODHD is the market data
    provider) never enter it, in a fixture, a commit or a pull request. Limits and records live in Django's database, and
-   tests use invented data. The S&P 500 member list is not secret and may be here.
+   tests use invented data. The S&P 500 member list is not secret and may be here. A page, a decision record or a pull
+   request states what the owner decided in plain words, and does not quote the owner.
 5. **Leave the stores running.** All working copies on a machine share them.
 6. **A tag, a release and a deploy each wait for the owner's yes,** every time. A merge does none of them.
 7. **Write down what you learn about the data.** Whoever learns something about the data's quality adds it to

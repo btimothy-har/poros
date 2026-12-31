@@ -7,8 +7,8 @@ amended_by: [42, 46, 58]
 
 ## 39. Python loads bronze, exactly and whole
 
-Settled on 30 December 2026, for bars first. The owner, while the history was still to be fetched: "10 hours feels like a
-long time. can we build anything in parallel, prove it locally?"
+Settled on 30 December 2026, for bars first. The owner, while the history was still to be fetched, found
+10 hours long, and asked whether anything could be built in parallel and proven locally.
 
 - **Python reads each file and sends its rows.** Decision 22 had ClickHouse read the files. Every number goes from the
   file's text straight to an exact decimal, and one that the column cannot hold is refused, never rounded.
