@@ -104,7 +104,8 @@ statements:
 
 ```sql
 SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes), written_rows,
-    formatReadableSize(memory_usage), substring(query, 1, 80)
+    formatReadableSize(memory_usage),
+    substring(replaceRegexpOne(query, '(?s)^/\\*.*?\\*/\\s*', ''), 1, 80) -- without dbt's own comment
 FROM system.query_log
 WHERE type != 'QueryStart' AND event_time > now() - INTERVAL 1 HOUR AND query LIKE '%market_data%'
 ORDER BY query_duration_ms DESC
