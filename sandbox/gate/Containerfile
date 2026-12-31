@@ -1,0 +1,7 @@
+# The gate: a Squid with our rules, the only way out of the sandbox. Built from the folder `sandbox`.
+FROM docker.io/library/alpine:3.23
+RUN apk add --no-cache squid ca-certificates && adduser -D -u 1000 gate
+COPY gate/squid.conf /etc/gate/squid.conf
+COPY --chmod=0755 gate/start.sh /usr/local/bin/start-gate
+USER gate
+ENTRYPOINT ["start-gate"]

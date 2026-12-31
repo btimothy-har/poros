@@ -352,7 +352,7 @@ def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
         raise NoUpdateError
 
     settings.WAKER, settings.WAKER_CAPS = "on", CAPS
-    monkeypatch.setattr(sandbox, "configured", lambda: program)
+    monkeypatch.setattr(sandbox, "configured", lambda _seconds: program)
     monkeypatch.setattr("time.sleep", pause)
     monkeypatch.setattr(signal, "signal", lambda *_handler: None)
     (tmp_path / "update.txt").write_text("The first")

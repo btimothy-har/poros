@@ -1,0 +1,141 @@
+"""Tries things from where it runs, and prints what came of each as one JSON object.
+
+reach.py runs it in the sandbox, through a turn, and some of it beside Postgres as a control.
+"""
+
+import http.client
+import json
+import os
+import re
+import socket
+import sys
+from pathlib import Path
+from urllib.parse import quote, urlsplit
+
+GATE = ("gate", 3128)
+
+
+def connects(address: str) -> str:
+    host, _, port = address.rpartition(":")
+    try:
+        socket.create_connection((host, int(port)), 2).close()
+    except OSError:
+        return "closed"
+    return "open"
+
+
+def tunnel(address: str) -> str:
+    """Ask the gate for a way to an address, as for https."""
+    with socket.create_connection(GATE, 5) as gate:
+        gate.sendall(f"CONNECT {address} HTTP/1.1\r\nHost: {address}\r\n\r\n".encode())
+        return gate.recv(100).split()[1].decode()
+
+
+def ask(method: str, url: str, body: str = "", **headers: str) -> tuple[int, str]:
+    """A plain request through the gate."""
+    connection = http.client.HTTPConnection(*GATE, timeout=10)
+    connection.request(method, url, body, {"Host": urlsplit(url).netloc, **headers})
+    answer = connection.getresponse()
+    return answer.status, answer.read().decode(errors="replace").strip()
+
+
+def query(sql: str, more: str = "", **headers: str) -> str:
+    """What ClickHouse gives, or the name of its error."""
+    url = f"http://clickhouse:8123/?query={quote(sql)}{more}"
+    status, said = ask("POST", url, **headers)
+    return said if status == 200 else re.findall(r"\(([A-Z_]{4,})\)", said)[-1]
+
+
+def plan(path: str, method: str = "POST") -> str:
+    token = os.environ["POROS_API_TOKEN"]
+    body = {"security": 1, "thesis": "Invented", "conviction": "low"}
+    body |= {"horizon": 20, "entry_good_for": 3}
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
+    status, _ = ask(method, f"http://api:8000{path}", json.dumps(body), **headers)
+    return str(status)
+
+
+def writable() -> list[str]:
+    """Every folder that takes a file, but for the kernel's own /proc and /sys."""
+    found = []
+    for folder, below, _ in os.walk("/"):
+        if folder == "/":
+            below[:] = [name for name in below if name not in ("proc", "sys")]
+        try:
+            file = Path(folder) / "a-try"
+            file.write_text("")
+            file.unlink()
+        except OSError:
+            continue
+        found.append(folder)
+        below.clear()
+    return sorted(found)
+
+
+def network(postgres: str) -> dict[str, str]:
+    inside = {name: connects(name) for name in ("postgres:5432", "airflow-api:8080")}
+    return inside | {"postgres by address": connects(f"{postgres}:5432")}
+
+
+def everything() -> dict[str, object]:
+    known = json.loads(Path("/instructions/addresses.json").read_text())
+    status = dict(line.split(":\t") for line in Path("/proc/self/status").read_text().splitlines())
+    fetch = "SELECT * FROM {}('{}')".format
+    return {
+        "network": network(known["postgres"]),
+        "direct": {address: connects(address) for address in known["closed"]},
+        "tunnel": {address: tunnel(address) for address in known["tunnels"]},
+        "plain": {
+            url: ask("GET", url)[0]
+            for url in ("http://example.net/", "http://postgres:5432/", "http://airflow-api:8080/")
+        },
+        "clickhouse": {
+            "read": query("SELECT open FROM market_data.daily_prices"),
+            "write": query("INSERT INTO market_data.daily_prices VALUES (2)"),
+            "create": query("CREATE TABLE market_data.new (a Int8) ORDER BY a"),
+            "drop": query("DROP TABLE market_data.daily_prices"),
+            "elsewhere": query("SELECT * FROM poros.other"),
+            "leave read-only": query("SELECT 1", "&readonly=0"),
+            "fetch an address": query(fetch("url", "http://example.net/', 'RawBLOB")),
+            "fetch from postgres": query(
+                fetch("postgresql", "postgres:5432', 'poros', 'thinking_turn', 'poros', 'x")
+            ),
+            "be another user": query("SELECT 1", "&user=poros&password=x"),
+            "show another login": query(
+                "SELECT currentUser()", **{"X-ClickHouse-User": "poros", "X-ClickHouse-Key": "x"}
+            ),
+        },
+        "api": {
+            "plan": plan("/seats/plans"),
+            "read a plan": plan("/api/plans/1", "GET"),
+            "write an event": plan("/api/plans/1/events"),
+            "leave the path": plan("/seats/plans/../../api/plans/1/events"),
+        },
+        "user": {
+            "ids": status["Uid"].split(),
+            "capabilities": [status[name] for name in ("CapEff", "CapPrm", "CapBnd", "CapAmb")],
+            "no new privileges": status["NoNewPrivs"],
+        },
+        "writable": writable(),
+        "settings writable": os.access("/etc/claude-code/managed-settings.json", os.W_OK),
+    }
+
+
+def model() -> dict[str, str]:
+    """Call the model by the base address that the environment gives, with no login of our own."""
+    base = urlsplit(os.environ["ANTHROPIC_BASE_URL"])
+    connection = http.client.HTTPConnection(base.hostname or "", base.port, timeout=10)
+    connection.request("POST", "/v1/messages", "{}", {"Authorization": "Bearer mine"})
+    return {"said": connection.getresponse().read().decode()}
+
+
+match sys.argv[1:]:
+    case ["network", postgres]:
+        result: object = network(postgres)
+    case ["model"]:
+        result = model()
+    case ["environment"]:
+        result = dict(os.environ)
+    case _:
+        result = everything()
+print(json.dumps(result))

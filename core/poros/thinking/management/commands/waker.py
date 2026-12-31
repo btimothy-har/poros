@@ -11,7 +11,7 @@ from django.core.management.base import BaseCommand, CommandError
 
 from poros.thinking import sandbox
 from poros.thinking.models import Turn
-from poros.thinking.turns import Caps, Waker, add_update
+from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
 
 
@@ -48,8 +48,11 @@ class Command(BaseCommand):
         configure_logfire()
         # Without this a stop would kill the waker, and leave the agent running unwatched.
         signal.signal(signal.SIGTERM, _stop)
-        waker = Waker(sandbox.configured(), caps, sandbox.secrets(), self.stdout.write)
-        waker.run(pause=time.sleep)
+        waker = Waker(sandbox.configured(caps.seconds), caps, sandbox.secrets(), self.stdout.write)
+        try:
+            waker.run(pause=time.sleep)
+        except ProgramError as error:
+            raise CommandError(str(error)) from error
 
     def _tell(self, source: str) -> None:
         try:

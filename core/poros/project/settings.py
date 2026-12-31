@@ -104,6 +104,17 @@ WAKER_CAPS = {
     name: os.environ.get(name, "")
     for name in ("POROS_WAKER_TURNS_A_DAY", "POROS_WAKER_TURN_SECONDS", "POROS_WAKER_TURN_STEPS")
 }
+# The sandbox that a turn runs in: what it proves itself to Django's API with, and the login of the
+# agent's program. Its two secrets, and the only two.
+SANDBOX_API_TOKEN = os.environ.get("POROS_SANDBOX_API_TOKEN", "")
+SANDBOX_LOGIN = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
+# With `on` the gate has the login in place of the sandbox, which then has one secret.
+GATE_HOLDS_LOGIN = os.environ.get("POROS_GATE_HOLDS_LOGIN", "") == "on"
+SANDBOX_IMAGE = os.environ.get("POROS_SANDBOX_IMAGE") or "localhost/poros-sandbox:dev"
+# Folders of the machine that podman runs on, and podman's socket as the waker's container has it.
+ROOT = os.environ.get("POROS_ROOT", "")
+INSTRUCTIONS_DIR = os.environ.get("POROS_INSTRUCTIONS_DIR", "")
+PODMAN_SOCKET = "/run/podman/podman.sock"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TIME_ZONE = "UTC"
