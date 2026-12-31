@@ -1,4 +1,4 @@
-"""Splits, from landing into `bronze.splits`, with nothing removed and nothing corrected."""
+"""Splits, from landing into `eodhd_raw.splits`, with nothing removed and nothing corrected."""
 
 from poros.warehouse.raw.loading import Table, day, text
 

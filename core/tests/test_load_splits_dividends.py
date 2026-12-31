@@ -12,7 +12,7 @@ from django.core.management import CommandError, call_command
 
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
-from tests.conftest import BRONZE
+from tests.conftest import EODHD_RAW
 
 MONDAY, TUESDAY = date(2027, 1, 4), date(2027, 1, 5)
 ARRIVED = datetime(2027, 1, 6, 1, 30, 0, 123457, tzinfo=UTC)
@@ -61,7 +61,7 @@ def landed(
 
 
 def table(clickhouse: Client, dataset: str) -> list[dict[str, Any]]:
-    query = f"SELECT * FROM {BRONZE}.{TABLES[dataset]} ORDER BY session, arrived_at, code"
+    query = f"SELECT * FROM {EODHD_RAW}.{TABLES[dataset]} ORDER BY session, arrived_at, code"
     result = clickhouse.query(query)
     return [dict(zip(result.column_names, found, strict=True)) for found in result.result_rows]
 
@@ -127,7 +127,7 @@ def test_an_amount_reads_back_digit_for_digit(
     places = len(amount.partition(".")[2])
     query = (
         f"SELECT toDecimalString(dividend, {places}), toDecimalString(unadjustedValue, {places}) "
-        f"FROM {BRONZE}.dividends"
+        f"FROM {EODHD_RAW}.dividends"
     )
     assert [tuple(found) for found in clickhouse.query(query).result_rows] == [(amount, amount)]
 
@@ -206,6 +206,6 @@ def test_a_dropped_table_is_the_same_again_after_a_load(
     call_command("load", dataset)
     before = table(clickhouse, dataset)
     assert len(before) == 3
-    clickhouse.command(f"DROP TABLE {BRONZE}.{TABLES[dataset]} SYNC")
+    clickhouse.command(f"DROP TABLE {EODHD_RAW}.{TABLES[dataset]} SYNC")
     call_command("load", dataset)
     assert table(clickhouse, dataset) == before

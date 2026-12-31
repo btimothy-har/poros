@@ -12,7 +12,7 @@ from django.core.management import CommandError, call_command
 
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
-from tests.conftest import BRONZE
+from tests.conftest import EODHD_RAW
 
 NUMBERS = ("open", "high", "low", "close", "adjusted_close", "volume")
 MONDAY, TUESDAY = date(2027, 1, 4), date(2027, 1, 5)
@@ -43,7 +43,7 @@ def table(clickhouse: Client) -> list[tuple[Any, ...]]:
     """Every row of the table in a fixed order, with the numbers as ClickHouse writes them."""
     numbers = ", ".join(f"toString({name})" for name in NUMBERS)
     columns = f"toString(session), toString(arrived_at), code, toString(date), {numbers}"
-    query = f"SELECT exchange_short_name, {columns} FROM {BRONZE}.daily_prices ORDER BY ALL"
+    query = f"SELECT exchange_short_name, {columns} FROM {EODHD_RAW}.daily_prices ORDER BY ALL"
     return [tuple(found) for found in clickhouse.query(query).result_rows]
 
 
@@ -244,7 +244,7 @@ def test_a_dropped_table_is_the_same_again_after_a_load(archive: Path, clickhous
     call_command("load", "bars")
     before = table(clickhouse)
     assert len(before) == 3
-    clickhouse.command(f"DROP TABLE {BRONZE}.daily_prices SYNC")
+    clickhouse.command(f"DROP TABLE {EODHD_RAW}.daily_prices SYNC")
     call_command("load", "bars")
     assert table(clickhouse) == before
 

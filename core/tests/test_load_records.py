@@ -12,7 +12,7 @@ from pytest_django.fixtures import Settings
 
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
-from tests.conftest import BRONZE, Alert, Logfire, Provider
+from tests.conftest import EODHD_RAW, Alert, Logfire, Provider
 
 MONDAY = date(2027, 1, 4)
 ARRIVED = datetime(2027, 1, 6, 1, 30, tzinfo=UTC)
@@ -83,7 +83,7 @@ def test_a_capture_that_cannot_be_loaded_is_in_the_record_by_its_file_and_the_re
     assert (found["job"], found["result"]) == ("by hand", "failed")
     assert found["error"] == f"1 captures not loaded: bars/2027-01-05/{bad.response.name}"
     assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0}
-    assert clickhouse.command(f"SELECT count() FROM {BRONZE}.splits") == 1
+    assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.splits") == 1
     assert b"own words" not in b"".join(sent.bodies())
 
 
@@ -98,7 +98,7 @@ def test_the_record_names_ten_captures_and_counts_the_others(
     assert error.startswith("12 captures not loaded: splits/2027-02-01/")
     assert error.endswith(".response.gz, and 2 more")
     assert error.count("splits/") == 10
-    assert clickhouse.command(f"SELECT count() FROM {BRONZE}.splits") == 1
+    assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.splits") == 1
 
 
 @pytest.mark.usefixtures("clickhouse")
@@ -126,7 +126,7 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
 
     printed = capfd.readouterr()
     everything = f"{printed.out}{printed.err}{caplog.text}{b''.join(sent.bodies())!r}"
-    for secret in (PASSWORD, settings.CLICKHOUSE["host"], "http://", "bronze"):
+    for secret in (PASSWORD, settings.CLICKHOUSE["host"], "http://", "eodhd_raw"):
         assert secret not in everything
 
 

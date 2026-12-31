@@ -15,7 +15,7 @@ from clickhouse_connect.driver.client import Client
 from django.conf import settings
 
 from poros.warehouse.raw.tables import create_tables
-from tests.conftest import BRONZE, REFERENCE, SILVER
+from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE
 
 PROJECT = Path(__file__).parents[2] / "dbt"
 MONDAY, TUESDAY, WEDNESDAY = (date(2027, 1, day) for day in (4, 5, 6))
@@ -61,7 +61,7 @@ def add_bars(
     """Each is a code and its six numbers, all in one capture, which arrives the next morning."""
     arrived = arrived or datetime(session.year, session.month, session.day + 1, 1, 30, tzinfo=UTC)
     client.insert(
-        f"{BRONZE}.daily_prices",
+        f"{EODHD_RAW}.daily_prices",
         [(session, arrived, code, "US", session, *numbers) for code, *numbers in bars],
         column_names=("session", "arrived_at", "code", "exchange_short_name", "date", *PRICES),
     )
@@ -81,7 +81,7 @@ def store(clickhouse: Client) -> Client:
 
 
 def prices(client: Client, columns: str = "security_id, date, close") -> list[tuple[Any, ...]]:
-    query = f"SELECT {columns} FROM {SILVER}.daily_prices ORDER BY security_id, date"
+    query = f"SELECT {columns} FROM {MARKET_DATA}.daily_prices ORDER BY security_id, date"
     return [tuple(row) for row in client.query(query).result_rows]
 
 

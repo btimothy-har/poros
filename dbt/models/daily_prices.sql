@@ -12,7 +12,7 @@ SELECT
     price.volume AS volume,
     price.adjusted_close AS adjusted_close,
     price.arrived_at AS arrived_at
-FROM {{ source('bronze', 'daily_prices') }} AS price
+FROM {{ source('eodhd_raw', 'daily_prices') }} AS price
 JOIN {{ source('reference', 'security_codes') }} AS code
     ON code.code = price.code
     AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until

@@ -17,7 +17,7 @@ from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
 from poros.warehouse.raw import bars, dividends, splits
 from poros.warehouse.raw.loading import Table, UnloadableError
-from poros.warehouse.raw.tables import create_tables, move_old_tables
+from poros.warehouse.raw.tables import EODHD_RAW, create_tables, move_old_tables
 
 _TABLES = {"bars": bars.TABLE, "splits": splits.TABLE, "dividends": dividends.TABLE}
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
@@ -90,7 +90,7 @@ class Command(BaseCommand):
                         if count > expected:
                             more += 1
                             self.stderr.write(
-                                f"{which}: {count} rows in bronze.{table.name}, "
+                                f"{which}: {count} rows in {EODHD_RAW}.{table.name}, "
                                 f"{expected} in its file"
                             )
                     self.stdout.write(f"checked {len(held)} captures of {name}")

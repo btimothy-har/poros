@@ -1,8 +1,9 @@
 """The raw tables and the reference tables, as numbered SQL files with one statement each.
 
-A table's layer is its database, `bronze` or `reference`. Every load and every copy of the reference
-tables runs all the files, in order. So each one has to be safe to run again, and what a merged one
-defines is never edited: a change to a table is the next file, such as `ADD COLUMN IF NOT EXISTS`.
+They are in the databases `eodhd_raw`, for what EODHD sent, and `reference`. Every load and every
+copy of the reference tables runs all the files, in order. So each one has to be safe to run again,
+and what a merged one defines is never edited: a change to a table is the next file, such as
+`ADD COLUMN IF NOT EXISTS`.
 
 Only a table's name is changed in the files themselves, together with a line in `_MOVED`. A store
 that has the table under its old name gets it renamed before the files run, so they find it there.
@@ -14,39 +15,39 @@ from pathlib import Path
 from clickhouse_connect.driver.binding import quote_identifier
 from clickhouse_connect.driver.client import Client
 
-_LAYERS = ("bronze", "reference")
+EODHD_RAW, REFERENCE = "eodhd_raw", "reference"
 
 # Tables that had another name once, in the address's database, and where each belongs now.
 _MOVED = {
-    "bronze_bars": ("bronze", "daily_prices"),
-    "bronze_splits": ("bronze", "splits"),
-    "bronze_dividends": ("bronze", "dividends"),
-    "spine_code": ("reference", "security_codes"),
-    "spine_member": ("reference", "universe_members"),
-    "spine_sector": ("reference", "security_sectors"),
+    "bronze_bars": (EODHD_RAW, "daily_prices"),
+    "bronze_splits": (EODHD_RAW, "splits"),
+    "bronze_dividends": (EODHD_RAW, "dividends"),
+    "spine_code": (REFERENCE, "security_codes"),
+    "spine_member": (REFERENCE, "universe_members"),
+    "spine_sector": (REFERENCE, "security_sectors"),
 }
 
 # What a copy that was stopped under those names left beside them, for the next one to clear away.
 _LEFT_BEHIND = ("spine_code_new", "spine_member_new", "spine_sector_new")
 
 
-def layer_database(address_database: str, layer: str) -> str:
-    """The layer's own name when the address names the database `poros`, as the server's does.
+def database_for(address_database: str, name: str) -> str:
+    """The plain name when the address names the database `poros`, as the server's does.
 
-    With any other database the layers are apart, as `<database>_bronze`: so each working copy's
-    tests have their own. `dbt/profiles.yml` has the same rule.
+    With any other database that one stands in front, as in `<database>_eodhd_raw`: so each working
+    copy's tests have databases of their own. `dbt/profiles.yml` has the same rule.
     """
-    return layer if address_database == "poros" else f"{address_database}_{layer}"
+    return name if address_database == "poros" else f"{address_database}_{name}"
 
 
-def full_name(client: Client, layer: str, table: str) -> str:
+def full_name(client: Client, database: str, table: str) -> str:
     """A table's database and name, as a statement of this client's needs them."""
-    database = layer_database(str(client.database), layer)
-    return f"{quote_identifier(database)}.{quote_identifier(table)}"
+    own = database_for(str(client.database), database)
+    return f"{quote_identifier(own)}.{quote_identifier(table)}"
 
 
 def create_tables(client: Client) -> None:
-    databases = {layer: layer_database(str(client.database), layer) for layer in _LAYERS}
+    databases = {name: database_for(str(client.database), name) for name in (EODHD_RAW, REFERENCE)}
     for database in databases.values():
         client.command(f"CREATE DATABASE IF NOT EXISTS {quote_identifier(database)}")
     move_old_tables(client)
@@ -61,11 +62,11 @@ def move_old_tables(client: Client) -> None:
     both names exist, an older version ran after the move, and its table is left as it is.
     Where there is nothing to rename, nothing is made.
     """
-    for old, (layer, name) in _MOVED.items():
-        database = layer_database(str(client.database), layer)
-        new = full_name(client, layer, name)
+    for old, (database, name) in _MOVED.items():
+        new = full_name(client, database, name)
         if client.command(f"EXISTS TABLE {old}") and not client.command(f"EXISTS TABLE {new}"):
-            client.command(f"CREATE DATABASE IF NOT EXISTS {quote_identifier(database)}")
+            own = quote_identifier(database_for(str(client.database), database))
+            client.command(f"CREATE DATABASE IF NOT EXISTS {own}")
             # Another run may have moved it since.
             client.command(f"RENAME TABLE IF EXISTS {old} TO {new}")
     for name in _LEFT_BEHIND:

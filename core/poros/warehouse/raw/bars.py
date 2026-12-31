@@ -1,4 +1,4 @@
-"""Bars, from landing into `bronze.daily_prices`, with nothing removed and nothing corrected."""
+"""Bars, from landing into `eodhd_raw.daily_prices`, with nothing removed and nothing corrected."""
 
 from poros.warehouse.raw.loading import Table, day, optional_number, text
 

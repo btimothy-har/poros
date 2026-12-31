@@ -12,7 +12,7 @@ Each member's daily prices in the universe `sp-500`, by security. [`silver.daily
 
 ```sql
 SELECT price.date, code.security_id, price.close
-FROM bronze.daily_prices AS price
+FROM eodhd_raw.daily_prices AS price
 JOIN reference.security_codes AS code
   ON code.code = price.code
   AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until
@@ -39,7 +39,7 @@ The sector is a `LEFT JOIN`, because there is none for the days before the first
 
 ```sql
 SELECT price.date, code.security_id, sector.sector
-FROM bronze.daily_prices AS price
+FROM eodhd_raw.daily_prices AS price
 JOIN reference.security_codes AS code
   ON code.code = price.code
   AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until

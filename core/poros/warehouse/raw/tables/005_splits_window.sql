@@ -1,3 +1,3 @@
 -- An insert that arrives a second time, among the last 100, adds nothing. `references/bronze.md`
 -- says why. It changes a setting and rewrites no row.
-ALTER TABLE {bronze:Identifier}.splits MODIFY SETTING non_replicated_deduplication_window = 100
+ALTER TABLE {eodhd_raw:Identifier}.splits MODIFY SETTING non_replicated_deduplication_window = 100
