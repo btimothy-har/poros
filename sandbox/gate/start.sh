@@ -24,9 +24,11 @@ mkdir -p /tmp/gate
 
   if [ "${POROS_GATE_HOLDS_LOGIN:-}" = on ]; then
     usable CLAUDE_CODE_OAUTH_TOKEN "${CLAUDE_CODE_OAUTH_TOKEN:-}"
-    # A second door, which leads to the model's host alone.
+    # A second door, which leads to the model's host alone, and always with this login. No tunnel goes
+    # there, by this door or the other: through one, the agent could use somebody else's login.
     echo "http_port 8080 accel defaultsite=api.anthropic.com name=with_login"
     echo "acl with_login myportname with_login"
+    echo "acl a_model_call all-of with_login !CONNECT"
     echo "cache_peer api.anthropic.com parent 443 0 no-query no-digest originserver name=model tls tls-cafile=/etc/ssl/certs/ca-certificates.crt"
     echo "cache_peer_access model allow with_login"
     echo "cache_peer_access model deny all"
@@ -35,9 +37,8 @@ mkdir -p /tmp/gate
       echo "request_header_access $header deny with_login"
     done
     echo "request_header_add Authorization \"Bearer $CLAUDE_CODE_OAUTH_TOKEN\" with_login"
-    echo "http_access allow with_login"
   else
-    echo "acl with_login myportname none"
+    echo "acl a_model_call all-of CONNECT to_model port_model"
   fi
 } >/tmp/gate/logins.conf
 

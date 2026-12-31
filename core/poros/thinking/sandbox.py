@@ -221,7 +221,8 @@ class Container:
 def configured(seconds: int) -> Program:
     needed = {
         "POROS_SANDBOX_API_TOKEN": settings.SANDBOX_API_TOKEN,
-        "CLAUDE_CODE_OAUTH_TOKEN": settings.SANDBOX_LOGIN,
+        # Not needed here while the gate has it.
+        "CLAUDE_CODE_OAUTH_TOKEN": settings.SANDBOX_LOGIN or settings.GATE_HOLDS_LOGIN,
         "POROS_INSTRUCTIONS_DIR": settings.INSTRUCTIONS_DIR,
         "POROS_ROOT": settings.ROOT,
     }

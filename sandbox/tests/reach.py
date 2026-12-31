@@ -334,7 +334,13 @@ same(
 # One by one: an older podman still counts the first as in need of the second.
 for name in (WAKER, "poros-server_gate_1"):
     run("podman", "rm", "--force", "--time", "5", name)
-compose(*thinking, POROS_WAKER="on", POROS_GATE_HOLDS_LOGIN="on")
+at_the_gate = {"POROS_WAKER": "on", "POROS_GATE_HOLDS_LOGIN": "on"}
+start = ("--profile", "thinking", "up", "--detach", "--no-recreate")
+compose(*start, "gate", **at_the_gate)
+compose(*start, "waker", **at_the_gate, CLAUDE_CODE_OAUTH_TOKEN="")
+[waker] = json.loads(run("podman", "inspect", WAKER))
+login = secrets_in(waker["Config"]["Env"]) & {"CLAUDE_CODE_OAUTH_TOKEN"}
+same("with the login at the gate the waker runs without it", login, set())
 held = tell(f"{PROBE} environment", f"{PROBE} model", "run: sleep 2")
 until("the container", lambda: there("poros-sandbox"))
 raw = json.loads(run("podman", "inspect", "poros-sandbox"))[0]["Config"]["Env"]
@@ -352,7 +358,14 @@ added = {
     "no_proxy": "gate",
 }
 same("its environment is the written list", without_plain(json.loads(environment)), OURS | added)
-same("the made-up model host answers", json.loads(model), {"said": "INVENTED"})
+same(
+    "the made-up model host answers, and no tunnel leads there, so no other login does",
+    json.loads(model),
+    {"said": "INVENTED", "tunnel": "403", "tunnel by the second door": "405"},
+)
+refused = (ROOT / "thinking" / "gate" / "refused.log").read_text().splitlines()
+tunnels_refused = [line for line in refused if line.endswith(" api.anthropic.com:443")]
+same("the refused tunnel is in the gate's log", len(tunnels_refused), 1)
 same(
     "the login arrives there, and the agent's own does not",
     run("podman", "logs", "poros-server_hosts_1").splitlines()[-1],

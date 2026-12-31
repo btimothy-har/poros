@@ -341,6 +341,27 @@ def test_with_the_setting_and_without_a_cap_the_waker_does_not_start_and_names_i
         call_command("waker", "run")
 
 
+@pytest.mark.parametrize(
+    ("at_the_gate", "missing"),
+    [
+        pytest.param(False, "CLAUDE_CODE_OAUTH_TOKEN", id="without it"),
+        pytest.param(True, None, id="with it at the gate"),
+    ],
+)
+def test_the_waker_needs_the_login_only_while_the_gate_does_not_hold_it(
+    settings: Settings,
+    at_the_gate: bool,  # noqa: FBT001
+    missing: str | None,
+) -> None:
+    settings.SANDBOX_API_TOKEN = settings.INSTRUCTIONS_DIR = settings.ROOT = "invented"
+    settings.SANDBOX_LOGIN, settings.GATE_HOLDS_LOGIN = "", at_the_gate
+    if missing:
+        with pytest.raises(CommandError, match=f"does not run without {missing}$"):
+            sandbox.configured(5)
+    else:
+        sandbox.configured(5)
+
+
 def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     db: None,  # noqa: ARG001
     settings: Settings,

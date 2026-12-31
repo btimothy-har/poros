@@ -10,14 +10,15 @@ The owner decided on 31 December 2026 that the thinking side is an existing agen
 [the thinking side](../thinking.md). It is on trial.
 
 - **One long conversation,** woken by updates, and a container that lives for one turn. Its files and transcripts outlive it.
-- **What it changes in decision 10:** the thinking side does not make plain calls through OpenRouter, and it has an agent runtime. It runs on the owner's Claude plan during the trial.
+- **What it changes in decision 10:** the thinking side does not make plain calls through OpenRouter, and it has an agent runtime.
   What 10 says of a cap stands: turns a day, and seconds and steps a turn, are limited.
 - **What it does to the rest of Poros goes through one door:** a plan, submitted through Django's API.
 - **The container and its network are the boundary,** not the agent's own permissions, which are bypassed.
 - **Web search is allowed, and web fetch and an open network are not.**
 - **It is off unless somebody switches it on.**
 
-**Accepted for the trial:** whatever the agent can read, it can send to the model's host, and the words of a web search leave through it. And a shell in the sandbox can read the program's login.
+**Accepted for the trial:** what the agent can read can go to the model's host under any account, and a shell in the sandbox can read the program's login. While the gate holds the login,
+neither is so: it can go there only under ours, and the login is not in the sandbox. In both cases the words of a web search leave through that host.
 
 **Weighed by the agent who built it, and why not:**
 

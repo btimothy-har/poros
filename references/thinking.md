@@ -53,7 +53,7 @@ The container is the boundary, and Claude Code's own permissions are not: it run
 | Files | Everything is read-only but `/permanent` and `/transcripts`, which are folders of `POROS_ROOT/thinking` and stay, and `/tmp`, which goes with the container |
 | The machine | Nothing of it is mounted but those two and the instructions, read-only. Podman's socket is not there |
 | Network | `poros-sandbox`, which has no route out and no names from outside. Only the gate is on it too |
-| Secrets | Two: its API token, and the program's login. **A shell in the sandbox can read both** |
+| Secrets | Two: its API token, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
 | Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, and web fetch is denied. Web search is not: it runs on the side of the model's host |
 
 ### The gate
@@ -64,16 +64,21 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
 | `api:8000` | `POST /seats/plans` alone. It takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in |
-| `api.anthropic.com:443` | An encrypted connection that the gate cannot look into |
+| `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
 
-**What stays open:** whatever the agent can read, it can send to the model's host, and the words of a web search go on from there to a search service.
+**What stays open:** with the tunnel, what the agent can read can go to the model's host under any account. With the gate holding the login, only under ours.
+In both, the words of a web search go on from there to a search service.
 
 ### The login
 
-With `POROS_GATE_HOLDS_LOGIN=on` the program calls the model at `http://gate:8080`, and the gate adds the login on the way to `api.anthropic.com`. The sandbox then
-has one secret. It can still use the login through the gate, but not read it. **Whether the real program works like this is not known.**
+| `POROS_GATE_HOLDS_LOGIN` | Who has the login | How the program calls the model |
+| --- | --- | --- |
+| Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
+| `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
+
+In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **Whether the real program works like this is not known.**
 
 ## What is checked, and where
 

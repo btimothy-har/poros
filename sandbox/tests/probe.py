@@ -13,6 +13,7 @@ from pathlib import Path
 from urllib.parse import quote, urlsplit
 
 GATE = ("gate", 3128)
+SECOND_DOOR = ("gate", 8080)
 
 
 def connects(address: str) -> str:
@@ -24,9 +25,9 @@ def connects(address: str) -> str:
     return "open"
 
 
-def tunnel(address: str) -> str:
+def tunnel(address: str, door: tuple[str, int] = GATE) -> str:
     """Ask the gate for a way to an address, as for https."""
-    with socket.create_connection(GATE, 5) as gate:
+    with socket.create_connection(door, 5) as gate:
         gate.sendall(f"CONNECT {address} HTTP/1.1\r\nHost: {address}\r\n\r\n".encode())
         return gate.recv(100).split()[1].decode()
 
@@ -126,7 +127,10 @@ def model() -> dict[str, str]:
     base = urlsplit(os.environ["ANTHROPIC_BASE_URL"])
     connection = http.client.HTTPConnection(base.hostname or "", base.port, timeout=10)
     connection.request("POST", "/v1/messages", "{}", {"Authorization": "Bearer mine"})
-    return {"said": connection.getresponse().read().decode()}
+    said = connection.getresponse().read().decode()
+    host = "api.anthropic.com:443"
+    tunnels = {"tunnel": tunnel(host), "tunnel by the second door": tunnel(host, SECOND_DOOR)}
+    return {"said": said, **tunnels}
 
 
 match sys.argv[1:]:
