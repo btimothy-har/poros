@@ -4,7 +4,7 @@ areas: [core/poros/warehouse/capture, core/poros/warehouse/providers, airflow]
 amends: [23, 38, 40]
 ---
 
-## 53. The whole market's news is captured every day, with its full text
+## 54. The whole market's news is captured every day, with its full text
 
 Settled on 31 December 2026. The owner: "start building daily news capture with backfill for 2026. i think we should store
 full text." The Foreman, the agent who runs the work, set the frame, and the agent who did it chose what follows. How it works

@@ -36,7 +36,7 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 ### News
 
-`news` has a past for every calendar day, weekends too, and today so far is wanted besides. Why it is like this: decision [53](decisions/053-the-whole-markets-news-is-captured-every-day.md).
+`news` has a past for every calendar day, weekends too, and today so far is wanted besides. Why it is like this: decision [54](decisions/054-the-whole-markets-news-is-captured-every-day.md).
 
 - **Its session is the day that was asked for,** as `from` and `to` alike. `--last 10` means the last 10 calendar days before today in New York, and `--before-last 10` all before them.
 - **Today so far lands once a day,** when today has no capture yet. `--before-last` leaves it out. `--session` with today's date adds another.
