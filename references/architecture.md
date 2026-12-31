@@ -96,7 +96,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 - **Data side, Python and Django, from M1:** capture, the archive, the loaders, security IDs, the dbt models, Airflow,
   and every Postgres table with its migrations.
 - **Trading side, Rust, from M2:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
-  session. Its workspace will be in `trade/`.
+  session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule.
 
 Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 

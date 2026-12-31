@@ -1,0 +1,15 @@
+# The engine's image: one program and nothing else of ours. It holds no address and no secret, and
+# .containerignore lets only the files that are copied here into the build.
+# The version is also in rust-toolchain.toml.
+FROM docker.io/library/rust:1.99.0-slim-trixie AS build
+WORKDIR /build
+COPY Cargo.toml Cargo.lock build.rs api.json ./
+COPY src src
+RUN cargo build --release --locked
+
+FROM docker.io/library/debian:trixie-slim
+RUN useradd --uid 1000 --create-home engine
+COPY --from=build /build/target/release/poros-trade /usr/local/bin/
+COPY LICENSE /usr/share/doc/poros-trade/
+USER engine
+ENTRYPOINT ["poros-trade"]

@@ -1,0 +1,19 @@
+<!-- The user that the engine reads the models with. compose.yml puts this file into ClickHouse.
+     It may read `market_data` and nothing else, and the profile `readonly` refuses every write and
+     every change of a setting. Its password comes as a SHA-256, so that one that is missing locks the user out: an
+     empty password would let everybody in. -->
+<clickhouse>
+  <users>
+    <engine>
+      <password_sha256_hex from_env="POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256"/>
+      <networks>
+        <ip>::/0</ip>
+      </networks>
+      <profile>readonly</profile>
+      <quota>default</quota>
+      <grants>
+        <query>GRANT SELECT ON market_data.*</query>
+      </grants>
+    </engine>
+  </users>
+</clickhouse>

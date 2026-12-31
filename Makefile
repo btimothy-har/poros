@@ -11,9 +11,9 @@ endif
 # Airflow's DAGs and dbt's script have no settings of their own, so ruff checks them with core's.
 CHECKED := --config pyproject.toml . ../airflow ../dbt
 
-.PHONY: check format lint imports types django-check test stores dbt
+.PHONY: check format lint imports types django-check trade test api stores dbt
 
-check: format lint imports types django-check test
+check: format lint imports types django-check trade test
 
 format:
 	$(RUN) ruff format --check $(CHECKED)
@@ -30,8 +30,20 @@ types:
 django-check:
 	$(RUN) poros check
 
+# The engine's format, lints and tests. It compiles against trade/api.json.
+trade:
+	cd trade && cargo fmt --check
+	cd trade && cargo clippy --quiet --locked --all-targets -- --deny warnings
+	cd trade && cargo test --quiet --locked
+
 test:
 	$(RUN) pytest
+
+# Writes the API's description again after a change to core/poros/trading/api.py. The engine's types
+# are made from it.
+api:
+	$(RUN) poros describe > trade/api.json.new
+	mv trade/api.json.new trade/api.json
 
 # Other working copies may be using the stores, so running ones are left as they are.
 # The images are public, so an empty login file spares podman this machine's registry logins,

@@ -25,6 +25,7 @@ x-airflow-settings: &airflow-settings
   # What airflow/dags/poros_operator.py reads
   POROS_IMAGE: ${POROS_IMAGE:-localhost/poros:dev}
   POROS_DBT_IMAGE: ${POROS_DBT_IMAGE:-localhost/poros-dbt:dev}
+  POROS_TRADE_IMAGE: ${POROS_TRADE_IMAGE:-localhost/poros-trade:dev}
   POROS_ROOT: ${POROS_ROOT:?is the env file there?}
 
 # Written here and not read from the env file, so that no machine reports as `prod` by a slip in its
@@ -61,8 +62,11 @@ services:
       CLICKHOUSE_USER: poros
       CLICKHOUSE_PASSWORD: ${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}
       CLICKHOUSE_DB: poros
+      # Without one, a hash that no password has, so nobody can log in as the engine's user.
+      POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256: ${POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}
     volumes:
       - ${POROS_ROOT:?is the env file there?}/clickhouse:/var/lib/clickhouse
+      - ./clickhouse/engine.xml:/etc/clickhouse-server/users.d/engine.xml:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8123/ping"]
       interval: 5s
@@ -110,6 +114,10 @@ services:
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
+      # The engine's, which is on trial. Without them only its own DAG fails.
+      POROS_API_URL: http://api:8000
+      POROS_API_TOKEN: ${POROS_API_TOKEN:-}
+      POROS_ENGINE_CLICKHOUSE_URL: http://engine:${POROS_ENGINE_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
     volumes:
       - ./airflow/dags:/opt/airflow/dags:ro
       - ${POROS_ROOT:?is the env file there?}/airflow-logs:/opt/airflow/logs
@@ -186,6 +194,36 @@ services:
     depends_on:
       clickhouse:
         condition: service_healthy
+
+  # The engine's two parts, which are on trial. Their profile keeps them out of a deploy, which neither
+  # starts the API nor looks for the engine's image. references/joint.md says how to start them.
+  #
+  # Django's API, for the engine alone. No port is published. It does not start without a token.
+  api:
+    profiles: [engine]
+    image: ${POROS_IMAGE:-localhost/poros:dev}
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    restart: always
+    entrypoint: ["gunicorn", "poros.project.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1"]
+    environment:
+      POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      POROS_API_TOKEN: ${POROS_API_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Only names the engine's image, for `build`. The DAG `engine` starts a container of it by itself.
+  trade:
+    profiles: [engine-image]
+    image: ${POROS_TRADE_IMAGE:-localhost/poros-trade:dev}
+    build:
+      context: ./trade
+      dockerfile: Containerfile
 
 networks:
   default:

@@ -1,0 +1,5 @@
+# rustup reads this. The same version is in Containerfile.
+[toolchain]
+channel = "1.99.0"
+profile = "minimal"
+components = ["clippy", "rustfmt"]
