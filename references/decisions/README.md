@@ -104,6 +104,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 34. [A deploy is a workflow started by hand, for a tag](034-a-deploy-is-a-workflow-started-by-hand.md): `.github/workflows`, `.github/deploy`
 - 36. [The server has one env file, and the daily run's schedule and limits are code](036-one-env-file-and-the-daily-run-in-code.md): `.github/workflows`, `.github/deploy`, `airflow`
 - 38. [The history has its own job, started by hand](038-the-history-has-its-own-job.md): `airflow`
+- 56. [The engine's types come from one committed description of Django's API](056-the-engines-types-come-from-one-description.md): `core/poros/trading`, `trade`, `clickhouse`
 
 ### The trading side
 
@@ -114,6 +115,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 10. [Models are plain calls through OpenRouter, with a cap](010-models-through-openrouter-with-a-cap.md)
 - 12. [Seat prompts are files in the repository](012-seat-prompts-are-files-in-the-repository.md)
 - 28. [Daily bars are the truth, with no nightly intraday](028-daily-bars-are-the-truth.md)
+- 57. [A plan is written once, and only the engine says what became of it](057-a-plan-is-written-once.md): `core/poros/trading`
 
 ## Superseded
 

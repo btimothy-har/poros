@@ -15,8 +15,9 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, and the
-stack that runs both on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
+The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, `trade`, the
+engine in Rust, of which only [its joint with Django](references/joint.md) is built, and the
+stack that runs them on a server, `compose.yml` with `airflow` and `clickhouse`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
@@ -26,7 +27,8 @@ And it has named universes, each with the days on which a security is a member, 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
-| `core/poros/warehouse` | The only Django app. Its folders follow, highest layer first | |
+| `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
+| `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
 | `core/poros/warehouse/universe` | Named universes with dated members, the sector of each security, in `lists` the member files, and the daily copy of codes and members to ClickHouse | `identity` and below |
 | `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, its files in the archive, and the checks before an admission | `raw` and below |
@@ -36,7 +38,9 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
 | `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
-| `airflow` | Airflow's DAGs: `daily`, `backfill`, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
+| `trade` | The engine, one Rust program, `poros-trade`, with its image. `api.json` in it is the API's description, and `build.rs` makes its types from that. `core/tests/test_engine.py` runs it against Django | Nothing of `poros` |
+| `clickhouse` | The engine's ClickHouse user, who can only read | |
+| `airflow` | Airflow's DAGs: `daily`, `backfill`, `engine`, which only somebody's start runs, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
@@ -74,6 +78,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   `airflow/dags/models.py`, which gives it a DAG, as in `references/dbt.md`.
 - **Another universe, or a newer list of one:** a member file in `core/poros/warehouse/universe/lists`, with its source, as in
   `references/universe.md`. No code names a universe.
+- **A change to the API that the engine calls:** `core/poros/trading/api.py`, then `make api`, then `trade` until it compiles again, as in
+  `references/joint.md`.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
@@ -111,12 +117,14 @@ These hold for every agent and every ticket. (A ticket is one unit of work. Tick
 
 ## Working here
 
-You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
+You need [uv](https://docs.astral.sh/uv/), make, Rust (the version in `trade/rust-toolchain.toml`), and podman with podman-compose.
 
 ```sh
 uv sync --frozen --project core   # set up: install the locked dependencies into core/.venv
 make stores                       # start Postgres and ClickHouse for the tests
 make check                        # what CI runs: format, lint, import rule, types, Django's system check and tests
+make trade                        # only the engine: its format, lints and tests
+make api                          # write trade/api.json again, after a change to the API
 make dbt                          # build the dbt models in ClickHouse, and test them
 uv run --project core poros       # Django's command runner: `poros check`, `poros migrate`
 ```
@@ -151,6 +159,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | Who is in a universe on a day, and how is a list loaded or corrected? | [references/universe.md](references/universe.md) |
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
+| How do Django and the engine talk, what is a plan, and how do I try both? | [references/joint.md](references/joint.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |

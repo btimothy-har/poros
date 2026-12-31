@@ -125,6 +125,7 @@ socket on itself, and lets the containers start again after a reboot.
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
 | How many weekdays `daily` looks after, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
+| `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
@@ -153,6 +154,9 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
 | `dbt` | [`dbt/Containerfile`](../dbt/Containerfile) | One-off commands of dbt's, such as `run --rm dbt build --full-refresh`. Not started with the rest, and it sends no record |
 
+The engine's two parts, `api` and `trade`, are in the compose file too, under profiles of their own. A deploy starts neither
+([the joint](joint.md#in-the-stack)).
+
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
 triggerer.
@@ -164,8 +168,9 @@ triggerer.
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
 then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
-has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. All DAGs are switched on from the start, and only
-`backfill` never starts by itself. This table is of the first two:
+has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
+the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
+`backfill` and `engine` never start by themselves. This table is of the first two:
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -393,7 +398,8 @@ The compose file takes its values from the file that `podman-compose --env-file`
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
-- **Leave four of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
+- **The engine's four names may be left out,** and are, until it is [on the server](joint.md#what-the-server-will-need).
+- **Leave four more of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
   `POROS_IMAGE`, `POROS_DBT_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
 - **`LOGFIRE_TOKEN` may be left out.** Then nothing is sent.
 - **`LOGFIRE_ENVIRONMENT` is not in it.** The compose file itself says `prod`, and the stand-in's says `dev`, so no
