@@ -264,7 +264,7 @@ The samples named below:
 
 ## What silver takes for granted
 
-The checks of [`silver.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **Each was seen to hold only for 2023 to 2026.** When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
+The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **Each was seen to hold only for 2023 to 2026.** When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
 
 - **A member has an open, a high, a low and a close above zero on each day it has a row,** also on a day without a trade.
 - **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.

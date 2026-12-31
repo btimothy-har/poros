@@ -12,7 +12,7 @@ make dbt DBT="build --full-refresh"           # build them again from nothing
 make dbt DBT="compile"                        # any other command of dbt's
 ```
 
-It needs the tables of `bronze` and `reference`, which `poros load` and `poros universe copy` make. After an update that
+It needs the tables of `eodhd_raw` and `reference`, which `poros load` and `poros universe copy` make. After an update that
 renames a table, run one of the two first.
 
 - **The address is `POROS_CLICKHOUSE_URL`,** as for `poros`. `profiles.yml` takes it apart, and needs every part, the port too:
@@ -21,16 +21,16 @@ renames a table, run one of the two first.
   leave it out for the local store.
 - **Use `make dbt`, not `dbt` itself.** dbt reports each run to its makers unless `DO_NOT_TRACK=1` is set, and only the
   environment counts: see [below](#what-is-odd-about-the-new-engine).
-- **The models are in the database `silver`,** which dbt makes, and read from `bronze` and `reference`. That is so when the
-  address names the database `poros`. With any other, X, they are `X_silver`, `X_bronze` and `X_reference`, by
+- **The models are in the database `market_data`,** which dbt makes, and read from `eodhd_raw` and `reference`. That is so when the
+  address names the database `poros`. With any other, X, they are `X_market_data`, `X_eodhd_raw` and `X_reference`, by
   [the same rule as `poros`](testing.md#the-databases-in-clickhouse). `profiles.yml` and `models/sources.yml` have it.
-- **Gold has no database yet.** dbt would name it `silver_gold` by itself, so the first gold model needs dbt's macro
-  `generate_schema_name`.
+- **Gold has no database yet,** and no name for one. dbt would put `market_data_` in front of it by itself, so the first gold
+  model needs dbt's macro `generate_schema_name`.
 
 ## Writing a model
 
 - **One SQL file in `dbt/models`,** with a `.yml` file of the same name for its description and its tests.
-- **Name what it reads** with `source('bronze', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
+- **Name what it reads** with `source('eodhd_raw', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
 - **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
 - **Test an ID for zero if you use a `LEFT JOIN`.** ClickHouse gives 0 and not null where nothing matched, unless
   `join_use_nulls` is on, and `not_null` lets a 0 through.
@@ -59,7 +59,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The model
 
-`silver.daily_prices` has one row for each member and day. What is in it and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member and day. What is in it and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -106,7 +106,7 @@ statements:
 SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes), written_rows,
     formatReadableSize(memory_usage), substring(query, 1, 80)
 FROM system.query_log
-WHERE type != 'QueryStart' AND event_time > now() - INTERVAL 1 HOUR AND query LIKE '%silver%'
+WHERE type != 'QueryStart' AND event_time > now() - INTERVAL 1 HOUR AND query LIKE '%market_data%'
 ORDER BY query_duration_ms DESC
 LIMIT 5
 ```

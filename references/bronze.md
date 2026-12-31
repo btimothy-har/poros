@@ -1,6 +1,6 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. Nothing is removed and nothing is corrected. It has the bars, the splits and the dividends. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits and the dividends. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
@@ -58,7 +58,7 @@ uv run --project core --env-file .env poros load bars --check     # one of them
 
 It counts each capture's rows in its table and in its file, and loads nothing and changes no row. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
 
-- **`… 2000 rows in bronze.daily_prices, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
+- **`… 2000 rows in eodhd_raw.daily_prices, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
 - **`… not checked, …`** means there is nothing to compare with: the capture's file is missing from the archive that the command reads, or cannot be read. First see that `POROS_ARCHIVE_DIR` is the archive that was loaded.
 
 It fails when there is either.
@@ -69,8 +69,8 @@ A table goes on remembering an insert after its rows are deleted. So the next lo
 
 ```sql
 -- arrived_at is in UTC, as the check prints it.
-DELETE FROM bronze.daily_prices WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
-ALTER TABLE bronze.daily_prices MODIFY SETTING non_replicated_deduplication_window = 0;
+DELETE FROM eodhd_raw.daily_prices WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
+ALTER TABLE eodhd_raw.daily_prices MODIFY SETTING non_replicated_deduplication_window = 0;
 ```
 
 ```sh
@@ -81,7 +81,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `bronze`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other two have their own names. Each has one row for each row of each capture. All three begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other two have their own names. Each has one row for each row of each capture. All three begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Then come the provider's fields, under its own names.
 - **The `date` in a row need not be the session.**
 - **A number's value is exact, not its spelling:** `12.3400` reads back as `12.34`.
 
-### `bronze.daily_prices`
+### `eodhd_raw.daily_prices`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Then come the provider's fields, under its own names.
 
 A zero, a negative number or a missing close is no error here. What real files hold is in [data quality](data-quality.md#bars).
 
-### `bronze.splits`
+### `eodhd_raw.splits`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `date` | `Date` | The date in the row |
 | `split` | `String` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
 
-### `bronze.dividends`
+### `eodhd_raw.dividends`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -137,7 +137,7 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 
 **A rename rewrites no row,** whatever the table's size: ClickHouse moves the table as it is, and it goes on remembering its last inserts. It happens in the first load, copy or `load --check` of the new version, and nobody has to do anything. A run that is cut off between two tables is finished by the next. When a table is there under both names, an older version ran in between, and the old one is left alone ([going back](deploying.md#going-back-to-050)).
 
-**The files name the databases as `{bronze:Identifier}` and `{reference:Identifier}`,** which ClickHouse fills in. On the server they are `bronze` and `reference`. [Any other address](testing.md#the-databases-in-clickhouse) gives longer names. How a table gets its name is decision [49](decisions/049-the-layer-is-the-database.md).
+**The files name the databases as `{eodhd_raw:Identifier}` and `{reference:Identifier}`,** which ClickHouse fills in. On the server they are `eodhd_raw` and `reference`. [Any other address](testing.md#the-databases-in-clickhouse) gives longer names. How a table gets its name is decision [49](decisions/049-a-database-is-named-for-what-it-holds.md).
 
 ## The code
 

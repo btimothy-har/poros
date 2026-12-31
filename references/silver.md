@@ -1,13 +1,13 @@
 # Silver
 
-Silver says what is true of a security on a day, as well as the provider told us. It is the database `silver` in ClickHouse,
-and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has one table so far.
+Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has one table so far.
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
 failed them the bad rows are there to be read. The build's result says so, and nothing in the table does.
 
-## `silver.daily_prices`
+## `market_data.daily_prices`
 
 One row for each member of the universe and each day it has a price.
 

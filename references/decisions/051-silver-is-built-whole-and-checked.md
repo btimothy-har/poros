@@ -5,7 +5,7 @@ areas: [dbt]
 
 ## 51. Silver says what the provider said, is built whole, and is checked and not repaired
 
-Settled on 31 December 2026, for the first real model, `silver.daily_prices`. The owner: "lets focus on building truthful data
+Settled on 31 December 2026, for the first real model, `market_data.daily_prices`. The owner: "lets focus on building truthful data
 warehouse, and we can apply filters for more realistic tests in future". The Foreman, the agent who runs the work, described
 the model, and the owner said "yup". [Silver](../silver.md) says what is in it.
 

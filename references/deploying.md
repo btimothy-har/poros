@@ -266,7 +266,7 @@ Measured on a Mac on 30 December 2026, with invented rows:
 
 ### Going back to 0.5.0
 
-From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-the-layer-is-the-database.md). The first `copy` of
+From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-a-database-is-named-for-what-it-holds.md). The first `copy` of
 `daily` renames them, or whichever command comes first. **0.5.0 knows only the old names.** When it is deployed again:
 
 - **Its first `daily` makes empty tables under the old names,** in the database `poros`, copies the codes and members, and

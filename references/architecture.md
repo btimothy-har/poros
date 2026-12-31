@@ -51,13 +51,13 @@ intraday, fundamentals, SGD conversion, and any use of dividends, which are only
 ## The warehouse
 
 Four layers, each made from the one before (decision [21](decisions/021-the-warehouse-has-four-layers.md)). In ClickHouse each
-layer is a database of its name (decision [49](decisions/049-the-layer-is-the-database.md)):
+layer has a database that is named for what it holds (decision [49](decisions/049-a-database-is-named-for-what-it-holds.md)):
 
 | Layer | Where | Holds | Which securities |
 | --- | --- | --- | --- |
 | Landing | Compressed files, each with a manifest | Each response as received | The whole market |
-| Bronze | ClickHouse, loaded from the files by Python | The same, typed, nothing removed | The whole market |
-| Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
+| Bronze | ClickHouse, `eodhd_raw`, loaded from the files by Python | The same, typed, nothing removed | The whole market |
+| Silver | ClickHouse, `market_data`, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
 **Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
