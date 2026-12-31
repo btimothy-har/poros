@@ -31,9 +31,10 @@ MAX_REQUESTS = "200"
 OBSERVE_LIMIT = timedelta(minutes=10)
 # For one try too. A copy takes seconds, but a store that does not answer can hold it up.
 COPY_LIMIT = timedelta(minutes=10)
-# For one try too, all models and tests together. The trial model took a second for 4 million bars
-# on a Mac, and nothing was measured on the server. ClickHouse ends each query sooner, after
-# `max_execution_time` in dbt/profiles.yml, which is 10 minutes. Change these three together.
+# For one try too, all models and tests together. On a Mac, with invented rows, the whole command
+# took under 2 seconds, but nothing was built at the size of the whole history or measured on the
+# server. ClickHouse ends each query sooner, after `max_execution_time` in dbt/profiles.yml, which
+# is 10 minutes. Change these three together.
 BUILD_LIMIT = timedelta(minutes=30)
 # Longer than those 10 minutes: ClickHouse goes on with a query whose build was stopped, and a build
 # that started beside it could add the same rows again.
