@@ -60,7 +60,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 | Silver | ClickHouse, `market_data`, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
-**Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
+**Silver has one table so far,** [the members' daily prices](silver.md). **Gold has none.**
 
 - **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
