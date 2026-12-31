@@ -228,6 +228,7 @@ same(
 same("the managed settings cannot be written", found["settings writable"], wanted=False)
 same("the instructions can be read", instructions, "An invented instruction.")
 [begun] = [message for message in messages(first) if message["type"] == "system"]
+same("the program is told which model to use", begun["model"], ENV["POROS_WAKER_MODEL"])
 same("the settings leave web search and not web fetch", begun["tools"], ["Bash", "WebSearch"])
 settings = json.loads(
     run(
@@ -269,7 +270,7 @@ def without_plain(environment: dict[str, str]) -> dict[str, str]:
 
 def secrets_in(values: list[str]) -> set[str]:
     """The names in the env file whose values are there."""
-    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_INSTRUCTIONS_DIR")
+    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_INSTRUCTIONS_DIR", "POROS_WAKER_MODEL")
     names = [name for name in ENV if not name.endswith("_IMAGE") and name not in plain]
     return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
 

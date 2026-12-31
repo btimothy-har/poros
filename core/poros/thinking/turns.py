@@ -74,10 +74,16 @@ def add_update(text: str) -> Update:
 
 class Waker:
     def __init__(
-        self, program: Program, caps: Caps, secrets: list[str], say: Callable[[str], None]
+        self,
+        program: Program,
+        caps: Caps,
+        model: str,
+        secrets: list[str],
+        say: Callable[[str], None],
     ) -> None:
         self.program = program
         self.caps = caps
+        self.model = model
         # The longest first, so that one that holds another goes as a whole.
         self.secrets = sorted(filter(None, secrets), key=len, reverse=True)
         self.say = say
@@ -180,6 +186,7 @@ class Waker:
         return [
             *("-p", text),
             *("--resume" if begun else "--session-id", str(turn.conversation_id)),
+            *("--model", self.model),
             *("--output-format", "stream-json", "--verbose"),
             *("--max-turns", str(self.caps.steps)),
         ]

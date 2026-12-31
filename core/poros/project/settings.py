@@ -104,6 +104,8 @@ WAKER_CAPS = {
     name: os.environ.get(name, "")
     for name in ("POROS_WAKER_TURNS_A_DAY", "POROS_WAKER_TURN_SECONDS", "POROS_WAKER_TURN_STEPS")
 }
+# The model that the agent's program is told to use on every turn. There is no default.
+WAKER_MODEL = os.environ.get("POROS_WAKER_MODEL", "")
 # The sandbox that a turn runs in: what it proves itself to Django's API with, and the login of the
 # agent's program. Its two secrets, and the only two.
 SANDBOX_API_TOKEN = os.environ.get("POROS_SANDBOX_API_TOKEN", "")

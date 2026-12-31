@@ -25,6 +25,7 @@ from tests.conftest import Alert, Logfire
 
 STAND_IN = Path(__file__).parents[2] / "sandbox" / "stand_in" / "claude"
 SECRET = "an-invented-login"
+MODEL = "an-invented-model"
 ENDED, FAILED = Turn.State.ENDED, Turn.State.FAILED
 
 type Run = Callable[..., list[str]]
@@ -99,7 +100,8 @@ def run(db: None, program: Processes) -> Run:  # noqa: ARG001
             raise NoUpdateError
 
         with pytest.raises(NoUpdateError):
-            Waker(program, Caps(a_day, seconds, steps), [SECRET], said.append).run(pause)
+            caps = Caps(a_day, seconds, steps)
+            Waker(program, caps, MODEL, [SECRET], said.append).run(pause)
         return said
 
     return run_waker
@@ -127,6 +129,7 @@ def test_two_updates_are_two_turns_of_one_conversation_and_the_second_remembers_
     for turn in (first, second):
         kept = turn.messages.order_by("id").values_list("number", "kind")
         assert list(kept) == [(1, "system"), (2, "assistant"), (3, "result")]
+        assert json.loads(turn.messages.get(number=1).line)["model"] == MODEL
         assert (turn.state, turn.steps) == (ENDED, 1)
         assert turn.ended_at is not None
         assert turn.ended_at > turn.started_at
@@ -362,6 +365,14 @@ def test_the_waker_needs_the_login_only_while_the_gate_does_not_hold_it(
         sandbox.configured(5)
 
 
+def test_with_the_setting_and_without_a_model_the_waker_does_not_start_and_names_it(
+    settings: Settings,
+) -> None:
+    settings.WAKER, settings.WAKER_CAPS, settings.WAKER_MODEL = "on", CAPS, ""
+    with pytest.raises(CommandError, match="does not run without POROS_WAKER_MODEL"):
+        call_command("waker", "run")
+
+
 def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     db: None,  # noqa: ARG001
     settings: Settings,
@@ -372,7 +383,7 @@ def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     def pause(_seconds: float) -> None:
         raise NoUpdateError
 
-    settings.WAKER, settings.WAKER_CAPS = "on", CAPS
+    settings.WAKER, settings.WAKER_CAPS, settings.WAKER_MODEL = "on", CAPS, MODEL
     monkeypatch.setattr(sandbox, "configured", lambda _seconds: program)
     monkeypatch.setattr("time.sleep", pause)
     monkeypatch.setattr(signal, "signal", lambda *_handler: None)

@@ -45,10 +45,18 @@ class Command(BaseCommand):
             seconds=_cap("POROS_WAKER_TURN_SECONDS"),
             steps=_cap("POROS_WAKER_TURN_STEPS"),
         )
+        if not settings.WAKER_MODEL:
+            raise CommandError("the waker does not run without POROS_WAKER_MODEL")
         configure_logfire()
         # Without this a stop would kill the waker, and leave the agent running unwatched.
         signal.signal(signal.SIGTERM, _stop)
-        waker = Waker(sandbox.configured(caps.seconds), caps, sandbox.secrets(), self.stdout.write)
+        waker = Waker(
+            sandbox.configured(caps.seconds),
+            caps,
+            settings.WAKER_MODEL,
+            sandbox.secrets(),
+            self.stdout.write,
+        )
         try:
             waker.run(pause=time.sleep)
         except ProgramError as error:

@@ -15,6 +15,7 @@ The owner decided on 31 December 2026 that the thinking side is an existing agen
 - **What it does to the rest of Poros goes through one door:** a plan, submitted through Django's API.
 - **The container and its network are the boundary,** not the agent's own permissions, which are bypassed.
 - **Web search is allowed, and web fetch and an open network are not.**
+- **Poros says which model it uses,** in a setting without a default. The program does not choose.
 - **It is off unless somebody switches it on.**
 
 **Accepted for the trial:** what the agent can read can go to the model's host under any account, and a shell in the sandbox can read the program's login. While the gate holds the login,
@@ -34,5 +35,5 @@ neither is so: it can go there only under ours, and the login is not in the sand
 
 **The way back:** take out the app `thinking`, the folder `sandbox` and their services. Nothing else depends on them but the tables, which stay.
 
-**Cost:** two more services, one of which has podman's socket and could so do all that the account can. An image with a pinned program that somebody has to renew. And a frame that is shown
-with a stand-in, until a real turn has been made.
+**Cost:** two more services, one of which has podman's socket and could so do all that the account can. An image with a pinned program that somebody has to renew. And tests that use
+a stand-in: that the frame holds with the real program is shown [by hand](../thinking.md#what-real-turns-have-shown), and again only when somebody runs it.

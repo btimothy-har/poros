@@ -1,7 +1,7 @@
 # The thinking side
 
 How an agent gets its turns, what is kept of them, and what it can reach. **So far this is a trial of the frame, and nothing thinks in it:**
-there are no instructions, and no run of the real program has been made. It is off, and no deploy starts it. Why it is built like this is in decision
+there are no instructions, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in decision
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md).
 
 ```text
@@ -22,7 +22,7 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 - **All turns are of one conversation,** whose ID Poros chose: the first starts it, and every later one resumes it. Claude Code calls that a session, which is a
   trading day here.
 - **When the first turn of a conversation fails, the next update begins another one,** because nobody can tell whether the program knows the ID. After a later turn that
-  fails, the conversation goes on. **An update whose turn failed is not tried again.**
+  fails, the conversation goes on. **An update whose turn failed is not tried again,** but its text stays in the conversation, and the agent may still act on it.
 - **Each line that the program writes is a message,** stored as it comes. The waker takes the sandbox's secrets out first. It finds them as they are, and not when the agent has
   encoded them.
 - **A turn fails** when the program ends with another code than 0, says in its last line that it failed, writes no result, or runs past its limit. Then
@@ -35,13 +35,14 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 | `POROS_WAKER` | `on`, or the waker says that it is off and ends |
 | `POROS_WAKER_TURNS_A_DAY` | After so many, updates wait until midnight UTC |
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
+| `POROS_WAKER_MODEL` | The model of every turn, by the name that Claude Code knows it by. Without it the program would pick one itself |
 | `POROS_INSTRUCTIONS_DIR` | A folder on the machine that podman runs on, outside this repository. The program reads its `CLAUDE.md` on every turn |
 | `POROS_SANDBOX_API_TOKEN` | Of 32 characters or more, and not the engine's |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
 | `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
-**None of the limits has a default,** and the waker refuses to start without one and names it.
+**None of the limits has a default, nor has the model,** and the waker refuses to start without one and names it.
 
 ## The sandbox
 
@@ -78,7 +79,7 @@ In both, the words of a web search go on from there to a search service.
 | Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
 | `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
 
-In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **Whether the real program works like this is not known.**
+In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program has [not worked like this yet](#what-real-turns-have-shown).**
 
 ## What is checked, and where
 
@@ -115,19 +116,32 @@ export POROS_SANDBOX_IMAGE=localhost/poros-sandbox:claude POROS_SANDBOX_TARGET=c
 stack --profile thinking-image build sandbox
 ```
 
-## What is not confirmed about the real program
+## What real turns have shown
 
-The stand-in follows Claude Code's documentation, and version 2.1.352 is what the image has. The first real turn has to show:
+Seven were run by hand on a Mac on 31 December 2026, with version 2.1.352, invented prices and invented instructions. Six worked, all with the login in the sandbox. The seventh was the one
+with the login at the gate, and it failed.
 
-1. **The lines:** that their types and fields are as documented, above all `is_error`, `subtype` and `num_turns` in the `result` line, which the waker reads.
-2. **The exit codes:** after a failure, after the last allowed step, and after an interrupt, which is reported to be 0. The waker does not rely on the last.
-3. **Resuming:** that `--resume` keeps the ID, also after a turn that was interrupted or killed.
-4. **That it runs at all** with a read-only file system, these folders, no capability, and `HOME` in `/tmp`.
-5. **The hosts:** whether `api.anthropic.com` alone is enough for this login. `refused.log` shows what else it asked for.
-6. **The managed settings:** the stand-in reads the same file, but only the real program's first line, whose `tools` should have no `WebFetch`, shows that it does.
-7. **The instructions:** that it reads `/instructions/CLAUDE.md`, and whether a change of it reaches a conversation that has begun.
-8. **The gate's login:** whether it works with `POROS_GATE_HOLDS_LOGIN=on`.
-9. **Transcripts:** that they are in `/transcripts/projects`, and are left there.
+- **The lines:** `is_error`, `subtype` and `num_turns` are in the `result` line as the waker reads them. A failed call to the model gives the `subtype` `success` with `is_error` true, and an
+  interrupt gives `error_during_execution`. There is one type that the documentation does not name, `rate_limit_event`.
+- **Resuming** keeps the ID, also after a turn that failed and one that was interrupted.
+- **A failed update's text stays in the conversation.** The waker does not try the update again, but the agent may still act on it in a later turn, and once did.
+- **It runs** with the read-only file system, without a capability, and with `HOME` in `/tmp`.
+- **`api.anthropic.com` is the only host it needs,** web search included. The program asked for no other.
+- **The managed settings are in force:** its first line lists `WebSearch` and no `WebFetch`. It lists many more tools than the stand-in does, among them some for tasks, schedules and other agents.
+- **It reads `/instructions/CLAUDE.md`.**
+- **Transcripts** are in `/transcripts/projects`, and are left there. The program keeps other files of its own in `/transcripts` too.
+- **It keeps a memory of its own,** in a folder `memory` beside the transcripts. What it writes there outlives the turn. Nothing of ours reads it.
+- **Left to itself it picks its model.** Those turns were run so. Since then `POROS_WAKER_MODEL` says which.
+- **The shell of its Bash tool does not get the login,** but can read it from another process of the container.
+
+**Still open:**
+
+1. **The gate's login.** The model's host refused the call, because the gate handed on its own name as the `Host`. It now sends the name of the model's host, which works with a made-up host that is as strict. No
+   turn of the real program has been run since.
+2. **The model:** that the program keeps to `POROS_WAKER_MODEL` in a conversation that was begun with another. It has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
+3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
+4. **The last allowed step:** what the program says and does there.
+5. **A change of the instructions:** whether it reaches a conversation that has begun.
 
 ## What the server will need
 
