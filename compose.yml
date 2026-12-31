@@ -64,7 +64,8 @@ services:
       CLICKHOUSE_DB: poros
       # Without one, a hash that no password has, so nobody can log in as that user.
       POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256: ${POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}
-      POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256: ${POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}
+      # In quotes, because trade/tests/read-only.sh finds the line above by how it ends.
+      POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256: "${POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}"
     volumes:
       - ${POROS_ROOT:?is the env file there?}/clickhouse:/var/lib/clickhouse
       - ./clickhouse/engine.xml:/etc/clickhouse-server/users.d/engine.xml:ro

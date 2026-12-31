@@ -331,7 +331,9 @@ same(
 )
 
 # The other way: the gate holds the login too.
-run("podman", "rm", "--force", "--time", "5", WAKER, "poros-server_gate_1")
+# One by one: an older podman still counts the first as in need of the second.
+for name in (WAKER, "poros-server_gate_1"):
+    run("podman", "rm", "--force", "--time", "5", name)
 compose(*thinking, POROS_WAKER="on", POROS_GATE_HOLDS_LOGIN="on")
 held = tell(f"{PROBE} environment", f"{PROBE} model", "run: sleep 2")
 until("the container", lambda: there("poros-sandbox"))
