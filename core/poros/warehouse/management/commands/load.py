@@ -17,7 +17,7 @@ from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
 from poros.warehouse.raw import bars, dividends, splits
 from poros.warehouse.raw.loading import Table, UnloadableError
-from poros.warehouse.raw.tables import create_tables
+from poros.warehouse.raw.tables import create_tables, move_old_tables
 
 _TABLES = {"bars": bars.TABLE, "splits": splits.TABLE, "dividends": dividends.TABLE}
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
@@ -65,7 +65,7 @@ class Command(BaseCommand):
         more, unchecked = 0, 0
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
-                create_tables(client)
+                move_old_tables(client)
                 for name in names:
                     table = _TABLES[name]
                     held = table.rows_held(client)

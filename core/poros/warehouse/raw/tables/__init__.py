@@ -48,20 +48,23 @@ def create_tables(client: Client) -> None:
     databases = {layer: layer_database(str(client.database), layer) for layer in _LAYERS}
     for database in databases.values():
         client.command(f"CREATE DATABASE IF NOT EXISTS {quote_identifier(database)}")
-    _move_old_tables(client)
+    move_old_tables(client)
     for file in sorted(Path(__file__).parent.glob("*.sql")):
         client.command(file.read_text(), parameters=databases)
 
 
-def _move_old_tables(client: Client) -> None:
+def move_old_tables(client: Client) -> None:
     """Rename what still has its old name. ClickHouse moves the table as it is and rewrites no row.
 
     Each rename is whole or not at all, so a run that is cut off is finished by the next one. Where
     both names exist, an older version ran after the move, and its table is left as it is.
+    Where there is nothing to rename, nothing is made.
     """
     for old, (layer, name) in _MOVED.items():
+        database = layer_database(str(client.database), layer)
         new = full_name(client, layer, name)
         if client.command(f"EXISTS TABLE {old}") and not client.command(f"EXISTS TABLE {new}"):
+            client.command(f"CREATE DATABASE IF NOT EXISTS {quote_identifier(database)}")
             # Another run may have moved it since.
             client.command(f"RENAME TABLE IF EXISTS {old} TO {new}")
     for name in _LEFT_BEHIND:

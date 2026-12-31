@@ -159,6 +159,13 @@ def test_the_check_of_a_store_with_the_old_names_finds_its_tables(
     assert "it is not in the archive" in capsys.readouterr().err
 
 
+def test_the_check_of_a_store_without_tables_fails_and_makes_none(clickhouse: Client) -> None:
+    with pytest.raises(CommandError, match="not checked: ClickHouse failed"):
+        call_command("load", check=True)
+    assert tables(clickhouse) == set()
+    assert clickhouse.command(f"EXISTS DATABASE {BRONZE}") == 0
+
+
 def test_an_old_table_beside_its_new_one_is_left_with_its_rows(clickhouse: Client) -> None:
     daily()
     clickhouse.insert(NEW["bronze_bars"], [(MONDAY, "NEW")], column_names=("session", "code"))
