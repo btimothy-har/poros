@@ -1,0 +1,34 @@
+[package]
+name = "poros-trade"
+# Not Poros's version, which core/pyproject.toml has.
+version = "0.0.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+
+[dependencies]
+# Of any length and exact. rust_decimal stops at 28 digits, and the tables hold 38.
+bigdecimal = "=0.4.11"
+chrono = { version = "0.4", default-features = false, features = ["serde", "std"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Without TLS: both calls stay on the stack's own network.
+ureq = { version = "=3.6.1", default-features = false, features = ["json"] }
+
+# build.rs makes the API's types from api.json with these.
+[build-dependencies]
+prettyplease = "0.2"
+schemars = "0.8"
+serde_json = "1"
+syn = "2"
+typify = { version = "=0.11.0", default-features = false }
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = "warn"
+
+# Nobody steps through it with a debugger, and without it the build is faster and smaller.
+[profile.dev]
+debug = false

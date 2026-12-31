@@ -37,3 +37,6 @@ dist/
 /dbt/target/
 /dbt/logs/
 /dbt/.user.yml
+
+# What cargo builds
+/trade/target/
