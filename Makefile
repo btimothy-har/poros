@@ -6,8 +6,6 @@ RUN := uv run --locked --directory core
 # core/, and is not a full one, because uv splits this variable at spaces.
 ifneq ($(wildcard .env),)
 export UV_ENV_FILE := ../.env
-else
-dbt: export POROS_CLICKHOUSE_URL ?= http://poros:poros@127.0.0.1:18123/poros
 endif
 
 # Airflow's DAG has no settings of its own, so ruff checks it with core's.
@@ -44,7 +42,10 @@ stores:
 
 # Builds the models and tests them, or gives dbt another command, as DBT="build --full-refresh".
 # Without DO_NOT_TRACK dbt reports each run to its makers, and no setting in the project stops it.
+# It never gets .env, which holds keys that dbt has no use for. The address comes from the shell, or is
+# the local store's.
 DBT ?= build
 dbt: export DO_NOT_TRACK := 1
+dbt: export POROS_CLICKHOUSE_URL ?= http://poros:poros@127.0.0.1:18123/poros
 dbt:
-	uv run --locked --directory dbt dbt $(DBT)
+	uv run --no-env-file --locked --directory dbt dbt $(DBT)

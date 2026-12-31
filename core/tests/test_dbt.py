@@ -28,7 +28,9 @@ def dbt(command: str, folder: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: PLW1510
         ["uv", "run", "--locked", "--directory", PROJECT, "dbt", command],
         env={
-            **os.environ,
+            # Not the whole environment, which can hold keys that dbt has no use for.
+            "PATH": os.environ["PATH"],
+            "HOME": os.environ["HOME"],
             "POROS_CLICKHOUSE_URL": f"{store['interface']}://{address}/{store['database']}",
             "DO_NOT_TRACK": "1",
             "DBT_TARGET_PATH": str(folder / "target"),

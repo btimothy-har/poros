@@ -16,6 +16,8 @@ It needs the tables of bronze and the spine in the database, which `poros load` 
 
 - **The address is `POROS_CLICKHOUSE_URL`,** as for `poros`. `profiles.yml` takes it apart, and needs every part, the port too:
   `http://user:password@host:port/database`. **It does not decode a `%40`,** as `poros` does, so a password must not need one.
+- **`make dbt` does not read `.env`,** because that file holds keys that dbt has no use for. Set the address in the shell, or
+  leave it out for the local store.
 - **Use `make dbt`, not `dbt` itself.** dbt reports each run to its makers unless `DO_NOT_TRACK=1` is set, and only the
   environment counts: see [below](#what-is-odd-about-the-new-engine).
 - **The models' database is the one they read from,** the database in the address.
