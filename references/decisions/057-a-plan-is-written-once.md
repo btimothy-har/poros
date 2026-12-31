@@ -16,4 +16,15 @@ Settled on 31 December 2026. The owner agreed to the plan's shape with the Forem
 **Added by the agent who built it:** Poros stamps `submitted_at` itself, so that no seat can date a plan back. An event is one row with its
 kind, and its details as JSON, so that a new kind needs no migration.
 
+**Weighed by that agent, and why not.** Of the owner's own part, no alternative was written down.
+
+- **A table of its own for the state:** a plan's row would never change at all. But each plan has one state, so it is a column, and a
+  trigger lets that and its reason change and nothing else.
+- **A column for each thing that an event says:** the database could check them. But each kind says something else, and the trial's columns
+  would have to be taken out again.
+- **Refusing edits in Python alone:** a shell or a later program would get around it.
+
+**The way back:** a new migration. It can take the triggers away, and move the state or an event's details to columns or a table of
+their own, with the rows that are there.
+
 **Cost:** the database does not check an event's details. The API does, by the event's kind.

@@ -201,11 +201,11 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
-  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets. A copy
-  and a build are the two without the archive.
+  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets but the engine's. A copy,
+  a build and the engine are the three without the archive. [What the engine gets](joint.md#in-the-stack) is all its own.
 - **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
   the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe` and `copy` open the
-  database.
+  database. The engine's token and the password of its ClickHouse user are held there in the same way.
   Airflow's API and its DAG processor don't have it.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
