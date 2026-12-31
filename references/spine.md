@@ -8,7 +8,7 @@ The [register](identity.md) and the [universes](universe.md) live in Postgres, w
 
 ## The query
 
-Each member's daily prices in the universe `sp-500`, by security. [`market_data.daily_prices`](silver.md) is made by this query, with the newest capture of each day:
+Each member's daily prices in the universe `sp-500`, by security. [`market_data.daily_prices`](silver.md) is made by this query, over every universe that [its variable](dbt.md) names, with the newest capture of each day:
 
 ```sql
 SELECT price.date, code.security_id, price.close
@@ -29,8 +29,8 @@ JOIN reference.universe_members AS member
 **ClickHouse compares a day with a moment without complaint,** so only these names tell a wrong comparison from a right one.
 
 - **The first join resolves the row,** as `resolve` does. A row whose code was nobody's, or in doubt, has no match and drops out.
-- **Without the second join, every security's rows are there,** also of one in no universe, such as the benchmark fund. **That is how to tell it from a member:** it has rows in `reference.security_codes` and none in `reference.universe_members`.
-- **Keep the universe's name in the second join.** Without it, a security in two universes has each of its rows twice.
+- **Without the second join, every security's rows are there,** also of one in no universe. **That is how to tell it from a member:** it has rows in `reference.security_codes` and none in `reference.universe_members`.
+- **Keep the universe's name in the second join.** Without it, a security in two universes has each of its rows twice. A query over several universes has to keep one of them, as silver's model does.
 - **Neither join doubles a row otherwise.** Postgres refuses a code on two securities at one moment, and a security twice in one universe on one day.
 - **A misspelt universe gives no rows, and no error.**
 - **Splits and dividends** are read in the same way, by their own `arrived_at` and `date`.

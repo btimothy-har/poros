@@ -81,7 +81,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   security to a new code by its FIGI ([identity](identity.md), decision
   [41](decisions/041-poros-issues-its-own-security-ids.md)).
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
-  in no universe, so no seat may trade it.
+  no member of `sp-500`, so no seat may trade it. It is in the universe `benchmarks`, so that silver has its prices.
 
 ## Stores
 

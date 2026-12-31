@@ -11,7 +11,7 @@ build that passed.
 
 ## `market_data.daily_prices`
 
-One row for each member of the universe and each day it has a price.
+One row for each security and day that it has a price while it is a member of a universe that the model builds.
 
 | Column | Type | Is |
 | --- | --- | --- |
@@ -27,10 +27,12 @@ filled in, and nothing is rounded.
 
 ### Which rows are in it
 
-- **The members of the universe that `dbt_project.yml` names,** on the days they are members.
+- **The members of every universe that the variable `universes` in `dbt_project.yml` names,** on the days they are members.
+  Those are `sp-500` and `benchmarks`, whose one member is SPY ([universes](universe.md#benchmarks)).
+- **One row for a security and day,** also when the security is in two of them.
+- **A row does not say which universe it is from, and not every security here may be traded.** For that, ask
+  [`reference.universe_members`](spine.md#the-tables) for the universe by its name.
 - **Only where the code was surely the member's** when the capture arrived, [as the spine tells it](spine.md#the-query).
-- **The benchmark fund, SPY, is not in it.** It has an ID and is in no universe. The scorecard will need its prices from
-  somewhere else.
 - **Of a day that was captured more than once, the newest capture's row.** That goes by security: when the newest capture
   lacks the member, or arrived while its code was in doubt, the row of the capture before stays.
 - **Every build starts from nothing.** When the register takes a code or a member back, its rows are gone with the next build.

@@ -57,7 +57,8 @@ moment, which podman on a Mac [cannot always do](deploying.md#the-dags).
   bronze has about 217 million bars. On a Mac the first model is [far below them](#how-long-a-build-takes). Measure a model that
   reads all of them.
 - **Name what it reads** with `source('eodhd_raw', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
-- **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
+- **The universes' names are the list `universes`** in `dbt_project.yml`. No model names one. A security that is in two of
+  them on a day is there twice after a join to `reference.universe_members`, so keep one, as `daily_prices` does.
 - **Test an ID for zero if you use a `LEFT JOIN`.** ClickHouse gives 0 and not null where nothing matched, unless
   `join_use_nulls` is on, and `not_null` lets a 0 through.
 - **Say what has to hold of every row** with the test `holds` and a `condition`, and give it a name that reads well when it
@@ -85,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The model
 
-`market_data.daily_prices` has one row for each member and day. What is in it and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day. What is in it and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
