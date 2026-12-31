@@ -6,6 +6,7 @@ defines is never edited: a change to a table is the next file, such as `ADD COLU
 
 Only a table's name is changed in the files themselves, together with a line in `_MOVED`. A store
 that has the table under its old name gets it renamed before the files run, so they find it there.
+`references/bronze.md` has the same rule, with more words.
 """
 
 from pathlib import Path

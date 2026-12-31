@@ -1,12 +1,14 @@
 # The spine in ClickHouse
 
+"The spine" is our word for what ties a price to a security and a security to a universe. In ClickHouse it is the database `reference`.
+
 The [register](identity.md) and the [universes](universe.md) live in Postgres, where dbt cannot reach them. So `daily` copies what a model needs of them into three tables in ClickHouse, once a day. They answer two questions about a bronze row: which security is it, and is that security in universe X on the row's day? The code is in `core/poros/warehouse/universe/copying.py`. Why it is like this is in decision [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
 
 **Postgres stays the truth.** The copy can be made again at any time, and nothing else writes these tables.
 
 ## The query
 
-Each member's bars in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
+Each member's daily prices in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
 
 ```sql
 SELECT price.date, code.security_id, price.close

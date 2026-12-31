@@ -89,6 +89,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 46. [Bronze drops an insert that comes twice](046-bronze-drops-an-insert-that-comes-twice.md): `core/poros/warehouse/raw`
 - 47. [The spine is copied into ClickHouse every day](047-the-spine-is-copied-into-clickhouse.md): `airflow`, `core/poros/warehouse/universe`, `core/poros/warehouse/raw`
 - 48. [dbt-oss builds the models, on trial](048-dbt-oss-on-trial.md): `dbt`
+- 49. [The layer is the database, and a table is named for what it holds](049-the-layer-is-the-database.md): `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `dbt`
 
 ### The two sides and the server
 

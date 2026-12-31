@@ -12,7 +12,8 @@ make dbt DBT="build --full-refresh"           # build them again from nothing
 make dbt DBT="compile"                        # any other command of dbt's
 ```
 
-It needs the tables of bronze and the spine in the database, which `poros load` and `poros universe copy` make.
+It needs the tables of `bronze` and `reference`, which `poros load` and `poros universe copy` make. After an update that
+renames a table, run one of the two first.
 
 - **The address is `POROS_CLICKHOUSE_URL`,** as for `poros`. `profiles.yml` takes it apart, and needs every part, the port too:
   `http://user:password@host:port/database`. **It does not decode a `%40`,** as `poros` does, so a password must not need one.
@@ -20,12 +21,16 @@ It needs the tables of bronze and the spine in the database, which `poros load` 
   leave it out for the local store.
 - **Use `make dbt`, not `dbt` itself.** dbt reports each run to its makers unless `DO_NOT_TRACK=1` is set, and only the
   environment counts: see [below](#what-is-odd-about-the-new-engine).
-- **The models' database is the one they read from,** the database in the address.
+- **The models are in the database `silver`,** which dbt makes, and read from `bronze` and `reference`. That is so when the
+  address names the database `poros`. With any other, X, they are `X_silver`, `X_bronze` and `X_reference`, by
+  [the same rule as `poros`](testing.md#the-databases-in-clickhouse). `profiles.yml` and `models/sources.yml` have it.
+- **Gold has no database yet.** dbt would name it `silver_gold` by itself, so the first gold model needs dbt's macro
+  `generate_schema_name`.
 
 ## Writing a model
 
 - **One SQL file in `dbt/models`,** with a `.yml` file of the same name for its description and its tests.
-- **Name what it reads** with `source('warehouse', 'bronze_bars')`. A table that is not yet in `sources.yml` goes there.
+- **Name what it reads** with `source('bronze', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
 - **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
 - **Test an ID for zero if you use a `LEFT JOIN`.** ClickHouse gives 0 and not null where nothing matched, unless
   `join_use_nulls` is on, and `not_null` lets a 0 through.
@@ -39,7 +44,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 - **The model has to leave out what is in it already,** in its `is_incremental()` part.
 - **Leave out rows, not captures.** A bar can get its security after its capture was built, when a person closes a flag or
   admits a security from an earlier moment. A filter by capture never adds it.
-- **Append takes nothing away.** When the spine takes a code or a member back, the rows stay until `--full-refresh`.
+- **Append takes nothing away.** When the copy takes a code or a member back, the rows stay until `--full-refresh`.
 - **A build that breaks halfway can leave some of its rows,** because ClickHouse writes a large insert in blocks. Seen in
   ClickHouse itself: an insert of 5,000,000 rows that failed at the last one left 3,335,859 behind. A filter by row adds the
   rest at the next build. One by capture would take the capture for done.
@@ -49,7 +54,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The trial model
 
-`trial_bars` is [the spine's query](spine.md#the-query) as a table: each bar of a member with its security ID, the numbers as
+`trial_prices` is [the spine's query](spine.md#the-query) as a table: the daily prices of each member with its security ID, the numbers as
 bronze has them, and a session that was captured twice there twice. **Nothing may read it.** The first real model replaces it.
 
 Measured on 31 December 2026 on a Mac, in the shared ClickHouse 26.8, with 4,000,000 invented bars: 800 sessions of 5,000 codes,

@@ -81,7 +81,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-One table for each dataset, with one row for each row of each capture. All three begin with the capture:
+They are in the database `bronze`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other two have their own names. Each has one row for each row of each capture. All three begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -129,10 +129,15 @@ A zero, a negative number or a missing close is no error here. What real files h
 
 ## How the tables are defined
 
-By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are [the spine's](spine.md#the-tables). Every load and every copy of the spine runs them all, in order, and so do the tests, through the command. So:
+By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are those of [the reference tables](spine.md#the-tables). Every load and every copy of the reference tables runs them all, in order, and so do the tests, through the command. So:
 
 - **Each file has to be safe to run again,** as `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` are.
-- **A file that has been merged is never edited,** since a table that is already there would not change. A change is the next file.
+- **What a merged file defines is never edited,** since a table that is already there would not change. A change is the next file.
+- **Only a table's name is changed in the files themselves,** together with a line in `_MOVED` in `__init__.py` beside them, from the old name to the new. A store that has the table under its old name gets it renamed before the files run, so they find it there.
+
+**A rename rewrites no row,** whatever the table's size: ClickHouse moves the table as it is, and it goes on remembering its last inserts. It happens in the first load, copy or `load --check` of the new version, and nobody has to do anything. A run that is cut off between two tables is finished by the next. When a table is there under both names, an older version ran in between, and the old one is left alone ([going back](deploying.md#going-back-to-050)).
+
+**The files name the databases as `{bronze:Identifier}` and `{reference:Identifier}`,** which ClickHouse fills in. On the server they are `bronze` and `reference`. [Any other address](testing.md#the-databases-in-clickhouse) gives longer names. How a table gets its name is decision [49](decisions/049-the-layer-is-the-database.md).
 
 ## The code
 
