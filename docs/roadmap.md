@@ -6,12 +6,18 @@ Built so far: the Python package, the test stores, the check command, and `poros
 | --- | --- | --- |
 | M0 Server | The Poros VM is up on the tailnet (a Tailscale private network), with secrets delivery and a 100 GB volume that survives a rebuild | Week of 21 Dec 2026 |
 | M1 Deploy and capture | Ten straight sessions captured with checks and an alert, and one restore practised | Jan 2027 |
-| M2 Harness core | Replaying 60 past sessions twice gives identical checksums | Early Feb 2027 |
-| M3 Seats as rules | Rules fill every seat, and the limit and drawdown drills pass | Feb 2027 |
-| M4 Runner and scorecard | The DAG runs the whole loop, and the ledger reconciles every session | End Feb 2027 |
-| M5 v1 | The v1 done test passes, including 20 unattended forward sessions | Late Mar 2027 |
 
-## v1 is done when
+## The three stages
+
+After M0 and M1 comes the engine, built up gradually. No dates are set. Stage 1 is the one being built.
+
+| Stage | What it is |
+| --- | --- |
+| 1, the frame | Ledger, limits, fills and scorecard, with rules in the seats |
+| 2, the Researcher | A Researcher seat alone, which writes theses and trades nothing, and is scored |
+| 3, theses trade | Theses drive trades, on paper, inside the limits |
+
+## Stage 1 is proven when
 
 A replay of 60 past sessions gives the same checksums twice, the ledger reconciles every session and rebuilds from the event log, buy-and-hold tracks SPY within costs, always flat keeps its starting value, the random trader is scored “no edge”, the over-limit and drawdown drills pass, and 20 forward sessions have run unattended.
 
@@ -33,38 +39,37 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 | Real EODHD calls | Does EODHD draw on extra call units by itself, once the day’s 100,000 are used? | None yet. The daily run needs 300 a session for bars, splits and dividends, as measured on 30 December 2026, and about 113 a day for the symbol list, the symbol changes and the ID mapping. The history of the bars is about 5,730 requests at 100 each, about 573,000, and Brian tops up for it. The first long backfill will show it | Filling the history of the bars |
 | Backup home | Where do backups go? | A private Cloudflare R2 (object storage) bucket, at [US$0.0185 a GB each month](https://developers.cloudflare.com/r2/pricing) after 10 GB free, so 40 GB is under US$1 | Backups |
 
-### Before M2, the harness core
+### Stage 1, the frame
 
 | Topic | Question | Starting point |
 | --- | --- | --- |
-| Paper capital | How much, and in which currency? | The amount Brian would really start with. v1 books in USD |
+| Paper capital | How much, and in which currency? | The amount Brian would really start with. Stage 1 books in USD |
 | Risk and limits | Risk per trade, and the values for position, sector, exposure, daily loss and drawdown | None yet |
 | Trading costs | What slippage and commission does the simulated broker charge? | Fixed slippage a side, and IBKR’s published commission |
-| Trading tables | When are Django’s trading tables and the API’s description written, and with which API library? | At the start of M2, because the Rust types are generated from them. The library is open |
+| Trading tables | When are Django’s trading tables and the API’s description written, and with which API library? | At the start of stage 1, because the Rust types are generated from them. The library is open |
 | Rust layout | How is the workspace split, and how much of [Hopper](https://github.com/btimothy-har/hopper)’s (the ticket tool’s) shape carries over? | Pure rules in one crate with no input or output, and the clients around it |
-| March target | Rust makes M2 the largest milestone. What gives if it slips? | Move the date before cutting the v1 done test |
+| Internal API | When does it run, and how does Rust prove who it is? | It runs from when the DAG runs the whole loop, on the server only, with a token |
+| Scorecard | What exactly counts as “no edge”, and how is each seat scored? | None yet |
+| Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
+| Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages later |
+| Standing down | What are Regime’s first real rules? | In shadow from stage 1, because 40 logged sessions are needed. The runner has to leave room for that |
 
-### Before M4, the runner and scorecard
+### Stage 2, the Researcher
 
 | Topic | Question | Starting point |
 | --- | --- | --- |
-| Internal API | When does it run, and how does Rust prove who it is? | It runs from M4, on the server only, with a token |
-| Scorecard | What exactly counts as “no edge” in v1, and how is each seat scored? | None yet |
-| Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
-| Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages in Phase 6 |
+| Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet |
+| Discovery | What may the model explore? | Daily bars of US common stock |
+| Researcher | How does it run, and how does it write? | None yet |
 
-### After v1
+### No stage named yet
 
-| Topic | Question | Starting point | Needed by |
-| --- | --- | --- | --- |
-| Sharpe convention | Which returns and which risk-free rate? | Daily SGD returns over the 3-month SGD T-bill, for the book and the S&P 500 alike | Phase 2 |
-| Delisted shares | Is EODHD’s price history for them complete enough? | Test a sample before the universe grows. Massive Starter (another data provider’s plan) is the fallback | Phase 2 |
-| Attempt penalty | How is trying many ideas counted against a result? | None yet | Phase 3 |
-| Standing down | What are Regime’s first real rules? | Index trend and volatility, in shadow from v1, because 40 logged sessions are needed. M4 has to leave room for that | Phase 4, but decide before M4 |
-| Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet | Phase 5 |
-| Discovery | What may the model explore? | Daily bars of US common stock | Phase 5 |
-| Researcher | How does it run, and how does it write? | Its own process on the Pi SDK, with one way in: logging a hypothesis through Django’s API | After Phase 5 |
-| Broker connection | Which IBKR client, and does Rust become a server? | A server only if the connection has to stay up. No official Rust client is known | Phase 7 |
+| Topic | Question | Starting point |
+| --- | --- | --- |
+| Sharpe convention | Which returns and which risk-free rate? | Daily SGD returns over the 3-month SGD T-bill, for the book and the S&P 500 alike |
+| Delisted shares | Is EODHD’s price history for them complete enough? | Test a sample before the universe grows. Massive Starter (another data provider’s plan) is the fallback |
+| Attempt penalty | How is trying many ideas counted against a result? | None yet |
+| Broker connection | Which IBKR client, and does Rust become a server? | A server only if the connection has to stay up. No official Rust client is known |
 
 Going live with real money is Brian's decision alone, and no ticket prepares it.
 
@@ -78,18 +83,3 @@ Going live with real money is Brian's decision alone, and no ticket prepares it.
 - **Backups, no.** Separate M1 backup work covers them.
 
 Name the server and the app differently, since both names appear on the tailnet and could clash.
-
-## Later phases
-
-After v1, the work is counted in phases. **None of them is planned yet.** This is only what is already said about them; the questions are [open](#after-v1).
-
-| Phase | What is named so far |
-| --- | --- |
-| 2 | The universe of stocks varies by date, and grows. The table for it is there already, with dated members |
-| 3 | A penalty for trying many ideas is needed by then |
-| 4 | Regime’s first real rules for standing down are needed by then |
-| 5 | Models enter the seats (settled), and what a model may explore is needed by then |
-| 6 | Proper admin pages (a starting point, not decided) |
-| 7 | The broker connection question is needed by then |
-
-A Researcher seat comes later, with no phase fixed for it. Going live with real money is not a phase.

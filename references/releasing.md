@@ -6,7 +6,7 @@ Poros uses normal semantic versioning (decision [29](decisions/029-a-slice-ships
 | --- | --- |
 | `0.N.0` | Slice N of the work. The landing slice is `0.1.0`. A ticket's label `slice-N-name` has the number |
 | `0.N.1` and on | A fix to a slice that has shipped |
-| `1.0.0` | The [v1 done test](../docs/roadmap.md#v1-is-done-when) passes |
+| `1.0.0` | [Stage 1 is proven](../docs/roadmap.md#stage-1-is-proven-when) |
 
 - **A tag is a release,** and waits for the owner's yes every time. Nothing is tagged on a merge.
 - **A tag is named `v<version>`,** such as `v0.2.0`. It goes on a commit of `main` whose package version, in

@@ -4,13 +4,17 @@
 
 | Word | Meaning |
 | --- | --- |
+| Engine | What Poros is to be: it trades and invests on its own, on paper |
+| Stage | One of the [three steps](../docs/roadmap.md#the-three-stages) in which the engine is built |
 | Session | One day on which the US market trades. The loop runs once for each |
 | Loop | What happens for one session, from capture to the scorecard: [architecture](architecture.md#the-loop) |
-| Seat | A decision-making role in the loop whose decisions can be scored on their own: Regime, Trader, Position manager, later a Researcher |
+| Seat | A decision-making role in the loop whose decisions can be scored on their own: Regime, Trader, Position manager and Researcher |
 | Regime | The seat that says trade, reduce or stand down |
 | Risk scale | Regime's number from 0 to 1, which sizing multiplies by |
 | Stand down | To decide that it is not the right time to trade. It is scored like any other decision |
-| Thesis | The Trader's reason for an entry. Every entry carries one |
+| Researcher | The seat that writes theses, from stage 2 |
+| Thesis | The reason for a trade. Every entry carries one, and from stage 3 a trade needs a live one of the Researcher's |
+| Conviction | What a seat may state about a trade, and the sizing code reads. It is not a size |
 | Scorecard | The code that compares the book with SPY and says whether there is an edge |
 | Book | All that Poros holds on paper: positions and cash |
 | Event log | The append-only record of every step of the loop. The ledger can be rebuilt from it |

@@ -14,7 +14,7 @@ from `btimothy-har/argus` at commit `00a9a9d`. Read that repository and never ch
 | Tests | Written anew | Those for the raw tables are around ClickHouse, those for the IDs around the register |
 
 **Left behind:** `server/` (a smaller settings module replaces it), the old migration files, the identifier mapping,
-`reference/securities.py` and the trading-state tables (Phase 2, when the universe varies by date), anything before the
+`reference/securities.py` and the trading-state tables (for when the universe varies by date), anything before the
 October restart, and the old development IDs. Nothing stored depends on
 the old numbers.
 

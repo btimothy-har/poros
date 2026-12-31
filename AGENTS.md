@@ -1,13 +1,19 @@
 # Poros
 
-Poros is a paper-trading AI harness. A model trades US shares on paper inside limits that it cannot override, and the
-harness says plainly whether it has an edge. This file gives the direction, the map and the rules for whoever changes
-the repository, human or agent, and `references/` has the detail.
+Poros is to be a fully autonomous trading and investing engine. It trades US shares on paper only. Models set the
+parameters, code executes them inside limits that no model can override, and Poros says plainly whether it has an edge.
+This file gives the direction, the map and the rules for whoever changes the repository, human or agent, and
+`references/` has the detail.
 
 ## Direction
 
-- **The harness is the product, not a strategy.** v1 is the thinnest loop that runs unattended and scores itself
-  honestly. "No edge" is a valid result.
+- **The north star is a fully autonomous trading and investing engine.** It forms its own views, and does not only trade
+  inside a strategy that we set.
+- **Models set, code executes.** A model gives a thesis, a conviction that code turns into a size, and the entry and exit
+  parameters. A logic-driven engine follows them inside the limits. No seat states a size.
+- **It is built up in three stages** ([roadmap](docs/roadmap.md#the-three-stages)): the frame with rules in the seats,
+  then a Researcher alone, which trades nothing, then theses that drive trades. Stage 1 is the one being built.
+- **The honest score against SPY is what makes the results believable.** “No edge” is a valid result.
 - **Only forward results count.** Backtests and replays prove mechanics, never edge.
 - **Data stays thin.** Earlier attempts failed on scope creep and on too much data, so nothing is modelled until a seat
   (a decision-making role in the loop) or the scorecard needs it.
@@ -87,7 +93,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Django is the only program that opens Poros's Postgres database.** It defines every table once, runs every migration,
   shows them in its admin, and later serves the internal API. It stores and shows what was decided, and holds no
   trading rules.
-- **Rust never opens Postgres** and never gets its password. From M2 it holds the trading rules, reads prices from the
+- **Rust never opens Postgres** and never gets its password. From stage 1 it holds the trading rules, reads prices from the
   dbt models in ClickHouse with a read-only user, reads and writes state through Django's API, and has its types
   generated from that API.
 - **ClickHouse never goes through Django's ORM.** Numbered SQL files define the tables of `eodhd_raw` and `reference`, and dbt defines the models.
