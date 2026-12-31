@@ -40,7 +40,6 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 | Paper capital | How much, and in which currency? | The amount Brian would really start with. v1 books in USD |
 | Risk and limits | Risk per trade, and the values for position, sector, exposure, daily loss and drawdown | None yet |
 | Trading costs | What slippage and commission does the simulated broker charge? | Fixed slippage a side, and IBKR’s published commission |
-| Trading tables | When are Django’s trading tables and the API’s description written, and with which API library? | At the start of M2, because the Rust types are generated from them. The library is open |
 | Rust layout | How is the workspace split, and how much of [Hopper](https://github.com/btimothy-har/hopper)’s (the ticket tool’s) shape carries over? | Pure rules in one crate with no input or output, and the clients around it |
 | March target | Rust makes M2 the largest milestone. What gives if it slips? | Move the date before cutting the v1 done test |
 
@@ -48,7 +47,6 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 
 | Topic | Question | Starting point |
 | --- | --- | --- |
-| Internal API | When does it run, and how does Rust prove who it is? | It runs from M4, on the server only, with a token |
 | Scorecard | What exactly counts as “no edge” in v1, and how is each seat scored? | None yet |
 | Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
 | Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages in Phase 6 |

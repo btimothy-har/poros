@@ -1,0 +1,9 @@
+# Nothing enters the image's build but what is named here, so no env file can.
+*
+!Cargo.toml
+!Cargo.lock
+!LICENSE
+!api.json
+!build.rs
+!src
+**/.env*

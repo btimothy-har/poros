@@ -1,11 +1,34 @@
 # Testing
 
 `make stores` starts Postgres and ClickHouse in podman, and `make check` runs everything that CI runs. Each part is also
-a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` and `test`. The first two only report:
+a target of its own: `make format`, `lint`, `imports`, `types`, `django-check`, `trade` and `test`. The first two only report:
 `uv run ruff format` and `uv run ruff check --fix`, run in `core/`, change files. For one test, run
 `uv run pytest tests/<file> -k <name>` there.
 
 The tests of the models run dbt from an environment of its own, which uv makes the first time ([dbt](dbt.md)).
+
+## The engine
+
+`make trade` checks the Rust side alone: `cargo fmt`, `clippy`, where a warning is an error, and its own tests. **The test of both
+sides together is `core/tests/test_engine.py`:** it builds the engine and runs it between Django's API and ClickHouse, so `make test`
+needs cargo too. What each check catches is in [the joint](joint.md#what-is-checked-and-where).
+
+- **The API there answers from the test's own thread.** pytest-django's `live_server` cannot be used, for
+  [the reason below](#the-databases-in-clickhouse): it empties every table.
+- **The read-only user needs a ClickHouse of its own,** because the shared one lets nobody make a user. `trade/tests/read-only.sh`
+  starts two and removes them.
+- **cargo keeps what it built** in `trade/target`, about 600 MB. So a second `make trade` takes a second.
+
+**What Rust costs,** measured on 31 December 2026:
+
+| | Time |
+| --- | --- |
+| `make trade` on a Mac (M5 Max), with nothing built yet, and after that | 13 seconds, 1 second |
+| CI's job `check`: fetching the toolchain, and `make trade` | 10 and 38 seconds, of 2 minutes 48 in all |
+| CI's job `engine`: the read-only user, and the image | 20 and 41 seconds, beside the other jobs |
+
+What keeps it down: the image is built in a job of its own, so nobody waits for it, the crates bring no async runtime, and a build has no debug
+information. **CI caches nothing of it,** as it caches nothing of uv's. A cache could save most of the 38 seconds, if they come to hurt.
 
 ## The stores
 

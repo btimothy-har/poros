@@ -1,0 +1,274 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Poros",
+    "version": "1",
+    "description": "What the engine reads and writes. A price is a text with a plain decimal."
+  },
+  "paths": {
+    "/api/plans/{plan_id}": {
+      "get": {
+        "operationId": "read_plan",
+        "summary": "Read a plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "schema": {
+              "title": "Plan Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Plan"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "EngineToken": []
+          }
+        ]
+      }
+    },
+    "/api/plans/{plan_id}/events": {
+      "post": {
+        "operationId": "write_event",
+        "summary": "Write what happened to a plan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "plan_id",
+            "schema": {
+              "title": "Plan Id",
+              "type": "integer"
+            },
+            "required": true
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Written"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PriceRead"
+              }
+            }
+          },
+          "required": true
+        },
+        "security": [
+          {
+            "EngineToken": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Plan": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "seat": {
+            "title": "Seat",
+            "type": "string"
+          },
+          "submitted_at": {
+            "format": "date-time",
+            "title": "Submitted At",
+            "type": "string"
+          },
+          "security": {
+            "title": "Security",
+            "type": "integer"
+          },
+          "thesis": {
+            "title": "Thesis",
+            "type": "string"
+          },
+          "conviction": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "title": "Conviction",
+            "type": "string"
+          },
+          "horizon": {
+            "title": "Horizon",
+            "type": "integer"
+          },
+          "entry_good_for": {
+            "title": "Entry Good For",
+            "type": "integer"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "format": "decimal",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          },
+          "stop": {
+            "anyOf": [
+              {
+                "format": "decimal",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stop"
+          },
+          "replaces": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Replaces"
+          },
+          "state": {
+            "enum": [
+              "waiting",
+              "open",
+              "closed",
+              "rejected"
+            ],
+            "title": "State",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "required": [
+          "id",
+          "seat",
+          "submitted_at",
+          "security",
+          "thesis",
+          "conviction",
+          "horizon",
+          "entry_good_for",
+          "target",
+          "stop",
+          "replaces",
+          "state",
+          "reason"
+        ],
+        "title": "Plan",
+        "type": "object"
+      },
+      "Written": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "written_at": {
+            "format": "date-time",
+            "title": "Written At",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "written_at"
+        ],
+        "title": "Written",
+        "type": "object"
+      },
+      "PriceRead": {
+        "additionalProperties": false,
+        "description": "The trial's only event: a security's open on a day, and the plan's target as it arrived.",
+        "properties": {
+          "kind": {
+            "const": "price_read",
+            "title": "Kind",
+            "type": "string"
+          },
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "open": {
+            "format": "decimal",
+            "title": "Open",
+            "type": "string"
+          },
+          "target": {
+            "anyOf": [
+              {
+                "format": "decimal",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Target"
+          }
+        },
+        "required": [
+          "kind",
+          "day",
+          "open",
+          "target"
+        ],
+        "title": "PriceRead",
+        "type": "object"
+      }
+    },
+    "securitySchemes": {
+      "EngineToken": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  },
+  "servers": []
+}

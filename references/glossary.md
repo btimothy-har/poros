@@ -14,6 +14,8 @@
 | Scorecard | The code that compares the book with SPY and says whether there is an edge |
 | Book | All that Poros holds on paper: positions and cash |
 | Event log | The append-only record of every step of the loop. The ledger can be rebuilt from it |
+| Plan | What a seat writes for one position: [the joint](joint.md#a-plan). It is never edited, and a new version replaces it. It never has a size |
+| Event | One thing that happened to a plan, as the engine told it |
 | Ledger | The account of cash and positions |
 | Replay | The loop run again over past sessions. It proves mechanics, never edge |
 | Forward | Decided before the outcome was known. Only forward results count |
@@ -58,6 +60,7 @@
 | EODHD | The provider of market data |
 | SPY | An exchange-traded fund that tracks the S&P 500. The benchmark, never traded |
 | IBKR | Interactive Brokers, only ever a broker and not in v1 |
+| `poros-trade` | The Rust program in `trade`. The pages on the joint call it "the engine" |
 | Airflow, DAG | The scheduler, and its word for a graph of tasks |
 | Hopper | The separate tool that holds the tickets, one for each unit of work |
 | drydock | The separate tool that supplies the bare server |
