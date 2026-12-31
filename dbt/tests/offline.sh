@@ -38,7 +38,8 @@ if output=$(dbt --env XDG_CACHE_HOME=/tmp/empty "$image" 2>&1); then
   echo "FAILED: without its driver dbt should not run, so it fetched one"
   exit 1
 fi
-grep -q 'HTTP error: .*lookup' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
+# So a failed download reads, however the network is missing. ClickHouse's errors read otherwise.
+grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
 
 dbt "$image"
 rows=$(query <<<'SELECT count() FROM trial_bars')
