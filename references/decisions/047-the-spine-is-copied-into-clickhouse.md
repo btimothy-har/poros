@@ -2,6 +2,7 @@
 status: active
 areas: [airflow, core/poros/warehouse/universe, core/poros/warehouse/raw]
 amends: [45]
+amended_by: [50]
 ---
 
 ## 47. The spine is copied into ClickHouse every day

@@ -18,14 +18,15 @@ refused, and so is anything that is not an existing `v` tag.
 
 What a run does:
 
-1. **Builds the image** from the tag and publishes it as `ghcr.io/btimothy-har/poros:<tag>`. A version that is published
-   already is used as it is.
+1. **Builds the two images** from the tag and publishes them: Poros's as `ghcr.io/btimothy-har/poros:<tag>`, and dbt's as
+   `ghcr.io/btimothy-har/poros-dbt:<tag>`. One that is published already is used as it is. A tag from before dbt was in
+   `daily` (`v0.5.0` and older) has only the first.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
-   version can use the rest, that every image is there, and that Airflow can load each file of the DAGs. The new version's
-   settings and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture, an observe, a copy or a load that is running, a [backfill](#a-backfill) too. What it
-   landed, observed or loaded stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again.
+   version can use the rest, that every image is there, and that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
+   settings, the models and the DAGs are checked in a container each, with a limit of 10 minutes.
+4. **Stops the old version,** and with it a capture, an observe, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
+   landed, observed, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -47,11 +48,15 @@ unless `podman info` says `Supports shifting: true`. It keeps the copy, so later
 | --- | --- |
 | Airflow, 2.35 GB | 116 seconds |
 | Poros, 344 MB | 13 seconds |
+| dbt, 379 MB | Not measured yet. By its size, about as long as Poros's |
 | Postgres and ClickHouse | 3 and 2 seconds |
+
+**dbt's copy falls into the deploy,** because the check of the models is the first start of its image. Without that check it
+would fall into the first `daily`.
 
 The first real deploy failed on this. The check's limit was 2 minutes then, which left Airflow under 4 seconds, and the
 run said that Airflow could not read the daily run. Started again, it passed that check in 11 seconds. Now a check that
-runs out of time says that it was **cut off at its limit**, which says nothing about the DAGs or the settings. Look at
+runs out of time says that it was **cut off at its limit**, which says nothing about the DAGs, the models or the settings. Look at
 the server's disk, or for a check that hangs, and start the deploy again: a copy that was finished is used.
 
 ## Before the first deploy
@@ -98,8 +103,9 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
 
 6. **A tag that has the stack in it,** on `main` ([releasing](releasing.md)).
 7. **Run the deploy.** GitHub may start a new package as private. Then the first run stops after publishing, before it
-   touches the server, and says so. Open the package `poros` on GitHub, **Package settings**, **Change visibility**,
-   **Public**, and run the deploy again. The image holds only what is in this repository.
+   touches the server, and names the package. Open `poros` or `poros-dbt` on GitHub, **Package settings**, **Change
+   visibility**, **Public**, and run the deploy again. The images hold only what is in this repository. A server that ran
+   before dbt was in `daily` meets this once more, for `poros-dbt`.
 8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
    24 minutes after 08:00 in New York, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or
    wait for the next 08:00.
@@ -119,7 +125,7 @@ socket on itself, and lets the containers start again after a reboot.
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
 | How many weekdays `daily` looks after, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
-| `POROS_IMAGE` | The deploy sets it from the tag |
+| `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
 ### Changing a setting
@@ -140,11 +146,12 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | Container | Image | What it does |
 | --- | --- | --- |
 | `postgres` | Postgres | Poros's database, and beside it Airflow's, with a user that cannot open Poros's |
-| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads, and [the spine](spine.md), which it copies |
+| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads, [the spine](spine.md), which it copies, and [the models](dbt.md), which it builds |
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
 | `airflow-dag-processor` | The same | Reads the DAGs' files |
 | `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
+| `dbt` | [`dbt/Containerfile`](../dbt/Containerfile) | One-off commands of dbt's, such as `run --rm dbt build --full-refresh`. Not started with the rest, and it sends no record |
 
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
@@ -156,7 +163,8 @@ triggerer.
 
 Each has a task `capture`, which starts a container of the Poros image that runs `poros capture`
 ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
+then a task `copy`, [the same](#the-daily-copy), a task `load`, [the same](#the-daily-load), and last a task `build`,
+[the same](#the-daily-build). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -165,9 +173,9 @@ then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the sa
 | Datasets | All six | One: bars, unless the start names another |
 | Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
-| After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
+| After a failure | Each task is tried twice more, 5 minutes apart, and the build 11 | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
-| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load`, then `poros-build` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -186,9 +194,9 @@ then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the sa
   list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
-  capture gets only the key, an observe only the database's address, and a load only ClickHouse's. **A copy is the one task
-  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets. It is
-  also the only one without the archive.
+  capture gets only the key, an observe only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
+  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets. A copy
+  and a build are the two without the archive.
 - **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
   the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe` and `copy` open the
   database.
@@ -231,8 +239,8 @@ dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks 
 
 - **It runs when `capture`, `observe` and `copy` have ended with all their tries, well or not.** It never touches what the capture
   landed.
-- **The run ends as failed when any of the four failed.** A fifth task, `all_ended_well`, sees to that. It does nothing,
-  and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
+- **The run ends as failed when any of the five failed.** A sixth task, `all_ended_well`, sees to that. It does nothing,
+  and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good build would count as a
   success.
 - **A failed or stopped load is tried again alone,** and goes on from what is loaded.
 - **There is no time limit.** One could only cut off a healthy first load. A ClickHouse that stops answering ends the load
@@ -240,6 +248,35 @@ dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks 
   hangs.
 - **Don't start a load by hand around 08:00.** While it runs, the one of `daily` is [refused](bronze.md#loading) and fails.
 - **When only the scheduler's container stops, the load runs on.** Its next try is refused while it does.
+
+### The daily build
+
+The task `build` runs `dbt build` in dbt's own image: every model in `dbt/models`, and their tests ([dbt](dbt.md)). A small
+script in that image, [`dbt/reported_build.py`](../dbt/reported_build.py), starts dbt and then
+[reports the run](observability.md#by-build). Why it is like this: decision
+[50](decisions/050-the-build-reports-from-inside-dbts-image.md).
+
+- **It runs when `load` has ended with all its tries, well or not,** and builds from what ClickHouse holds.
+- **A failed model or a failed test of dbt's fails the run.** dbt tests after it has written, so a model whose test failed
+  [holds the rows](dbt.md#what-is-odd-about-the-new-engine) that the test found.
+- **While no security is admitted,** it ends well and the models are empty.
+- **It gets ClickHouse's address, Logfire's settings and `DO_NOT_TRACK`,** and nothing else. dbt itself does not get
+  Logfire's token.
+- **Three limits belong together,** and whoever changes one looks at the other two:
+
+  | Limit | Now | Where |
+  | --- | --- | --- |
+  | One query of a model or a test | 10 minutes, `max_execution_time` | [`dbt/profiles.yml`](../dbt/profiles.yml) |
+  | One try, all models and tests together | 30 minutes, `BUILD_LIMIT` | [`airflow/dags/daily.py`](../airflow/dags/daily.py) |
+  | The wait before a retry | 11 minutes, `BUILD_RETRY_DELAY` | The same |
+
+- **A query over its limit is ended by ClickHouse, and the build fails with a reason:** "A run failed" says
+  `<model> (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)`. **A try over its limit is stopped without a record,** and only
+  "No good daily run in 26 hours" tells of it.
+- **The wait is longer than a query's limit on purpose.** ClickHouse goes on with a query whose client is gone, as seen with an
+  insert on ClickHouse 26.8. A build beside it could add the same rows again.
+- **A retry repeats every model and every test.**
+- **Not measured:** how long a build takes on the server.
 
 ### The first load
 
@@ -319,8 +356,8 @@ The compose file takes its values from the file that `podman-compose --env-file`
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
-- **Leave three of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
-  `POROS_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
+- **Leave four of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
+  `POROS_IMAGE`, `POROS_DBT_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
 - **`LOGFIRE_TOKEN` may be left out.** Then nothing is sent.
 - **`LOGFIRE_ENVIRONMENT` is not in it.** The compose file itself says `prod`, and the stand-in's says `dev`, so no
   machine reports as the server by a slip in its file.
@@ -365,7 +402,8 @@ podman machine ssh 'echo $XDG_RUNTIME_DIR/podman/podman.sock'
 
 stack() { podman-compose --env-file var/server.env -f compose.yml -f core/tests/stand_in/compose.yml "$@"; }
 
-stack up --detach --wait --build                                                  # build and start everything
+stack --profile commands build                                                    # build the two images
+stack up --detach --wait                                                          # start everything
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"requests": 20}'
 stack --profile commands run --rm poros migrate                                   # a one-off command
@@ -385,10 +423,9 @@ stack --profile commands run --rm poros capture id-mapping --session "$(TZ=Ameri
 If a pull stops because a registry login helper is missing, put `{}` in a file and name it in `REGISTRY_AUTH_FILE`, as
 `make stores` does.
 
-**To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, an image that
-podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
+**To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, a Poros image and
+a dbt image that podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
 of the stack that runs on the Mac. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
 off.
 
-**Without the stand-in,** `up` does not build the Poros image, so it has to be there first:
-`stack --profile commands build poros`.
+**`up` does not build dbt's image,** and without the stand-in not Poros's either, so build both first, as above.

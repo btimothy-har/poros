@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture`, `poros load`, `poros identity observe` and `poros universe copy` send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture`, `poros load`, `poros identity observe`, `poros universe copy` and the daily build of the models send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -70,9 +70,22 @@ They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags
 | `seconds`, `result` | As for capture |
 | `error` | Only on a failure: the store and the kind of error, as in `not copied: Postgres failed (OperationalError)`. For ClickHouse with its own code when it gave one, as for load |
 
+### By build
+
+The daily run's `dbt build` ([deploying](deploying.md#the-daily-build)) sends one record for each try, `build run`. dbt has no way to do so, and its image has no Poros in it, so [`dbt/reported_build.py`](../dbt/reported_build.py) starts dbt and sends it:
+
+| Field | Holds |
+| --- | --- |
+| `job` | `daily`, or `by hand` when the script is started without a name. `make dbt` and a `dbt` that is started by hand send nothing |
+| `good` | How many models were built and how many tests passed, as in `{"model": 1, "test": 2}` |
+| `seconds`, `result` | As for capture. `failed` also when only a test of dbt's failed |
+| `error` | Only on a failure: how dbt ended, and which models and tests failed, as in `dbt build ended with 1: unique_trial_bars__session_arrived_at_security_id_ (fail)`. Ten are named, and the others counted. When ClickHouse gave a code it is there with its name, as in `trial_bars (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)` for a query that ran into [its limit](deploying.md#the-daily-build). The rest of ClickHouse's message can hold a row, so it is only in the task's log |
+
+**What was skipped is not named:** dbt leaves out what builds on a model that failed.
+
 ### With every record
 
-Logfire's SDK adds the environment, the version of Poros, the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
+Logfire's SDK adds the environment, the version of Poros (but not for a build, whose image does not know it), the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
 
 **When Logfire cannot be reached,** a command runs and ends as it would have. The record is lost after a second attempt, and the command warns on stderr. Enough lost records make the second alert fire although all is well.
 
@@ -85,7 +98,7 @@ Logfire's SDK adds the environment, the version of Poros, the line of code that 
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK, and `core/tests/test_universe_copy.py` checks both for copy.
+`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK, `core/tests/test_universe_copy.py` checks both for copy, and `core/tests/test_dbt.py` checks the build.
 
 ## The alerts
 
@@ -104,11 +117,11 @@ SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attribut
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run')
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs, the copies and the loads. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `error` names the models and tests that failed. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good daily run in 26 hours
 
@@ -123,18 +136,18 @@ SELECT count(DISTINCT span_name) AS good_kinds
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run')
+  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run')
   AND attributes->>'job' = 'daily'
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT span_name) < 4
+HAVING count(DISTINCT span_name) < 5
 ```
 
-It gives one row unless there is a good capture, a good observe run, a good copy and a good load, also when nothing arrived at all, and no row when there are all four.
+It gives one row unless there is a good capture, a good observe run, a good copy, a good load and a good build, also when nothing arrived at all, and no row when there are all five.
 
-- **It asks for four kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md) and [47](decisions/047-the-spine-is-copied-into-clickhouse.md)). An observe run or a copy that was killed or stopped at its limit sends no record, so only this alert tells of it.
-- **While no security is admitted,** the observe run and the copy still send their records and end well, so this alert stays quiet.
-- **The four good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
+- **It asks for five kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md) and [50](decisions/050-the-build-reports-from-inside-dbts-image.md)). An observe run, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
+- **While no security is admitted,** the observe run, the copy and the build still send their records and end well, so this alert stays quiet.
+- **The five good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
 - **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
@@ -174,6 +187,13 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 4. Under **Send notifications to**, pick an email channel with your address. Without a channel, an alert shows up only in Logfire.
 5. Choose **Create alert**, and do the same for the other two.
 
-**Alerts that were created before `daily` had its tasks `observe` and `copy`** need all three queries above pasted in again. Change the second one only after the first `daily` of the version that brings the tasks has ended well: before that there is no `observe run` and no `copy run` of `daily`, so it would fire until then.
+**Alerts that were created before `daily` had a task that they ask for** need their queries pasted in again:
+
+| The alert has the queries of | Paste in |
+| --- | --- |
+| 0.5.0, without `build run` | The first two |
+| Older, without `observe run` and `copy run` | All three |
+
+Change the second one only after the first `daily` of the version that brings the tasks has ended well: before that it would fire, because the records it asks for are not there yet.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.

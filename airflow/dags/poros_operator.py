@@ -1,4 +1,5 @@
-"""What `daily` and `backfill` share: how a task runs a `poros` command, and who has which days."""
+"""What the DAGs' tasks share: how one runs a `poros` command or builds the models, and which job
+has which days."""
 
 import os
 from functools import cached_property
@@ -20,6 +21,7 @@ TO_CAPTURE = ("EODHD_API_KEY", "EODHD_BASE_URL")
 TO_LOAD = ("POROS_CLICKHOUSE_URL",)
 TO_OBSERVE = ("POROS_DATABASE_URL",)
 TO_COPY = ("POROS_DATABASE_URL", "POROS_CLICKHOUSE_URL")
+TO_BUILD = ("POROS_CLICKHOUSE_URL",)
 
 
 class PorosOperator(DockerOperator):
@@ -27,7 +29,8 @@ class PorosOperator(DockerOperator):
 
     `limits` are settings of that command. Airflow stores and shows them, so no secret goes there.
     `passed_on` names the variables that it gets besides, which Airflow neither stores nor shows.
-    Without `archive`, its container has no way to the archive.
+    Without `archive`, its container has no way to the archive. `image` is the variable that names
+    the image.
     """
 
     def __init__(
@@ -36,11 +39,12 @@ class PorosOperator(DockerOperator):
         passed_on: tuple[str, ...],
         limits: dict[str, str] | None = None,
         archive: bool = True,
+        image: str = "POROS_IMAGE",
         **options: Any,
     ) -> None:
         landing = Mount("/archive", f"{os.environ['POROS_ROOT']}/archive", type="bind")
         super().__init__(
-            image=os.environ["POROS_IMAGE"],
+            image=os.environ[image],
             docker_url="unix:///run/podman/podman.sock",
             network_mode="poros-server",
             mounts=[landing] if archive else [],
@@ -75,3 +79,19 @@ class PorosOperator(DockerOperator):
         except NotFound:
             pass
         return super().execute(context)
+
+
+class BuildOperator(PorosOperator):
+    """Build dbt's models and test them, in dbt's own image, and report it as `poros` does."""
+
+    def __init__(self, *, job: str, **options: Any) -> None:
+        super().__init__(
+            image="POROS_DBT_IMAGE",
+            entrypoint=["python", "/opt/reported_build.py"],
+            command=[job],
+            passed_on=TO_BUILD,
+            archive=False,
+            # dbt reports each run to its makers without it. The image has it too.
+            limits={"DO_NOT_TRACK": "1"},
+            **options,
+        )

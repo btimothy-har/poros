@@ -1,5 +1,7 @@
-"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's parts."""
+"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's parts, the
+build of the models among them."""
 
+from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
@@ -13,10 +15,13 @@ from pytest_django.fixtures import Settings
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
 from tests.conftest import Alert, Logfire, Provider
+from tests.test_dbt import reported_build
 
 MONDAY = date(2027, 1, 4)
 ARRIVED = datetime(2027, 1, 6, 1, 30, tzinfo=UTC)
 PASSWORD = "invented-password-0123"
+
+type Build = Callable[[str], int]
 BODIES = {
     "bars": '[{"code":"AAA","exchange_short_name":"US","date":"2027-01-04","close":1.5},'
     '{"code":"BBB","exchange_short_name":"US","date":"2027-01-04","close":2.5}]',
@@ -130,8 +135,22 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
         assert secret not in everything
 
 
-def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> None:
-    """Run the four commands as the DAG does, of which the `failing` ones cannot end well."""
+@pytest.fixture
+def build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Settings) -> Build:
+    """Build the models as the DAG does. `settings` may have another address by then."""
+    return lambda job: reported_build(monkeypatch, tmp_path, settings, job)
+
+
+def daily(
+    provider: Provider,
+    settings: Settings,
+    build: Build,
+    job: str,
+    *failing: str,
+    built: bool = True,
+) -> None:
+    """Run the four commands and the build as the DAG does, of which the `failing` ones cannot end
+    well. Without `built`, the last one never starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
@@ -150,6 +169,10 @@ def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> No
             call_command(*command, "--job", job)
         except CommandError:
             assert name in failing
+    if built:
+        port = 1 if "build" in failing else clickhouse["port"]
+        settings.CLICKHOUSE = {**clickhouse, "port": port}
+        assert (build(job) != 0) == ("build" in failing)
 
 
 @pytest.mark.usefixtures("clickhouse", "db")
@@ -158,10 +181,11 @@ def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> No
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0,)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(3,)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(3,)], id="only the observe failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(3,)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(3,)], id="only the load failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(4,)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(4,)], id="only the observe failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(4,)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(4,)], id="only the load failed"),
+        pytest.param(["build"], "daily", "prod", 1, [(4,)], id="only the build failed"),
         pytest.param([], "backfill", "prod", 1, [(0,)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0,)], id="elsewhere"),
     ],
@@ -169,6 +193,7 @@ def daily(provider: Provider, settings: Settings, job: str, *failing: str) -> No
 def test_the_alert_for_no_good_run_is_content_only_with_a_good_one_of_each_part(
     provider: Provider,
     settings: Settings,
+    build: Build,
     alert: Alert,
     failing: list[str],
     job: str,
@@ -177,8 +202,17 @@ def test_the_alert_for_no_good_run_is_content_only_with_a_good_one_of_each_part(
     found: list[tuple[int]],
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = environment
-    daily(provider, settings, job, *failing)
+    daily(provider, settings, build, job, *failing)
     assert alert("No good daily run in 26 hours", hours_ago) == found
+
+
+@pytest.mark.usefixtures("clickhouse", "db")
+def test_the_alert_for_no_good_run_finds_something_when_no_build_was_sent(
+    provider: Provider, settings: Settings, build: Build, alert: Alert
+) -> None:
+    settings.LOGFIRE_ENVIRONMENT = "prod"
+    daily(provider, settings, build, "daily", built=False)
+    assert alert("No good daily run in 26 hours", 1) == [(4,)]
 
 
 def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: Alert) -> None:
@@ -194,19 +228,21 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
         pytest.param(["observe"], "prod", {"observe run": "lacks 000000001"}, id="the observe"),
         pytest.param(["copy"], "prod", {"copy run": "ClickHouse failed"}, id="the copy"),
         pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
-        pytest.param(["capture", "observe", "copy", "load"], "dev", {}, id="elsewhere"),
+        pytest.param(["build"], "prod", {"build run": "dbt build ended with 1"}, id="the build"),
+        pytest.param(["capture", "observe", "copy", "load", "build"], "dev", {}, id="elsewhere"),
     ],
 )
 def test_the_alert_for_a_failed_run_finds_the_servers_part_that_failed(
     provider: Provider,
     settings: Settings,
+    build: Build,
     alert: Alert,
     failing: list[str],
     environment: str,
     found: dict[str, str],
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = environment
-    daily(provider, settings, "daily", *failing)
+    daily(provider, settings, build, "daily", *failing)
     rows = alert("A run failed", 0)
     assert [row[2] for row in rows] == list(found)
     assert all(found[row[2]] in row[-1] for row in rows)

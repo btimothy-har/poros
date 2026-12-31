@@ -44,4 +44,10 @@ grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $
 dbt "$image"
 rows=$(query <<<'SELECT count() FROM trial_bars')
 [ "$rows" = 1 ] || { echo "FAILED: $rows rows in the model, not 1"; exit 1; }
+# As the daily run starts it, without a token: the same, and it ends as dbt does.
+dbt --entrypoint python "$image" /opt/reported_build.py daily
+if dbt --entrypoint python --env XDG_CACHE_HOME=/tmp/empty "$image" /opt/reported_build.py daily >/dev/null 2>&1; then
+  echo "FAILED: a build that failed was reported as a good one"
+  exit 1
+fi
 echo "ok: the model was built with nothing but ClickHouse in reach"
