@@ -18,7 +18,8 @@ from poros.warehouse.raw.tables import create_tables
 from tests.conftest import BRONZE, REFERENCE, SILVER
 
 PROJECT = Path(__file__).parents[2] / "dbt"
-MONDAY, TUESDAY = date(2027, 1, 4), date(2027, 1, 5)
+MONDAY, TUESDAY, WEDNESDAY = (date(2027, 1, day) for day in (4, 5, 6))
+NEWER = datetime(2027, 1, 9, 1, 30, tzinfo=UTC)
 LONG_AGO, FOREVER = datetime(2015, 1, 1, tzinfo=UTC), datetime(2200, 1, 1, tzinfo=UTC)
 PRICES = ("open", "high", "low", "close", "adjusted_close", "volume")
 
@@ -47,9 +48,18 @@ def build(folder: Path) -> None:
     assert run.returncode == 0, run.stdout + run.stderr
 
 
-def add_bars(client: Client, session: date, *bars: tuple[Any, ...]) -> None:
-    """Each is a code and its six numbers, all in one capture of the session."""
-    arrived = datetime(session.year, session.month, session.day + 1, 1, 30, tzinfo=UTC)
+def failed_checks(folder: Path) -> list[str]:
+    """Build, which has to end with an error, and return the names of the checks that failed."""
+    run = dbt("build", folder)
+    assert run.returncode == 1, run.stdout + run.stderr
+    return [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
+def add_bars(
+    client: Client, session: date, *bars: tuple[Any, ...], arrived: datetime | None = None
+) -> None:
+    """Each is a code and its six numbers, all in one capture, which arrives the next morning."""
+    arrived = arrived or datetime(session.year, session.month, session.day + 1, 1, 30, tzinfo=UTC)
     client.insert(
         f"{BRONZE}.daily_prices",
         [(session, arrived, code, "US", session, *numbers) for code, *numbers in bars],
@@ -70,96 +80,110 @@ def store(clickhouse: Client) -> Client:
     return clickhouse
 
 
+def prices(client: Client, columns: str = "security_id, date, close") -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {SILVER}.daily_prices ORDER BY security_id, date"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
 def test_a_members_numbers_come_out_exactly_as_they_went_into_bronze(
     store: Client, tmp_path: Path
 ) -> None:
     all_places = Decimal("1.123456789012345678")
     very_large = Decimal("99999999999999999999.999999999999999999")
-    smallest = Decimal("-0.000000000000000001")
-    numbers = (
-        all_places,
-        very_large,
-        None,
-        smallest,
-        Decimal("0.1"),
-        Decimal(12345678901234567890),
-    )
-    add_bars(store, MONDAY, ("AAA", *numbers), ("BBB", *[None] * 6), ("FUND", *numbers))
+    smallest = Decimal("0.000000000000000001")
+    numbers = (all_places, very_large, smallest, Decimal("0.1"), Decimal("-2.5"), Decimal("7.25"))
+    add_bars(store, MONDAY, ("AAA", *numbers))
     build(tmp_path)
-    found = store.query(
-        f"SELECT security_id, date, {', '.join(PRICES)}"
-        f" FROM {SILVER}.trial_prices ORDER BY security_id"
-    ).result_rows
-    assert found == [(1, MONDAY, *numbers), (2, MONDAY, *[None] * 6)]
+    assert prices(store, f"security_id, date, {', '.join(PRICES)}") == [(1, MONDAY, *numbers)]
 
 
-def test_a_new_session_adds_a_part_and_leaves_the_others_as_they_were(
-    store: Client, tmp_path: Path
-) -> None:
-    def parts() -> dict[str, tuple[int, datetime]]:
-        found = store.query(
-            "SELECT name, rows, modification_time FROM system.parts"
-            f" WHERE active AND database = '{SILVER}' AND table = 'trial_prices'"
-        ).result_rows
-        return {name: (rows, written) for name, rows, written in found}
-
+def test_a_day_captured_twice_has_the_newer_captures_row(store: Client, tmp_path: Path) -> None:
+    add_bars(store, MONDAY, ("AAA", *[2] * 6), arrived=NEWER)
     add_bars(store, MONDAY, ("AAA", *[1] * 6), ("BBB", *[1] * 6))
     build(tmp_path)
-    store.command(
-        f"SYSTEM STOP MERGES {SILVER}.trial_prices"
-    )  # ClickHouse may join small parts at any time.
-    before = parts()
-    add_bars(store, TUESDAY, ("AAA", *[2] * 6))
-    build(tmp_path)
-    after = parts()
-    assert before.items() <= after.items()
-    assert [after[name][0] for name in after.keys() - before.keys()] == [1]
-    build(tmp_path)
-    assert parts() == after
+    # The newer capture has no row of BBB, which keeps the one it had.
+    assert prices(store, "security_id, date, close, arrived_at") == [
+        (1, MONDAY, 2, NEWER.replace(tzinfo=None)),
+        (2, MONDAY, 1, datetime(2027, 1, 5, 1, 30)),  # noqa: DTZ001
+    ]
 
 
-def test_a_bar_whose_code_gets_its_security_later_comes_in_with_the_next_build(
+def test_only_a_member_has_a_row_on_its_days_and_where_its_code_is_surely_its_own(
     store: Client, tmp_path: Path
 ) -> None:
-    add_bars(store, MONDAY, ("AAA", *[1] * 6), ("LATE", *[2] * 6))
+    joined = [("sp-500", number, TUESDAY, date(2200, 1, 1)) for number in (4, 5)]
+    store.insert(f"{REFERENCE}.universe_members", joined)
+    gap = (datetime(2027, 1, 6, tzinfo=UTC), datetime(2027, 1, 7, tzinfo=UTC))
+    codes = [
+        ("JOINS", 4, LONG_AGO, FOREVER),
+        ("DOUBT", 5, LONG_AGO, gap[0]),
+        ("DOUBT", 5, gap[1], FOREVER),
+    ]
+    store.insert(f"{REFERENCE}.security_codes", codes)
+    everyone = [(code, *[1] * 6) for code in ("AAA", "FUND", "JOINS", "DOUBT", "NOBODY")]
+    for session in (MONDAY, TUESDAY, WEDNESDAY):
+        add_bars(store, session, *everyone)
     build(tmp_path)
-    store.insert(f"{REFERENCE}.security_codes", [("LATE", 4, LONG_AGO, FOREVER)])
-    store.insert(
-        f"{REFERENCE}.universe_members", [("sp-500", 4, date(1957, 3, 4), date(2200, 1, 1))]
-    )
+    assert [row[:2] for row in prices(store)] == [
+        *((1, day) for day in (MONDAY, TUESDAY, WEDNESDAY)),
+        *((4, day) for day in (TUESDAY, WEDNESDAY)),
+        (5, WEDNESDAY),  # Tuesday's capture arrived in the gap.
+    ]
+
+
+@pytest.mark.parametrize("table", ["security_codes", "universe_members"])
+def test_a_row_is_gone_once_the_register_takes_its_code_or_member_back(
+    store: Client, tmp_path: Path, table: str
+) -> None:
+    add_bars(store, MONDAY, ("AAA", *[1] * 6), ("BBB", *[1] * 6))
     build(tmp_path)
-    found = store.query(
-        f"SELECT security_id, close FROM {SILVER}.trial_prices ORDER BY security_id"
-    )
-    assert found.result_rows == [(1, 1), (4, 2)]
+    assert [row[0] for row in prices(store)] == [1, 2]
+    store.command(f"DELETE FROM {REFERENCE}.{table} WHERE security_id = 2")
+    build(tmp_path)
+    assert [row[0] for row in prices(store)] == [1]
+
+
+# Good, and as odd as good rows are: a zero volume, or one with decimals, and no adjusted close.
+GOOD = {"open": 3, "high": 4, "low": 2, "close": 3, "adjusted_close": None, "volume": 0}
 
 
 @pytest.mark.parametrize(
-    ("bad_row", "failed"),
+    ("bad", "check"),
     [
-        pytest.param("*", "unique_trial_prices", id="a row twice in one capture"),
-        pytest.param(
-            "* REPLACE (NULL AS security_id)",
-            "not_null_trial_prices_security_id",
-            id="a row of no security",
-        ),
+        pytest.param({"high": 1}, "high_is_not_below_low", id="high below low"),
+        pytest.param({"open": 5}, "high_is_not_below_open", id="high below open"),
+        pytest.param({"close": 5}, "high_is_not_below_close", id="high below close"),
+        pytest.param({"open": 1}, "low_is_not_above_open", id="low above open"),
+        pytest.param({"close": 1}, "low_is_not_above_close", id="low above close"),
+        pytest.param({"volume": -1}, "volume_is_not_negative", id="negative volume"),
     ],
 )
-def test_dbts_tests_pass_on_good_rows_and_fail_on_a_bad_one(
-    store: Client, tmp_path: Path, bad_row: str, failed: str
+def test_a_bad_number_fails_the_build_by_the_name_of_its_check(
+    store: Client, tmp_path: Path, bad: dict[str, int | None], check: str
 ) -> None:
-    add_bars(store, MONDAY, ("AAA", *[1] * 6))
-    build(tmp_path)
-    # The model's own column takes no null, so the bad row goes into a table that does.
-    store.command(
-        f"CREATE TABLE {SILVER}.bad ENGINE = MergeTree ORDER BY tuple() AS SELECT"
-        f" * REPLACE (toNullable(security_id) AS security_id) FROM {SILVER}.trial_prices"
-    )
-    store.command(f"INSERT INTO {SILVER}.bad SELECT {bad_row} FROM {SILVER}.trial_prices")
-    store.command(f"EXCHANGE TABLES {SILVER}.bad AND {SILVER}.trial_prices")
-    run = dbt("test", tmp_path)
+    add_bars(store, MONDAY, ("AAA", *GOOD.values()), ("BBB", *{**GOOD, **bad}.values()))
+    assert check in failed_checks(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["open", "high", "low", "close"])
+def test_a_price_that_is_missing_zero_or_negative_fails_the_build(
+    store: Client, tmp_path: Path, name: str
+) -> None:
+    for session, value in ((MONDAY, None), (TUESDAY, 0), (WEDNESDAY, -1)):
+        add_bars(store, session, ("AAA", *{**GOOD, name: value}.values()))
+    run = dbt("build", tmp_path)
     assert run.returncode == 1
-    assert [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line][
-        0
-    ].startswith(failed)
-    assert "1 success | 1 error" in run.stdout
+    assert f"(3 failed row(s)): {name}_is_there_and_above_zero" in run.stdout
+
+
+def test_a_row_twice_in_one_capture_fails_the_build(store: Client, tmp_path: Path) -> None:
+    add_bars(store, MONDAY, ("AAA", *GOOD.values()), ("AAA", *GOOD.values()))
+    assert failed_checks(tmp_path) == ["one_row_for_each_security_and_day"]
+
+
+def test_a_row_without_a_security_fails_the_build(store: Client, tmp_path: Path) -> None:
+    store.insert(f"{REFERENCE}.security_codes", [("LOST", 0, LONG_AGO, FOREVER)])
+    member = ("sp-500", 0, date(1957, 3, 4), date(2200, 1, 1))
+    store.insert(f"{REFERENCE}.universe_members", [member])
+    add_bars(store, MONDAY, ("LOST", *GOOD.values()))
+    assert failed_checks(tmp_path) == ["security_id_is_there"]

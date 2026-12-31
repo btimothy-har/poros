@@ -19,6 +19,7 @@ RUN useradd --uid 1000 --create-home dbt
 COPY --from=build /opt/dbt /opt/dbt
 COPY --from=build /opt/cache /opt/cache
 COPY dbt_project.yml profiles.yml /models/
+COPY macros /models/macros
 COPY models /models/models
 # dbt looks for its driver in the cache folder. What it writes goes where any user may write.
 ENV PATH=/opt/dbt/bin:$PATH XDG_CACHE_HOME=/opt/cache \

@@ -8,7 +8,7 @@ The [register](identity.md) and the [universes](universe.md) live in Postgres, w
 
 ## The query
 
-Each member's daily prices in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
+Each member's daily prices in the universe `sp-500`, by security. [`silver.daily_prices`](silver.md) is made by this query, with the newest capture of each day:
 
 ```sql
 SELECT price.date, code.security_id, price.close

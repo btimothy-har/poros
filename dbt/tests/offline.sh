@@ -33,8 +33,8 @@ query <<<'CREATE DATABASE bronze'
 query <<<'CREATE DATABASE reference'
 for file in core/poros/warehouse/raw/tables/*.sql; do query <"$file"; done
 query <<'SQL'
-INSERT INTO bronze.daily_prices (session, arrived_at, code, date, close)
-  VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.34);
+INSERT INTO bronze.daily_prices (session, arrived_at, code, date, open, high, low, close, volume)
+  VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.3, 12.5, 12.25, 12.34, 100);
 INSERT INTO reference.security_codes VALUES ('AAA', 1, '2026-01-01 00:00:00', '2200-01-01 00:00:00');
 INSERT INTO reference.universe_members VALUES ('sp-500', 1, '1957-03-04', '2200-01-01');
 SQL
@@ -47,6 +47,6 @@ fi
 grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
 
 dbt "$image"
-rows=$(query <<<'SELECT count() FROM silver.trial_prices')
+rows=$(query <<<'SELECT count() FROM silver.daily_prices')
 [ "$rows" = 1 ] || { echo "FAILED: $rows rows in the model, not 1"; exit 1; }
 echo "ok: the model was built with nothing but ClickHouse in reach"

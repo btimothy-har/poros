@@ -4,5 +4,6 @@
 !uv.lock
 !dbt_project.yml
 !profiles.yml
+!macros
 !models
 **/.env*

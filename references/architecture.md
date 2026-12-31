@@ -60,6 +60,8 @@ layer is a database of its name (decision [49](decisions/049-the-layer-is-the-da
 | Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
+**Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
+
 - **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
 - **v1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions

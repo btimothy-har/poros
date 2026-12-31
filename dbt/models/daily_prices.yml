@@ -1,0 +1,73 @@
+models:
+  - name: daily_prices
+    description: >
+      One row for each member of the universe and each day it has a price: what the provider said, as
+      the newest capture of that day has it. When that capture lacks the member, or came while its code was in doubt, the row of the
+      capture before stays. Nothing is computed, filled in or repaired. The checks below run when the
+      table is already in place, so rely on it only when its build has passed. The
+      benchmark fund, SPY, is in no universe, so it is not here. references/silver.md says more.
+    data_tests:
+      - unique:
+          name: one_row_for_each_security_and_day
+          arguments:
+            column_name: "(security_id, date)"
+      - holds:
+          name: security_id_is_there
+          arguments:
+            condition: "security_id > 0"
+      - holds:
+          name: open_is_there_and_above_zero
+          arguments:
+            condition: "ifNull(open, 0) > 0"
+      - holds:
+          name: high_is_there_and_above_zero
+          arguments:
+            condition: "ifNull(high, 0) > 0"
+      - holds:
+          name: low_is_there_and_above_zero
+          arguments:
+            condition: "ifNull(low, 0) > 0"
+      - holds:
+          name: close_is_there_and_above_zero
+          arguments:
+            condition: "ifNull(close, 0) > 0"
+      - holds:
+          name: high_is_not_below_low
+          arguments:
+            condition: "high >= low"
+      - holds:
+          name: high_is_not_below_open
+          arguments:
+            condition: "high >= open"
+      - holds:
+          name: high_is_not_below_close
+          arguments:
+            condition: "high >= close"
+      - holds:
+          name: low_is_not_above_open
+          arguments:
+            condition: "low <= open"
+      - holds:
+          name: low_is_not_above_close
+          arguments:
+            condition: "low <= close"
+      - holds:
+          name: volume_is_not_negative
+          arguments:
+            condition: "volume >= 0"
+    columns:
+      - name: security_id
+        description: Poros's own number for the security, which never changes hands.
+      - name: date
+        description: The day that the prices are about.
+      - name: open
+        description: As the provider sent it, like the three after it.
+      - name: high
+      - name: low
+      - name: close
+      - name: volume
+        description: The provider adjusts it for later splits, so it can have decimals. It can be zero.
+      - name: adjusted_close
+        description: The provider's own, as it came. No check covers it, and it can be negative.
+      - name: arrived_at
+        description: When the capture arrived that the row is from. No model filters by it yet.

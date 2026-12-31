@@ -119,11 +119,17 @@ The samples named below:
 - **Detail:** 17 rows, all in sessions from June to December 2026.
 - **Means:** bronze keeps them as they are. Silver cannot take an adjusted close as a usable price without a check.
 
-### A holiday is not empty
+### A holiday is not empty, but had no row of a member
 
-- **Seen:** 28 Dec 2026, one holiday.
-- **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day.
-- **Means:** a file with rows does not show that the market traded.
+- **Seen:** 28 Dec 2026, one holiday; 31 Dec 2026, the 1,041 sessions from 6 Dec 2022 to 28 Dec 2026 that the server had loaded, for the 503 codes of the S&P 500 list.
+- **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day. On 28 of the 1,041 sessions fewer than 400 of the 503 codes had a row, and on each of those none had one. Most of these files hold 1 or 2 rows, and that of 25 Dec 2026 had 3,065 when it was counted again.
+- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. The years before are not counted.
+
+### The members' prices held together in recent years
+
+- **Seen:** 31 Dec 2026, 925 sessions from 14 Apr 2023 to 28 Dec 2026, for the 503 codes of the S&P 500 list and SPY: 461,454 rows.
+- **Detail:** no open, high, low or close was missing, zero or negative. No high was below the low, the open or the close, and no low above the open or the close. No adjusted close was missing or zero. No code was twice in one capture. The volume was never missing or negative, zero in 2 rows, and had decimals in 3,149. About 493 to 501 of the 503 codes have a row on a session, fewer in the older years. From 6 Dec 2022 on, each of the 503 codes' rows had its session as its date.
+- **Means:** all of [silver's checks](silver.md#what-is-checked) would have passed on these years. A zero volume and one with decimals are real.
 
 ## Splits
 
@@ -256,7 +262,18 @@ The samples named below:
 - **Detail:** 13 rows, FB to META among them, effective 2022-06-09.
 - **Means:** nothing about how complete the history is.
 
+## What silver takes for granted
+
+The checks of [`silver.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **Each was seen to hold only for 2023 to 2026.** When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
+
+- **A member has an open, a high, a low and a close above zero on each day it has a row,** also on a day without a trade.
+- **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.
+- **A capture has a member's code once,** and no member has two codes at one moment.
+- **The newest capture is the best one.** No check tells when a later answer is worse than the one before.
+
 ## Not checked yet
+
+- **Whether silver's checks hold before April 2023,** and whether a member has a row on a holiday before December 2022.
 
 - **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
 - **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.

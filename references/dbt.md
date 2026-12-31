@@ -34,9 +34,14 @@ renames a table, run one of the two first.
 - **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
 - **Test an ID for zero if you use a `LEFT JOIN`.** ClickHouse gives 0 and not null where nothing matched, unless
   `join_use_nulls` is on, and `not_null` lets a 0 through.
+- **Say what has to hold of every row** with the test `holds` and a `condition`, and give it a name that reads well when it
+  fails. It is ours, in `dbt/macros`. A null passes, as in SQL's own checks, so a column that must be there needs
+  `ifNull(…, 0) > 0` or the like.
 - **Give every column an `AS`,** also when the name stays the same, so that the table's columns are the ones you mean.
 
 ### Adding a day without a rewrite
+
+**No model does this.** It was tried with the trial model, which is gone, and is kept for a table that is too large to build whole.
 
 `materialized='incremental'` with `incremental_strategy='append'` runs one `INSERT INTO … SELECT` with the new rows, and leaves
 the parts that are there. ClickHouse joins small parts later by itself, as in any table. What to know:
@@ -52,24 +57,59 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 - **The other strategies were read in dbt's code, not run.** With a `unique_key` and no strategy, `legacy` copies the whole table.
   `insert_overwrite` replaces each partition that has a new row.
 
-## The trial model
+## The model
 
-`trial_prices` is [the spine's query](spine.md#the-query) as a table: the daily prices of each member with its security ID, the numbers as
-bronze has them, and a session that was captured twice there twice. **Nothing may read it.** The first real model replaces it.
+`silver.daily_prices` has one row for each member and day. What is in it and what is checked is in [silver](silver.md).
 
-Measured on 31 December 2026 on a Mac, in the shared ClickHouse 26.8, with 4,000,000 invented bars: 800 sessions of 5,000 codes,
-half of them members.
+### What a reader sees during a build
 
-| Run | Rows read | Rows written | The insert | ClickHouse's memory | The whole command | dbt's memory |
-| --- | --- | --- | --- | --- | --- | --- |
-| The first build | 4,007,500 | 2,000,000 | 0.32 s | 358 MiB | 1.1 s | 134 MB |
-| One more session | 6,012,500 | 2,500 | 0.16 s | 164 MiB | 0.9 s | 133 MB |
-| Nothing new | 6,015,000 | 0 | 0.13 s | 164 MiB | 1.0 s | 132 MB |
+`materialized='table'` builds the table whole. As ClickHouse's log of the statements shows, dbt
 
-After the second run the part with 2,000,000 rows was still there, with the same name and time, beside a new one with 2,500.
+1. fills a new table beside the old one, `daily_prices__dbt_backup`,
+2. swaps the two with `EXCHANGE TABLES`, in one step, and drops the old one,
+3. runs the checks on the new one.
 
-**Each run still reads all of bronze and every key of the model,** because it leaves out rows and not captures. The whole history
-is about 70 times as many bars, and nothing was measured at that size. A real model needs a smaller window, or a test of this.
+So a reader has the old table or the new one, and never an empty or half-built one. Only the very first build has no old table,
+and fills the new one in its place.
+
+**A build that fails its checks has already swapped its table in.** The command ends with 1, and the table with the bad rows
+stays until a build passes. So whoever reads silver has to know that its last build passed.
+
+### How long a build takes
+
+Measured on 31 December 2026 on a Mac (M5 Max, 9 cores and 8 GB for podman), in the shared ClickHouse 26.8, with invented rows
+that were still in memory. Each is the second of two builds, with all checks passed.
+
+| | The market, 340 sessions of 40,000 codes, 500 of them members | The members alone, 500 on 5,737 days |
+| --- | --- | --- |
+| Rows read | 13,601,000 | 2,869,500 |
+| Rows written | 170,000 | 2,868,500 |
+| The `INSERT` | 0.24 s | 0.72 s |
+| ClickHouse's memory for it | 87 MiB | 717 MiB |
+| The slowest check | 0.01 s | 0.03 s |
+| The whole command | 1.3 s | 1.8 s |
+| dbt's memory | 135 MB | 135 MB |
+| On disk: bronze, silver | 855 MiB, not noted | 169 MiB, 184 MiB |
+
+**The real size,** about 217 million rows in bronze, of which about 2.9 million come out, was not built. Reckoned from the two:
+16 times the first for the reading and once the second for the writing, so about 5 seconds and under 1 GiB of memory.
+
+- **A limit of 600 seconds for a query is far away,** as far as a Mac can say. ClickHouse would have to be about 100 times slower.
+- **A Mac cannot say how fast the server's disk is.** Bronze is about 9 GB there. If none of it is in memory, 600 seconds are
+  enough from 15 MB a second on.
+- **While a build runs, silver is there twice,** so it needs about another 0.2 GB.
+
+**At the first real build on the server, run this after it.** It gives the time, the rows and the memory of the slowest
+statements:
+
+```sql
+SELECT query_duration_ms, read_rows, formatReadableSize(read_bytes), written_rows,
+    formatReadableSize(memory_usage), substring(query, 1, 80)
+FROM system.query_log
+WHERE type != 'QueryStart' AND event_time > now() - INTERVAL 1 HOUR AND query LIKE '%silver%'
+ORDER BY query_duration_ms DESC
+LIMIT 5
+```
 
 ## What is fixed, and where it comes from
 
@@ -90,9 +130,9 @@ is about 70 times as many bars, and nothing was measured at that size. A real mo
 
 | What is shown | Where |
 | --- | --- |
-| A price with 18 decimal places, a very large one and a null come out as they went in | `core/tests/test_dbt.py`, in `make check` |
-| A new session adds one part and leaves the others, by ClickHouse's own list of parts | The same |
-| dbt's tests fail on a row that is there twice, and on one without a security ID | The same |
+| A price with 18 decimal places, a very large one and a volume with decimals come out as they went in | `core/tests/test_dbt.py`, in `make check` |
+| A day captured twice has one row, only members on their days have any, and a row goes when the register takes it back | The same |
+| Each check fails the build on its bad row | The same |
 | The image builds the model with nothing but ClickHouse in reach | `dbt/tests/offline.sh`, in the job `image` |
 
 ```sh
