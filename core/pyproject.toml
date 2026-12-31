@@ -1,6 +1,6 @@
 [project]
 name = "poros"
-version = "0.5.0"
+version = "0.6.0"
 description = "An autonomous trading and investing engine, on paper"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -8,6 +8,8 @@ requires-python = ">=3.13,<3.14"
 dependencies = [
     "clickhouse-connect==1.14.0",
     "django==6.1.4",
+    "django-ninja==1.8.0",
+    "gunicorn==27.0.1",
     "httpx==0.29.0",
     "logfire==6.3.0",
     "psycopg[binary]==3.3.11",
@@ -101,6 +103,22 @@ layers = [
     "poros.warehouse.raw",
     "poros.warehouse.capture",
     "poros.warehouse.providers",
+]
+
+# Plans name a security, so trading may import the warehouse, which knows nothing of trading.
+[[tool.importlinter.contracts]]
+name = "trading is above the warehouse"
+type = "layers"
+layers = ["poros.trading", "poros.warehouse"]
+
+[[tool.importlinter.contracts]]
+name = "trading imports run one way"
+type = "layers"
+layers = [
+    "poros.trading.management",
+    "poros.trading.api",
+    "poros.trading.plans",
+    "poros.trading.models",
 ]
 
 [[tool.importlinter.contracts]]

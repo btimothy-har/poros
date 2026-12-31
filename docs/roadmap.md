@@ -1,6 +1,6 @@
 # Roadmap
 
-Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars, splits and dividends, catches up on missing sessions, and lands each day's symbol list, symbol changes and ID mapping, and `poros load`, which puts the landed bars, splits and dividends into ClickHouse. A register of security IDs is there too, with commands that admit securities from the landed ID mapping, follow them from day to day and flag what a person has to decide. Named universes stand beside it, each with the days on which a security is a member, and a command loads them from files. The first file is the S&P 500 as of 28 December 2026. From 0.5.0 on, the daily run does the following and flagging, and copies codes and members to ClickHouse, where the models will read them. dbt, [on trial](../references/decisions/048-dbt-oss-on-trial.md), builds the first real model: `market_data.daily_prices`, one checked row for each member and day ([silver](../references/silver.md)). From the next version on it has a DAG of its own on the server, which builds it after each daily load. Admitting and loading a universe are done by hand, and nothing is admitted or loaded into a universe on the server yet. The server's stack has run on a server since 30 December 2026, with Airflow running the capture of the last sessions once a day. The server does not load ClickHouse yet: the daily load came with 0.4.0, and following the securities and copying them with 0.5.0, and neither is deployed. The history since 2005 has a job of its own, which is started by hand. Its first run, for the bars, began on 30 December 2026. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone that needs them.
+Built so far: the Python package, the test stores, the check command, and `poros capture`, which lands the whole market's daily bars, splits and dividends, catches up on missing sessions, and lands each day's symbol list, symbol changes and ID mapping, and the whole market's [news](../references/landing.md#news) of every calendar day, and `poros load`, which puts the landed bars, splits and dividends into ClickHouse. A register of security IDs is there too, with commands that admit securities from the landed ID mapping, follow them from day to day and flag what a person has to decide. Named universes stand beside it, each with the days on which a security is a member, and a command loads them from files. The first file is the S&P 500 as of 28 December 2026. From 0.5.0 on, the daily run does the following and flagging, and copies codes and members to ClickHouse, where the models will read them. dbt, [on trial](../references/decisions/048-dbt-oss-on-trial.md), builds the first real model: `market_data.daily_prices`, one checked row for each member and day ([silver](../references/silver.md)). From 0.6.0 on it has a DAG of its own on the server, which builds it after each daily load. News comes with the version after 0.6.0, stops at landing, and its past is a backfill that waits for Brian: he wants 2026 first. Admitting and loading a universe are done by hand, and on the server both were done on 31 December 2026. The server's stack has run on a server since 30 December 2026, with Airflow running the capture of the last sessions once a day. The server runs 0.6.0 since 31 December 2026, so the daily run there also follows the securities, copies them and loads ClickHouse. The history since 2005 has a job of its own, which is started by hand. The history of the bars and of the dividends is landed whole since 31 December 2026, 5,737 sessions each. The history of the splits is not fetched, by Brian’s decision. Each milestone is done when its exit test can be shown to be true. Targets are soft months, and a miss gets a line under the table, with its date and reason. Questions that are [still open](#open-questions) stand below, by the milestone or stage that needs them.
 
 | Milestone | Done when | Target |
 | --- | --- | --- |
@@ -9,17 +9,17 @@ Built so far: the Python package, the test stores, the check command, and `poros
 
 ## The three stages
 
-After M0 and M1 comes the engine, built up gradually. No dates are set. Stage 1 comes next.
+The engine is built up gradually, in this order. No dates are set. Stage 1 is being built, beside M1.
 
 | Stage | What it is |
 | --- | --- |
-| 1, the frame | Ledger, limits, fills and scorecard, with rules in the seats |
-| 2, the Researcher | A Researcher seat alone, which writes theses and trades nothing, and is scored |
-| 3, theses trade | Theses drive trades, on paper, inside the limits |
+| 1, the Researcher | A Researcher seat alone, which writes theses and plans and trades nothing, and is scored |
+| 2, the engine | Ledger, limits, fills and scorecard, in Rust, with rules in the other seats. Deferred, not dropped |
+| 3, plans trade | Plans drive trades, on paper, inside the limits |
 
 **v1** is the whole engine ready to start its forward paper trading, after stage 3.
 
-## Stage 1 is proven when
+## Stage 2 is proven when
 
 A replay of 60 past sessions gives the same checksums twice, the ledger reconciles every session and rebuilds from the event log, buy-and-hold tracks SPY within costs, always flat keeps its starting value, the random trader is scored “no edge”, the over-limit and drawdown drills pass, and 20 forward sessions have run unattended.
 
@@ -34,35 +34,33 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 | Topic | Question | Starting point | Needed for |
 | --- | --- | --- | --- |
 | Loop timing | When does the daily run start? | 08:00 New York time: 21:00 SGT (Singapore time), or 20:00 SGT in US summer time. It is before the open all year, and the previous session’s data has had the night to settle. This is what the DAG says now, and another time is a new version | Scheduling the daily run |
-| News from M1 | Do we store news before any seat reads it? | Yes, capture only. EODHD’s [pricing page](https://eodhd.com/pricing) lists news on every plan, the current one included, at 5 calls a request. One real call would confirm it | News capture |
 | Server | Do Vultr’s price and its Singapore volume tier hold, and does the tailnet work? | About US$85 a month for the VM and the volume. drydock delivers the app’s secrets since its version 0.6.0 ([below](#what-drydock-can-do-for-m0)) | The first deploy |
 | Two reads in silver | How does silver serve both live runs and replays? | Two reads: as known at a moment for live runs, and as dated to it for replays. History is fetched long after its sessions, so a filter on what was known would hide all of it. The first silver model has neither read, and keeps each row’s moment of capture for one: “we can apply filters for more realistic tests in future” (Brian, 31 December 2026) | The first replay or seat that reads silver |
 | Reach of the daily file | EODHD’s whole-market daily file goes back as far as 2005. A capture of bars for 2005-01-03, made on 28 December 2026, has about 19,000 rows, against about 49,000 for a session of December 2026. It lists a renamed company under today’s code, and has some names that were delisted since but not all. Is that good enough? | None yet | Using the history |
-| Real EODHD calls | Does EODHD draw on extra call units by itself, once the day’s 100,000 are used? | None yet. The daily run needs 300 a session for bars, splits and dividends, as measured on 30 December 2026, and about 113 a day for the symbol list, the symbol changes and the ID mapping. The history of the bars is about 5,730 requests at 100 each, about 573,000, and Brian tops up for it. The first long backfill will show it | Filling the history of the bars |
+| Real EODHD calls | Does EODHD draw on extra call units by itself, once the day’s 100,000 are used? | None yet. The daily run needs 300 a session for bars, splits and dividends, as measured on 30 December 2026, about 113 a day for the symbol list, the symbol changes and the ID mapping, and about 10 to 20 for news. The history of the bars is about 5,730 requests at 100 each, about 573,000, and Brian tops up for it. The first long backfill will show it | Filling the history of the bars |
 | Backup home | Where do backups go? | A private Cloudflare R2 (object storage) bucket, at [US$0.0185 a GB each month](https://developers.cloudflare.com/r2/pricing) after 10 GB free, so 40 GB is under US$1 | Backups |
 
-### Stage 1, the frame
-
-| Topic | Question | Starting point |
-| --- | --- | --- |
-| Paper capital | How much, and in which currency? | The amount Brian would really start with. Stage 1 books in USD |
-| Risk and limits | Risk per trade, and the values for position, sector, exposure, daily loss and drawdown | None yet |
-| Trading costs | What slippage and commission does the simulated broker charge? | Fixed slippage a side, and IBKR’s published commission |
-| Trading tables | When are Django’s trading tables and the API’s description written, and with which API library? | At the start of stage 1, because the Rust types are generated from them. The library is open |
-| Rust layout | How is the workspace split, and how much of [Hopper](https://github.com/btimothy-har/hopper)’s (the ticket tool’s) shape carries over? | Pure rules in one crate with no input or output, and the clients around it |
-| Internal API | When does it run, and how does Rust prove who it is? | It runs from when the DAG runs the whole loop, on the server only, with a token |
-| Scorecard | What exactly counts as “no edge”, and how is each seat scored? | None yet |
-| Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
-| Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages later |
-| Standing down | What are Regime’s first real rules? | In shadow from stage 1, because 40 logged sessions are needed. The runner has to leave room for that |
-
-### Stage 2, the Researcher
+### Stage 1, the Researcher
 
 | Topic | Question | Starting point |
 | --- | --- | --- |
 | Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet |
 | Discovery | What may the model explore? | None yet |
 | Researcher | How does it run, and how does it write? | None yet |
+| Scoring a seat | How is each seat scored? | None yet |
+
+### Stage 2, the engine
+
+| Topic | Question | Starting point |
+| --- | --- | --- |
+| Paper capital | How much, and in which currency? | The amount Brian would really start with. Stage 2 books in USD |
+| Risk and limits | Risk per trade, and the values for position, sector, exposure, daily loss and drawdown | None yet |
+| Trading costs | What slippage and commission does the simulated broker charge? | Fixed slippage a side, and IBKR’s published commission |
+| Rust layout | How is the workspace split, and how much of [Hopper](https://github.com/btimothy-har/hopper)’s (the ticket tool’s) shape carries over? | Pure rules in one crate with no input or output, and the clients around it |
+| Scorecard | What exactly counts as “no edge”? | None yet |
+| Scorecard statistics | Rust, or Python over the stored events? | Rust, beside the other rules. Python has more ready-made libraries |
+| Admin | What does Brian need to see and change in Django’s admin, and what waits for proper pages? | Read decisions, change limits. Proper pages later |
+| Standing down | What are Regime’s first real rules? | In shadow from stage 2, because 40 logged sessions are needed. The runner has to leave room for that |
 
 ### No stage named yet
 

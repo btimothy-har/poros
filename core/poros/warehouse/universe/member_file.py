@@ -11,6 +11,8 @@ from pathlib import Path
 
 LISTS = Path(__file__).parent / "lists"
 _COLUMNS = ["code", "name", "sector", "added"]
+# For securities that have no sector, such as a fund.
+_COLUMNS_WITHOUT_SECTOR = ["code", "name", "added"]
 
 
 class MemberFileError(Exception):
@@ -21,7 +23,7 @@ class MemberFileError(Exception):
 class Row:
     code: str
     name: str
-    sector: str
+    sector: str  # Empty in a file without the column.
     added: date
 
 
@@ -67,16 +69,20 @@ def _rows(path: Path, lines: list[str], skipped: int, day: date) -> list[Row]:
     reader = csv.reader(lines[skipped:], strict=True)
     rows: dict[str, Row] = {}
     try:
-        if next(reader, None) != _COLUMNS:
-            raise MemberFileError(f"{path}: the columns are not {','.join(_COLUMNS)}")
+        columns = next(reader, None)
+        if columns not in (_COLUMNS, _COLUMNS_WITHOUT_SECTOR):
+            expected = f"{','.join(_COLUMNS)}, or {','.join(_COLUMNS_WITHOUT_SECTOR)}"
+            raise MemberFileError(f"{path}: the columns are not {expected}")
         for values in reader:
             where = f"{path}, line {skipped + reader.line_num}"
             fields = [value.strip() for value in values]
-            if len(fields) != len(_COLUMNS) or not all(fields):
-                raise MemberFileError(f"{where} does not have all of {', '.join(_COLUMNS)}")
-            code, name, sector, added = fields
+            if len(fields) != len(columns) or not all(fields):
+                raise MemberFileError(f"{where} does not have all of {', '.join(columns)}")
+            named = dict(zip(columns, fields, strict=True))
+            code, name, added = named["code"], named["name"], named["added"]
             if code in rows:
                 raise MemberFileError(f"{where}: {code} is there twice")
+            sector = named.get("sector", "")
             row = Row(code, name, sector, _day(where, added))
             if row.added > day:
                 raise MemberFileError(f"{where}: {code} was added after {day}, the file's day")

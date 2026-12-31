@@ -18,7 +18,7 @@ from pytest_django.fixtures import Settings
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import captures, load, load_pages
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import KEY, Logfire, Provider
+from tests.conftest import KEY, Logfire, Provider, land_news
 
 TODAY = date(2027, 1, 11)
 MAPPING = DATASETS["id-mapping"]
@@ -27,6 +27,7 @@ STATES = ["symbols", "symbol-changes", "id-mapping"]
 PATHS = {
     "/api/exchange-symbol-list/US": "symbols",
     "/api/id-mapping": "id-mapping",
+    "/api/news": "news",
     "/api/symbol-change-history": "symbol-changes",
 }
 
@@ -99,6 +100,12 @@ def eodhd(
     return eodhd
 
 
+@pytest.fixture
+def news_has_landed(archive: Path) -> None:
+    """Runs of every dataset are about the others here."""
+    land_news(archive, TODAY)
+
+
 def capture(*arguments: str) -> str:
     output = io.StringIO()
     call_command("capture", *arguments, stdout=output)
@@ -110,9 +117,13 @@ def files(archive: Path) -> dict[Path, bytes]:
 
 
 def landed(archive: Path) -> list[str]:
-    return [name for name, dataset in DATASETS.items() if captures(archive, dataset)]
+    """The datasets that have landed, but for news."""
+    return [
+        name for name, dataset in DATASETS.items() if name != "news" and captures(archive, dataset)
+    ]
 
 
+@pytest.mark.usefixtures("news_has_landed")
 def test_a_run_lands_all_three_for_the_day_in_new_york(archive: Path, eodhd: Eodhd) -> None:
     said = capture("--missing", "--last", "10")
     assert eodhd.asked[3:] == [
@@ -132,7 +143,7 @@ def test_a_run_lands_all_three_for_the_day_in_new_york(archive: Path, eodhd: Eod
     assert load_pages(mapping) == [page(0), page(1000), page(2000)]
     assert said.splitlines()[-1] == (
         "landed 6, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
-        "0 of symbols, 0 of symbol-changes, 0 of id-mapping"
+        "0 of symbols, 0 of symbol-changes, 0 of news, 0 of id-mapping"
     )
 
 
@@ -144,7 +155,7 @@ def test_the_manifest_of_many_pages_lists_each_with_its_request(archive: Path) -
     pages = manifest.pop("pages")
     assert manifest == {
         "manifest_version": 2,
-        "poros_version": "0.5.0",
+        "poros_version": "0.6.0",
         "dataset": "id-mapping",
         "request": {"provider": "eodhd", "path": "/id-mapping"},
         "requested_at": pages[0]["requested_at"],
@@ -252,6 +263,7 @@ def test_missing_asks_for_today_once_and_never_for_a_day_that_was_missed(
     assert sessions == [TODAY, TODAY + timedelta(days=3)]
 
 
+@pytest.mark.usefixtures("news_has_landed")
 def test_the_older_sessions_of_every_dataset_leave_todays_state_out(
     eodhd: Eodhd, settings: Settings
 ) -> None:
@@ -259,7 +271,7 @@ def test_the_older_sessions_of_every_dataset_leave_todays_state_out(
     said = capture("--missing", "--before-last", "1")
     assert eodhd.names() == PRICES
     assert said.splitlines()[-1] == (
-        "landed 3, sessions still missing: 0 of bars, 0 of splits, 0 of dividends"
+        "landed 3, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, 0 of news"
     )
 
 
@@ -310,6 +322,7 @@ def test_an_answer_that_holds_the_key_is_not_landed(
     assert KEY.encode() not in bodies
 
 
+@pytest.mark.usefixtures("news_has_landed")
 def test_when_all_three_fail_the_prices_land_and_the_run_fails(
     archive: Path, eodhd: Eodhd, sent: Logfire
 ) -> None:
@@ -326,6 +339,7 @@ def test_when_all_three_fail_the_prices_land_and_the_run_fails(
     assert run["still_missing"] == {name: int(name in STATES) for name in DATASETS}
 
 
+@pytest.mark.usefixtures("news_has_landed")
 def test_when_the_prices_fail_todays_state_lands_and_the_run_fails(
     archive: Path, eodhd: Eodhd
 ) -> None:
@@ -341,6 +355,7 @@ def test_when_the_prices_fail_todays_state_lands_and_the_run_fails(
     assert eodhd.names() == PRICES
 
 
+@pytest.mark.usefixtures("news_has_landed")
 def test_each_of_the_three_sends_one_record_and_the_mappings_has_its_pages(sent: Logfire) -> None:
     capture("--missing", "--job", "daily")
     records = [record for record in sent.records() if record.get("dataset") in STATES]

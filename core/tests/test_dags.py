@@ -21,6 +21,8 @@ SECRETS = {
     "POROS_DATABASE_URL": "the-database",
     "POROS_CLICKHOUSE_URL": "the-clickhouse",
     "LOGFIRE_TOKEN": "the-token",
+    "POROS_API_TOKEN": "the-engines-token",
+    "POROS_ENGINE_CLICKHOUSE_URL": "the-engines-clickhouse",
     "AIRFLOW__API__SECRET_KEY": "airflows-own",
 }
 SETTINGS = {
@@ -28,6 +30,8 @@ SETTINGS = {
     "POROS_ROOT": "/root-folder",
     "POROS_IMAGE": "the-poros-image",
     "POROS_DBT_IMAGE": "the-dbt-image",
+    "POROS_TRADE_IMAGE": "the-engines-image",
+    "POROS_API_URL": "the-api",
 }
 
 
@@ -72,7 +76,8 @@ ALL: list[Dag] = []
 
 @pytest.fixture
 def dags(monkeypatch: pytest.MonkeyPatch) -> dict[str, Dag]:
-    """The DAGs of `daily.py` and `models.py` by their names. A signal is only its name here."""
+    """The DAGs of `daily.py`, `models.py` and `engine.py` by name. A signal is only its
+    name here."""
     for name, value in (SECRETS | SETTINGS).items():
         monkeypatch.setenv(name, value)
     for name in (
@@ -90,7 +95,7 @@ def dags(monkeypatch: pytest.MonkeyPatch) -> dict[str, Dag]:
     sys.modules["airflow.providers.docker.operators.docker"].DockerOperator = Task  # type: ignore[attr-defined]
     sys.modules["airflow.providers.standard.operators.empty"].EmptyOperator = Task  # type: ignore[attr-defined]
     monkeypatch.syspath_prepend(DAGS)
-    names = ("poros_operator", "daily", "models")
+    names = ("poros_operator", "daily", "models", "engine")
     for name in names:  # Loaded anew, and forgotten after the test.
         monkeypatch.setitem(sys.modules, name, MagicMock())
         del sys.modules[name]
@@ -147,6 +152,24 @@ def test_a_build_gets_clickhouses_address_and_logfires_settings_and_no_other_val
     assert options["mounts"] == []
 
 
+def test_the_engine_gets_the_api_and_its_own_clickhouse_user_and_nothing_of_postgres(
+    dags: dict[str, Dag],
+) -> None:
+    options = dags["engine"].tasks["engine"].options
+    assert options["image"] == "the-engines-image"
+    assert options["private_environment"] == {
+        "POROS_API_URL": "the-api",
+        "POROS_API_TOKEN": "the-engines-token",
+        "POROS_ENGINE_CLICKHOUSE_URL": "the-engines-clickhouse",
+    }
+    assert options["environment"] == {}
+    assert options["mounts"] == []
+
+
+def test_the_engine_starts_only_when_somebody_starts_it(dags: dict[str, Dag]) -> None:
+    assert dags["engine"].options["schedule"] is None
+
+
 def test_a_build_that_is_tried_again_starts_after_clickhouse_has_ended_its_last_query(
     dags: dict[str, Dag],
 ) -> None:
@@ -172,7 +195,7 @@ def test_each_model_has_a_dag_that_listens_to_what_the_model_reads(
         for name, node in manifest["nodes"].items()
         if node["resource_type"] == "model"
     }
-    del dags["daily"]
+    del dags["daily"], dags["engine"]
     # `daily` fills `reference` just before the raw prices, and it has no signal of its own.
     assert {name: set(dag.options["schedule"]) for name, dag in dags.items()} == {
         table: {parent for parent in parents if not parent.startswith("reference.")}
@@ -182,7 +205,6 @@ def test_each_model_has_a_dag_that_listens_to_what_the_model_reads(
 
 def test_somebody_gives_each_signal_that_a_models_dag_listens_to(dags: dict[str, Dag]) -> None:
     given = {name for dag in dags.values() for name in signals(dag)}
-    listened = {
-        name for table, dag in dags.items() if table != "daily" for name in dag.options["schedule"]
-    }
+    del dags["daily"], dags["engine"]
+    listened = {name for dag in dags.values() for name in dag.options["schedule"]}
     assert listened <= given

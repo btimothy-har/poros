@@ -17,7 +17,9 @@ JOIN {{ source('reference', 'security_codes') }} AS code
     ON code.code = price.code
     AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until
 JOIN {{ source('reference', 'universe_members') }} AS member
-    ON member.security_id = code.security_id AND member.universe = '{{ var("universe") }}'
+    ON member.security_id = code.security_id AND member.universe IN ('{{ var("universes") | join("', '") }}')
     AND member.day_since <= price.date AND price.date < member.day_until
--- Two rows of one capture both stay, so that the check for a double row sees them.
+-- The join to the members gives a row once for each universe that the security is in on the day, and
+-- one of them is kept. Two rows of one capture both stay, so that the check for a double row sees them.
 QUALIFY price.arrived_at = max(price.arrived_at) OVER (PARTITION BY code.security_id, price.date)
+    AND member.universe = min(member.universe) OVER (PARTITION BY code.security_id, price.date)

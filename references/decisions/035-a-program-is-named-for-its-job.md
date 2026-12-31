@@ -1,7 +1,7 @@
 ---
 status: active
 supersedes: [33]
-amended_by: [53]
+amended_by: [53, 56]
 ---
 
 ## 35. A program is named for its job, and a tool's set-up for the tool

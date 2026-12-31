@@ -80,7 +80,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ```
 
 3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 for the last 10
-   weekdays of three datasets, at 100 call units each, and about 113 for today's state, at about 1 unit each. The
+   weekdays of three datasets, at 100 call units each, about 113 for today's state, at about 1 unit each, and about 20 for the news, at 5 each. The
    history is only fetched when somebody starts [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
@@ -123,8 +123,9 @@ socket on itself, and lets the containers start again after a reboot.
 | `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `POROS_ROOT`, `AIRFLOW_PORT` (8080 when left out) | The 1Password Environment `poros-production`, which drydock writes to the env file on the server |
 | When the daily run starts, and how many requests it may make | [`airflow/dags/daily.py`](../airflow/dags/daily.py). A change is a new version |
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
-| How many weekdays `daily` looks after, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
+| How many days `daily` looks after, weekdays or for news calendar days, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
+| `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
@@ -153,6 +154,9 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
 | `dbt` | [`dbt/Containerfile`](../dbt/Containerfile) | One-off commands of dbt's, such as `run --rm dbt build --full-refresh`. Not started with the rest, and it sends no record |
 
+The engine's two parts, `api` and `trade`, are in the compose file too, under profiles of their own. A deploy starts neither
+([the joint](joint.md#in-the-stack)).
+
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
 triggerer.
@@ -164,18 +168,19 @@ triggerer.
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
 then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
-has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. All DAGs are switched on from the start, and only
-`backfill` never starts by itself. This table is of the first two:
+has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
+the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
+`backfill` and `engine` never start by themselves. This table is of the first two:
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
 | File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
 | Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
-| Datasets | All six | One: bars, unless the start names another |
-| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past | What is missing before those, back to 2005-01-03, newest first |
+| Datasets | All seven | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
-| Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
+| Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
 | Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
@@ -191,16 +196,16 @@ has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. 
   more than a tenth of a day has passed since, which is 2 hours and 24 minutes. On the server that means real requests
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
-  fetches what is missing of the last 10 weekdays. After a longer outage, the older sessions are a backfill's. The symbol
+  fetches what is missing of the last 10 weekdays, and of the last 10 calendar days for news. After a longer outage, the older sessions are a backfill's. What today's news were on the morning of a missed day can't be had again either. The symbol
   list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
-  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets. A copy
-  and a build are the two without the archive.
+  that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets but the engine's. A copy,
+  a build and the engine are the three without the archive. [What the engine gets](joint.md#in-the-stack) is all its own.
 - **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
   the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe` and `copy` open the
-  database.
+  database. The engine's token and the password of its ClickHouse user are held there in the same way.
   Airflow's API and its DAG processor don't have it.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
   unless it is given one, with `run --rm -e POROS_CAPTURE_MAX_REQUESTS=10 poros capture --missing`.
@@ -346,10 +351,17 @@ The cap counts requests, and they do not cost the same:
 | --- | --- | --- |
 | Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
 | The symbol list and the symbol changes | 2 | About 1 each |
-| The ID mapping | 111 pages on 30 December 2026. 168 are left for it when the others take all of theirs | About 1 each |
-| **One run** | **About 116, and 200 at most** | **About 413, and about 3,170 at most** |
+| News of today so far | 1 or 2, and 10 at most | 5 each: 5 to 10, and 50 at most |
+| The ID mapping | 111 pages on 30 December 2026. 158 are left for it when the others take all of theirs | About 1 each |
+| News of past days | 1 or 2 for yesterday. About 10 to 20 at a first start, for 10 days | 5 each: 5 to 10, and 50 to 100 at a first start |
+| **One usual run** | **About 120** | **About 430** |
+| **The run of a first start** | **About 165** | **About 3,220** |
+| **Any run** | **200 at most** | **About 3,400 at most, with a mapping of 111 pages** |
 
-- **When the mapping outgrows the cap,** it fails after its first page and says so, and the other five still land.
+- **When the mapping outgrows the cap,** it fails after its first page and says so, and the others still land.
+- **Past news takes what the mapping leaves,** and [begins a day only while 10 requests are left](landing.md#news). What does not
+  fit is fetched by the next run, and the run ends well. Today's news comes before the mapping, so it always fits.
+- **A day of news with 10,000 articles or more fails the run,** each day until it is older than 10 days, for 10 requests a try.
 - **A retry asks only for what has not landed.** The most that it repeats is the whole ID mapping, since a mapping that
   stopped halfway keeps nothing: about 13 minutes and 111 units, at most twice.
 - **A failure in the prices does not keep today's state from landing, nor the other way round.** The run still ends as
@@ -358,7 +370,7 @@ The cap counts requests, and they do not cost the same:
 
 ### A backfill
 
-**Every start is real spend and waits for Brian's yes, every time.** A request costs 100 of EODHD's call units, and the
+**Every start is real spend and waits for Brian's yes, every time.** A request costs 100 of EODHD's call units, and [for news](#a-backfill-of-news) 5. The
 account has 100,000 a day, which another app shares. The whole history of one dataset is about 5,730 requests, so about
 573,000 units and an estimated 10 hours. Brian tops up extra units for the bars. Whether EODHD draws on those by itself
 when the day's are used up was not checked. If it does not, the backfill fails there.
@@ -369,6 +381,26 @@ when the day's are used up was not checked. If it does not, the backfill fails t
   ```sh
   podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"dataset": "bars", "requests": 6000}'
   ```
+
+#### A backfill of news
+
+It goes back from 11 days ago, one calendar day after another, newest first:
+
+```sh
+podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"dataset": "news", "requests": 700}'
+```
+
+| | Requests | EODHD's call units |
+| --- | --- | --- |
+| One day | 1 or 2, by the two days that were counted | 5 or 10 |
+| All of 2026, 365 days | 365 to 730 | 1,825 to 3,650 |
+
+- **Only `requests` says where it stops,** and not a date. With too many it goes on into 2025, and with too few another start goes
+  on from there. The last lines of the task's log say which day it reached.
+- **It needs at least 10,** and leaves up to 9 unused, because [no day is begun that might not fit](landing.md#news).
+- **It goes back to 2005 when it may,** and an old day without news costs a request too.
+
+#### What holds for every backfill
 
 **`requests` has to be given.** A start without it, or with more than 6,000, is refused with the reason, and no run is made.
 
@@ -393,7 +425,8 @@ The compose file takes its values from the file that `podman-compose --env-file`
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
-- **Leave four of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
+- **The engine's four names may be left out,** and are, until it is [on the server](joint.md#what-the-server-will-need).
+- **Leave four more of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
   `POROS_IMAGE`, `POROS_DBT_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
 - **`LOGFIRE_TOKEN` may be left out.** Then nothing is sent.
 - **`LOGFIRE_ENVIRONMENT` is not in it.** The compose file itself says `prod`, and the stand-in's says `dev`, so no

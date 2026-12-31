@@ -25,6 +25,7 @@ The samples named below:
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
+- **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
 ## All datasets
@@ -38,7 +39,7 @@ The samples named below:
 ### A whole-market request costs 100 call units
 
 - **Seen:** 28 and 30 Dec 2026, for bars, splits and dividends.
-- **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them.
+- **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them. A request for [news](#news) costs 5.
 - **Means:** filling history spends the allowance by the session, not by the name.
 
 ## Bars
@@ -123,13 +124,14 @@ The samples named below:
 
 - **Seen:** 28 Dec 2026, one holiday; 31 Dec 2026, the 1,041 sessions from 6 Dec 2022 to 28 Dec 2026 that the server had loaded, for the 503 codes of the S&P 500 list.
 - **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day. On 28 of the 1,041 sessions fewer than 400 of the 503 codes had a row, and on each of those none had one. Most of these files hold 1 or 2 rows, and that of 25 Dec 2026 had 3,065 when it was counted again.
-- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. The years before are not counted.
+- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. Counted later that day over all loaded days since 3 Jan 2005, for 504 codes: 54 days have no row of a member, and no day has some but under 90% of its year's usual number.
 
-### The members' prices held together in recent years
+### The members' prices held together since 2005
 
 - **Seen:** 31 Dec 2026, 925 sessions from 14 Apr 2023 to 28 Dec 2026, for the 503 codes of the S&P 500 list and SPY: 461,454 rows.
 - **Detail:** no open, high, low or close was missing, zero or negative. No high was below the low, the open or the close, and no low above the open or the close. No adjusted close was missing or zero. No code was twice in one capture. The volume was never missing or negative, zero in 2 rows, and had decimals in 3,149. About 493 to 501 of the 503 codes have a row on a session, fewer in the older years. From 6 Dec 2022 on, each of the 503 codes' rows had its session as its date.
-- **Means:** all of [silver's checks](silver.md#what-is-checked) would have passed on these years. A zero volume and one with decimals are real.
+- **The whole history:** 31 Dec 2026, over the rows of today's 504 codes, 2,504,993 rows in 5,532 sessions from 3 Jan 2005. No open, high, low or close was missing, zero or negative, no high was below the low, the open or the close, no low above the open or the close, no volume negative, and no code twice in one capture. The volume was zero in 79 rows and had decimals in 47,147. Counted by code and not by security ID, so in an old year a code can stand for [another company or one that did not exist yet](#a-row-can-stand-for-a-security-that-did-not-exist-that-day).
+- **Means:** none of [silver's checks](silver.md#what-is-checked) found anything, by code. A zero volume and one with decimals are real.
 
 ## Splits
 
@@ -188,6 +190,12 @@ The samples named below:
 - **Seen:** 30 Dec 2026, one session of December 2026, and 7 captures of 2005 to 2020 with 1,383 rows.
 - **Detail:** in the session of December 2026, `declarationDate` and `period` were null in about four rows of five, `recordDate` and `paymentDate` in about half. In the 1,383 rows, `declarationDate` was null in 282, `recordDate` in 67, `paymentDate` in 66 and `period` in 73. `period` was `Quarterly`, `Monthly`, `Other`, `Semiannual`, `Annual`, and `SemiAnnual` in 10 rows.
 - **Means:** nothing can count on any of the four being there, and one period can be written two ways.
+
+### A few rows lack a currency or have a date before 1970
+
+- **Seen:** 31 Dec 2026, the first load of the whole history on the server: 5,737 captures of dividends, and 10 of splits.
+- **Detail:** 31 captures of dividends, with 18,129 rows, were refused by the loader of 0.5.0. In them, `currency` was null in 9 rows. 41 dates had the form `YYYY-MM-DD` and a year before 1970, 8 of them before 1900, in `declarationDate`, `recordDate` and once `paymentDate`. The 77 rows of splits loaded without a refusal.
+- **Means:** a dividend's currency and dates can't be counted on. Since decision [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) such a row is loaded without the value. A date that is wrong but falls after 1970 is not caught.
 
 ## Symbol list
 
@@ -262,9 +270,59 @@ The samples named below:
 - **Detail:** 13 rows, FB to META among them, effective 2022-06-09.
 - **Means:** nothing about how complete the history is.
 
+## News
+
+### The whole market's news can be asked for without a ticker, by day
+
+- **Seen:** 31 Dec 2026, 12 requests.
+- **Detail:** `/news` answers without a ticker or a tag, also with `from`, `to`, `limit`, `offset` and `direction`. One request was charged 5 units.
+
+  | Day | Articles | Pages of 1,000 |
+  | --- | --- | --- |
+  | Monday, 28 Dec 2026 | 865 | 1 |
+  | Tuesday, 29 Dec 2026 | 1,192 | 2 |
+
+- **Means:** a day is far below the 10,000 articles that the provider's documentation gives as the most of one answer. Both days are between Christmas and New Year, and no other was counted.
+
+### Both orders give the same articles
+
+- **Seen:** 31 Dec 2026, 29 Dec 2026 alone.
+- **Detail:** newest first and in the order of entry (`direction=1`), the day had the same 1,192 articles. The two first pages of 1,000 had 808 in common, which is the fewest that two pages of 1,000 out of 1,192 can have.
+- **Means:** the two orders run opposite ways, as far as one day shows, so in the order of entry the newest comes last. The capture [counts on that](landing.md#news).
+
+### It had what the requests for single tickers had
+
+- **Seen:** 31 Dec 2026, one day of four companies, a very small sample.
+- **Detail:** AAPL's 14 articles and XOM's 4 were all in the whole market's. ZBRA and AOS had none that day. Of the 1,192 articles, 568 name a member of the S&P 500, and 280 of the 503 members are named at least once.
+- **Means:** nothing was seen to be left out. It does not show that the feed is complete.
+
+### The text is long, and there is no ID
+
+- **Seen:** 31 Dec 2026, the articles of 29 Dec 2026.
+- **Detail:** each has `content`, `date`, `link`, `sentiment`, `symbols`, `tags` and `title`. `content` has about 3,500 characters in the middle and up to 59,000. 1,000 articles are about 4.6 MB, and 1.4 MB in gzip.
+- **Means:** a day is about 1.6 MB in landing, and somewhat more with today so far. Two captures of one day can only be compared by what the articles say.
+
+### A day's articles carry times of one day in UTC
+
+- **Seen:** 31 Dec 2026, one day.
+- **Detail:** `date` comes with `+00:00`, and the day's articles ran from 00:00:00 to 23:51.
+- **Means:** `from` and `to` look like days in UTC. **That is not documented and not proven,** and nothing in Poros depends on it.
+
+### A third of the times are to the minute or coarser
+
+- **Seen:** 31 Dec 2026, the articles of 29 Dec 2026.
+- **Detail:** 393 of 1,192 have zero seconds, and one is at midnight exactly.
+- **Means:** `date` alone cannot say whether an article was known at a moment. The moment of the capture can.
+
+### There is news in 2020, and next to none far back
+
+- **Seen:** 31 Dec 2026, one company.
+- **Detail:** AAPL has 3 articles on 30 Dec 2020. Before 2016 it has a single one, of 2012, with a text of 45 characters.
+- **Means:** old days can be empty. Where the news becomes dense was not looked for.
+
 ## What silver takes for granted
 
-The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **Each was seen to hold only for 2023 to 2026.** When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
+The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **What the checks test was seen to hold from 2005 to 2026,** counted by code and not by security ID. When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
 
 - **A member has an open, a high, a low and a close above zero on each day it has a row,** also on a day without a trade.
 - **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.
@@ -273,8 +331,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 
 ## Not checked yet
 
-- **Whether silver's checks hold before April 2023,** and whether a member has a row on a holiday before December 2022.
-
+- **Whether silver's checks hold counted by security ID over the whole history.** So far it was counted [by code](#the-members-prices-held-together-since-2005).
 - **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
 - **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.
 - **Whether small companies' old splits and dividends are as complete as the big names'.**
@@ -283,3 +340,6 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**
+- **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
+- **How many articles a busy day has,** such as one in the season of quarterly reports.
+- **Which time zone the days of `/news` are in.** What was seen suggests UTC.

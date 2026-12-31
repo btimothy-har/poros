@@ -89,7 +89,13 @@ LOGGING = {
 }
 
 # `django.contrib.postgres` has the constraints of the register of security IDs.
-INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse"]
+INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse", "poros.trading"]
+
+# The API that the engine calls. `api` is its container's name in compose.yml.
+ROOT_URLCONF = "poros.project.urls"
+ALLOWED_HOSTS = ["api", "localhost", "127.0.0.1"]
+# What the engine proves itself with. Without one the API's server does not start.
+API_TOKEN = os.environ.get("POROS_API_TOKEN", "")
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TIME_ZONE = "UTC"

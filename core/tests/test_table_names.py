@@ -49,6 +49,8 @@ NEW = {
 }
 MONDAY, ARRIVED = date(2027, 1, 4), datetime(2027, 1, 5, 1, 30, tzinfo=UTC)
 RAW = ("bronze_bars", "bronze_splits", "bronze_dividends")
+# Later files change these two, which rewrites them once. The others stay as they were made.
+CHANGED = ("bronze_splits", "bronze_dividends")
 
 
 def make_old_tables(client: Client) -> None:
@@ -88,31 +90,36 @@ def rows(client: Client, name: str) -> list[tuple[Any, ...]]:
     return [tuple(row) for row in client.query(f"SELECT * FROM {name} ORDER BY code").result_rows]
 
 
-def parts(client: Client) -> list[tuple[Any, ...]]:
-    """Every part this copy has: its name, rows, the time it was written, and its folder."""
+def parts(client: Client, *names: str) -> list[tuple[Any, ...]]:
+    """Every part this copy has, or those of the named tables: its name, rows, the time it was
+    written, and its folder."""
+    named = f" AND table IN {names}" if names else ""
     found = client.query(
         "SELECT name, rows, modification_time, path FROM system.parts"
-        f" WHERE active AND startsWith(database, '{settings.TEST_DATABASE}') ORDER BY path"
+        f" WHERE active AND startsWith(database, '{settings.TEST_DATABASE}'){named} ORDER BY path"
     )
     return [tuple(row) for row in found.result_rows]
 
 
-def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_part(
+def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_bar(
     clickhouse: Client,
 ) -> None:
     make_old_tables(clickhouse)
     stopped_copy(clickhouse)
     old_rows = {name: rows(clickhouse, name) for name in RAW}
-    old_parts = parts(clickhouse)
-    assert [found[1] for found in old_parts] == [2, 2, 2]
+    assert [found[1] for found in parts(clickhouse)] == [2, 2, 2]
+    old_bars = parts(clickhouse, "bronze_bars", "daily_prices")
     daily()
     assert tables(clickhouse) == set(NEW.values())
-    assert {name: rows(clickhouse, NEW[name]) for name in RAW} == old_rows
-    assert parts(clickhouse) == old_parts
+    for name in RAW:
+        added: tuple[dict[str, str], ...] = ({},) if name in CHANGED else ()  # `untyped`.
+        assert rows(clickhouse, NEW[name]) == [(*row, *added) for row in old_rows[name]]
+    assert parts(clickhouse, "bronze_bars", "daily_prices") == old_bars
+    moved = parts(clickhouse)
     for _ in range(2):
         daily()
         assert tables(clickhouse) == set(NEW.values())
-        assert parts(clickhouse) == old_parts
+        assert parts(clickhouse) == moved
 
 
 def test_a_fresh_store_gets_the_new_tables_alone_defined_as_the_old_ones_were(
@@ -122,6 +129,8 @@ def test_a_fresh_store_gets_the_new_tables_alone_defined_as_the_old_ones_were(
     assert tables(clickhouse) == set(NEW.values())
     make_old_tables(clickhouse)
     for old, new in NEW.items():
+        if old in CHANGED:
+            continue
         defined = str(clickhouse.command(f"SHOW CREATE TABLE {new}"))
         before = str(clickhouse.command(f"SHOW CREATE TABLE {old}"))
         assert defined.replace(new, "") == before.replace(f"{settings.TEST_DATABASE}.{old}", "")
@@ -131,7 +140,7 @@ def test_a_move_that_is_cut_off_is_finished_by_the_next_run(
     clickhouse: Client, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     make_old_tables(clickhouse)
-    old_parts = parts(clickhouse)
+    old_bars = parts(clickhouse, "bronze_bars", "daily_prices")
     command = HttpClient.command
 
     def cut_off(client: HttpClient, statement: str, *arguments: Any, **options: Any) -> Any:
@@ -147,7 +156,7 @@ def test_a_move_that_is_cut_off_is_finished_by_the_next_run(
     assert tables(clickhouse) == left | {NEW["bronze_bars"], NEW["bronze_splits"]}
     daily()
     assert tables(clickhouse) == set(NEW.values())
-    assert parts(clickhouse) == old_parts
+    assert parts(clickhouse, "bronze_bars", "daily_prices") == old_bars
 
 
 def test_the_check_of_a_store_with_the_old_names_finds_its_tables(

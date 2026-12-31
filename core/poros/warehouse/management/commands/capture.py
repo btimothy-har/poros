@@ -9,12 +9,16 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.warehouse.capture.datasets import DATASETS, Dataset
-from poros.warehouse.capture.landing import Page, captures, land, land_pages
+from poros.warehouse.capture.landing import Page, captures, land, land_pages, requested_at
 from poros.warehouse.management.records import configure_logfire, recorded
 from poros.warehouse.providers import eodhd
 
 _NEW_YORK = ZoneInfo("America/New_York")
 _SATURDAY = 5
+
+
+class _DayOverLimitError(CommandError):
+    """The provider does not give all of one day. The other days can still be had."""
 
 
 class Command(BaseCommand):
@@ -35,17 +39,20 @@ class Command(BaseCommand):
             "--missing",
             action="store_true",
             help="every weekday up to yesterday in New York that has not landed, newest first, and"
-            " today's state of the datasets without a past",
+            " today's state of the datasets without a past. For news every calendar day, and today",
         )
-        weekdays = parser.add_mutually_exclusive_group()
-        weekdays.add_argument(
-            "--last", type=_count, metavar="N", help="with --missing: only the last N weekdays"
+        days = parser.add_mutually_exclusive_group()
+        days.add_argument(
+            "--last",
+            type=_count,
+            metavar="N",
+            help="with --missing: only the last N weekdays, or calendar days for news",
         )
-        weekdays.add_argument(
+        days.add_argument(
             "--before-last",
             type=_count,
             metavar="N",
-            help="with --missing: only what is older than the last N weekdays, nothing of today",
+            help="with --missing: only what is older than --last N takes, nothing of today",
         )
         parser.add_argument(
             "--job", default="by hand", help="the job that this run is, for its records in Logfire"
@@ -82,32 +89,34 @@ class Command(BaseCommand):
     ) -> None:
         """Landing is the only memory: what is missing is read from its folders each time.
 
-        `wanted` picks from the weekdays, of which the newest is the first.
+        `wanted` picks from the days that a dataset goes by, of which the newest is the first.
         """
         if settings.CAPTURE_MAX_REQUESTS is not None:
             self._requests_left = settings.CAPTURE_MAX_REQUESTS
         yesterday = today - timedelta(days=1)
         age = (yesterday - settings.CAPTURE_START).days
-        days = [yesterday - timedelta(days=back) for back in range(age + 1)]
-        weekdays = [day for day in days if day.weekday() < _SATURDAY][wanted]
-        landed = {
-            (dataset.name, capture.session)
-            for dataset in datasets
-            for capture in captures(settings.ARCHIVE_DIR, dataset)
-        }
-        with_past = [dataset for dataset in datasets if not dataset.today_only]
+        every_day = [yesterday - timedelta(days=back) for back in range(age + 1)]
+        weekdays = [day for day in every_day if day.weekday() < _SATURDAY]
+        by_weekday = [d for d in datasets if not (d.today_only or d.every_day)]
+        by_day = [dataset for dataset in datasets if dataset.every_day]
+        # What is older than the last days has nothing of today.
+        of_today = [d for d in datasets if d.today_only or d.every_day] if not wanted.start else []
         # A failure ends its own part only. A past session can still be had tomorrow, and today's
-        # state cannot, so neither may keep the other from landing.
+        # state cannot, so neither may keep the other from landing. The past that has many pages
+        # comes last, so that it cannot use up the requests that today's state needs.
         parts = [
-            [(dataset, session) for session in weekdays for dataset in with_past],
-            *([(dataset, today)] for dataset in datasets if dataset.today_only),
+            [(dataset, session) for session in weekdays[wanted] for dataset in by_weekday],
+            *([(dataset, today)] for dataset in of_today),
+            *([(dataset, session) for session in every_day[wanted]] for dataset in by_day),
         ]
+        landed = {
+            dataset.name: _landed(
+                dataset, {day for part in parts for asked, day in part if asked is dataset}, today
+            )
+            for dataset in datasets
+        }
         missing = [
-            [
-                (dataset, session)
-                for dataset, session in part
-                if (dataset.name, session) not in landed
-            ]
+            [(dataset, session) for dataset, session in part if session not in landed[dataset.name]]
             for part in parts
         ]
 
@@ -115,14 +124,20 @@ class Command(BaseCommand):
         left = run["still_missing"] = {dataset.name: due[dataset.name] for dataset in datasets}
         failures = []
         for part in missing:
-            try:
-                for dataset, session in part:
-                    if self._requests_left < 1:
-                        break
+            for dataset, session in part:
+                # Whoever may need more pages than are left is not begun, since a day is all its
+                # pages or nothing.
+                if self._requests_left < (dataset.most_pages or 1):
+                    break
+                try:
                     self._capture(dataset, session, run)
+                except _DayOverLimitError as error:
+                    failures.append(str(error))
+                except CommandError as error:
+                    failures.append(str(error))
+                    break
+                else:
                     left[dataset.name] -= 1
-            except CommandError as error:
-                failures.append(str(error))
         if failures:
             raise CommandError("; ".join(failures))
 
@@ -136,7 +151,12 @@ class Command(BaseCommand):
             if dataset.page_size is None:
                 record["bytes"] = self._fetch_and_land(dataset, session)
             else:
-                pages = self._fetch_pages(dataset, session, dataset.page_size)
+                if dataset.most_pages is None:
+                    pages = self._fetch_pages(dataset, session, dataset.page_size)
+                else:
+                    pages = self._fetch_until_not_full(
+                        dataset, session, dataset.page_size, dataset.most_pages
+                    )
                 record["bytes"] = self._land_pages(dataset, session, pages)
                 record["pages"] = len(pages)
         run["landed"] += 1
@@ -178,6 +198,26 @@ class Command(BaseCommand):
                 )
         return pages
 
+    def _fetch_until_not_full(
+        self, dataset: Dataset, session: date, size: int, most: int
+    ) -> list[Page]:
+        """Return every page of an answer without a total, or fail, as `_fetch_pages` does."""
+        pages: list[Page] = []
+        while len(pages) < most:
+            name = f"{dataset.name} for {session}, page {len(pages) + 1}"
+            page = self._fetch(dataset, dataset.params_for(session, len(pages) * size), name)
+            try:
+                rows = eodhd.listed_rows(page.content, limit=size)
+            except eodhd.EodhdError as error:
+                raise CommandError(f"{name}: {error}") from error
+            pages.append(page)
+            if rows < size:
+                return pages
+        raise _DayOverLimitError(
+            f"{dataset.name} for {session}: the day has {most * size} rows or more, the provider's"
+            " limit for one day, so it cannot be had whole"
+        )
+
     def _land_pages(self, dataset: Dataset, session: date, pages: list[Page]) -> int:
         """Return the size of all responses together."""
         capture = land_pages(settings.ARCHIVE_DIR, dataset, session, pages)
@@ -202,6 +242,24 @@ class Command(BaseCommand):
         except eodhd.EodhdError as error:
             raise CommandError(f"{name}: {error}") from error
         return Page(params, requested_at, datetime.now(UTC), content)
+
+
+def _landed(dataset: Dataset, wanted: set[date], today: date) -> set[date]:
+    """Return which of these days have landed.
+
+    A past day of a dataset that also lands today so far counts only when it was asked for after
+    that day had ended.
+    """
+    return {
+        capture.session
+        for capture in captures(settings.ARCHIVE_DIR, dataset)
+        if capture.session in wanted
+        and (
+            not dataset.every_day
+            or capture.session == today
+            or requested_at(capture).astimezone(_NEW_YORK).date() > capture.session
+        )
+    }
 
 
 def _count(text: str) -> int:

@@ -6,7 +6,7 @@ Poros is to be a fully autonomous trading and investing engine. It trades US sha
 
 - **Be fully autonomous.** Poros forms its own views, and does not only trade inside a strategy we set.
 - **Models set, code executes.** A model gives a thesis, a conviction that code turns into a size, and the entry and exit parameters. A logic-driven engine follows them.
-- **Build it up in three stages:** the frame with rules in the seats, then a Researcher that trades nothing, then theses that drive trades. Stage 1 comes next.
+- **Build it up in three stages:** a Researcher that trades nothing, then the engine that executes, then plans that drive trades. Stage 1 is being built.
 - **Run unattended and score itself honestly.** The score against SPY is what makes the results believable.
 - **Clear the bar, or say that it didn't:** at least 12 months of forward paper trading, after all costs in SGD (Singapore dollars), with a Sharpe ratio above S&P 500 buy-and-hold and a drawdown no deeper than the index. “No edge” is a valid result.
 - **Only forward results count.** Backtests and replays prove mechanics, never edge.
