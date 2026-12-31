@@ -70,7 +70,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 
 - **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
-- **v1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
+- **Stage 1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
   [24](decisions/024-raw-is-wide-and-models-are-narrow.md),
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
   [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits

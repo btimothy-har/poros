@@ -17,6 +17,8 @@ After M0 and M1 comes the engine, built up gradually. No dates are set. Stage 1 
 | 2, the Researcher | A Researcher seat alone, which writes theses and trades nothing, and is scored |
 | 3, theses trade | Theses drive trades, on paper, inside the limits |
 
+**v1** is the whole engine ready to start its forward paper trading, after stage 3.
+
 ## Stage 1 is proven when
 
 A replay of 60 past sessions gives the same checksums twice, the ledger reconciles every session and rebuilds from the event log, buy-and-hold tracks SPY within costs, always flat keeps its starting value, the random trader is scored “no edge”, the over-limit and drawdown drills pass, and 20 forward sessions have run unattended.
