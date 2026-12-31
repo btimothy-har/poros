@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Sends a version's stack to the server and has it run there, in one login:
-#   send-version.sh <version> <image> <folder with the version's files>
+#   send-version.sh <version> <image> <dbt's image, or nothing> <folder with the version's files>
 # All of the version's files go, so that no list here has to follow where they are, and beside them
 # today's switch-version.sh. Where they go, and which env file the server has, comes from the
 # environment.
 set -euo pipefail
 version=$1
 image=$2
-files=$3
+dbt_image=$3
+files=$4
 : "${DEPLOY_SSH_KEY:?}" "${DEPLOY_HOST:?}" "${DEPLOY_SSH_USER:?}" "${ENVIRONMENT_CONFIG_FILE:?}"
 
 work=$(mktemp -d)
@@ -29,7 +30,7 @@ status=0
 # the server has to say comes on stdout.
 # shellcheck disable=SC2029
 ssh "${options[@]}" "$DEPLOY_SSH_USER@$DEPLOY_HOST" \
-  "$remote $(printf '%q %q' "$version" "$image") \"\$in/version\" $(printf '%q' "$ENVIRONMENT_CONFIG_FILE")" \
+  "$remote $(printf '%q %q %q' "$version" "$image" "$dbt_image") \"\$in/version\" $(printf '%q' "$ENVIRONMENT_CONFIG_FILE")" \
   <"$work/send.tar" 2>/dev/null || status=$?
 if [ "$status" = 255 ]; then
   echo "::error::The server could not be reached, or refused the login. The reason is not shown, because this log is public."

@@ -1,4 +1,4 @@
-# The dbt image: dbt, its ClickHouse driver and the models. All of it is fetched here, and nothing
+# The dbt image: dbt, its ClickHouse driver, the models, and the script that reports a build. All of it is fetched here, and nothing
 # when it runs. It holds no address and no secret, and .containerignore lets only the files that are
 # copied here into the build.
 FROM docker.io/library/python:3.13-slim-trixie AS build
@@ -20,11 +20,13 @@ COPY --from=build /opt/dbt /opt/dbt
 COPY --from=build /opt/cache /opt/cache
 COPY dbt_project.yml profiles.yml /models/
 COPY models /models/models
+COPY reported_build.py /opt/
 # dbt looks for its driver in the cache folder. What it writes goes where any user may write.
 ENV PATH=/opt/dbt/bin:$PATH XDG_CACHE_HOME=/opt/cache \
     DO_NOT_TRACK=1 DBT_ENGINE_SEND_ANONYMOUS_USAGE_STATS=false \
     DBT_TARGET_PATH=/tmp/target DBT_LOG_PATH=/tmp/logs
 USER dbt
 WORKDIR /models
+# The daily run starts /opt/reported_build.py in its place.
 ENTRYPOINT ["dbt"]
 CMD ["build"]

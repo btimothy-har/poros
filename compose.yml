@@ -24,6 +24,7 @@ x-airflow-settings: &airflow-settings
   AIRFLOW__USAGE_DATA_COLLECTION__ENABLED: "false"
   # What airflow/dags/poros_operator.py reads
   POROS_IMAGE: ${POROS_IMAGE:-localhost/poros:dev}
+  POROS_DBT_IMAGE: ${POROS_DBT_IMAGE:-localhost/poros-dbt:dev}
   POROS_ROOT: ${POROS_ROOT:?is the env file there?}
 
 # Written here and not read from the env file, so that no machine reports as `prod` by a slip in its
@@ -167,6 +168,22 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+
+  # The same for the models: `run --rm dbt build --full-refresh` and the like. A run by hand sends no
+  # record.
+  dbt:
+    profiles: [commands]
+    image: ${POROS_DBT_IMAGE:-localhost/poros-dbt:dev}
+    build:
+      context: ./dbt
+      dockerfile: Containerfile
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    environment:
+      POROS_CLICKHOUSE_URL: http://poros:${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}@clickhouse:8123/poros
+      DO_NOT_TRACK: "1"
+    depends_on:
       clickhouse:
         condition: service_healthy
 

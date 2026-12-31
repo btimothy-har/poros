@@ -5,4 +5,5 @@
 !dbt_project.yml
 !profiles.yml
 !models
+!reported_build.py
 **/.env*

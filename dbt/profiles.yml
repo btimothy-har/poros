@@ -16,3 +16,10 @@ poros:
       # does, and `<database>_silver` with any other. core/poros/warehouse/raw/tables has the same rule.
       schema: "{% set database = env_var('POROS_CLICKHOUSE_URL') | split('/') | last %}{{ '' if database == 'poros' else database ~ '_' }}silver"
       threads: 1
+      custom_settings:
+        # How many seconds a model's or a test's query may take. ClickHouse then ends it, and the
+        # build fails with ClickHouse's code 159. It is there because a query goes on in ClickHouse
+        # when dbt is stopped. Change it together with BUILD_LIMIT and BUILD_RETRY_DELAY in
+        # airflow/dags/daily.py: the first has to have room for all queries, and the second has to
+        # be longer than this.
+        max_execution_time: 600
