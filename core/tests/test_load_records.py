@@ -75,6 +75,7 @@ def test_a_load_of_all_datasets_sends_one_record_with_what_it_added(sent: Logfir
         "job": "daily",
         "captures": {"bars": 1, "splits": 1, "dividends": 0},
         "rows": {"bars": 2, "splits": 1, "dividends": 0},
+        "untyped": {"bars": 0, "splits": 0, "dividends": 0},
         "result": "ok",
     }
 
@@ -91,6 +92,24 @@ def test_a_capture_that_cannot_be_loaded_is_in_the_record_by_its_file_and_the_re
     assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0}
     assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.splits") == 1
     assert b"own words" not in b"".join(sent.bodies())
+
+
+def test_the_record_counts_the_values_that_were_not_typed_and_the_run_ends_well(
+    archive: Path, clickhouse: Client, sent: Logfire
+) -> None:
+    row = '{"code":"AAA","exchange":"US","date":"2027-01-04","dividend":"1","unadjustedValue":"1"'
+    odd = [
+        f'{row},"currency":null}}',
+        f'{row},"currency":"USD","declarationDate":"1969-12-31"}}',
+        f'{row},"currency":"USD","recordDate":"1899-12-31"}}',
+    ]
+    landed(archive, "dividends", f"[{','.join(odd)}]", date(2027, 1, 5))
+    call_command("load")
+    found = record(sent)
+    assert (found["result"], found["rows"]["dividends"]) == ("ok", 3)
+    assert found["untyped"] == {"bars": 0, "splits": 0, "dividends": 3}
+    assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.dividends") == 3
+    assert b"1969" not in b"".join(sent.bodies())
 
 
 def test_the_record_names_ten_captures_and_counts_the_others(

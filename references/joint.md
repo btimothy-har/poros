@@ -133,6 +133,7 @@ engine's names. For the engine to run there, a later version has to bring:
 
 ## What is not settled
 
+- **When the engine is built, and when the API runs on the server.** The engine is built on this joint later.
 - **What makes an event count once.** Whoever has the engine tried again has to answer that first.
 - **How the workspace in Rust is split.** It is one package now, and the question stays in the [roadmap](../docs/roadmap.md#open-questions).
 - **An API and an engine of two versions.** Both come from one tag, and nothing checks it while they run.

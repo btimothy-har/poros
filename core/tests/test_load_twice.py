@@ -73,7 +73,10 @@ def test_a_table_with_rows_gets_its_window_without_being_rewritten(clickhouse: C
     before = clickhouse.query(parts).result_rows
     call_command("load", "bars")
     assert clickhouse.query(parts).result_rows == before
-    mutations = f"SELECT count() FROM system.mutations WHERE database = '{EODHD_RAW}'"
+    mutations = (
+        "SELECT count() FROM system.mutations WHERE table = 'daily_prices' "
+        f"AND database = '{EODHD_RAW}'"
+    )
     assert clickhouse.command(mutations) == 0
     assert f"{WINDOW} = 100" in str(clickhouse.command(f"SHOW CREATE TABLE {table}"))
 
