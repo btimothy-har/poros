@@ -1,6 +1,7 @@
-"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's parts, the
-build of the models among them."""
+"""What `poros load` reports to Logfire and prints, and the alerts over a daily run's parts and the
+builds of the models."""
 
+import shutil
 from collections.abc import Callable
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -15,13 +16,13 @@ from pytest_django.fixtures import Settings
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
 from tests.conftest import EODHD_RAW, Alert, Logfire, Provider
-from tests.test_dbt import reported_build
+from tests.test_dbt import PROJECT, reported_build
 
 MONDAY = date(2027, 1, 4)
 ARRIVED = datetime(2027, 1, 6, 1, 30, tzinfo=UTC)
 PASSWORD = "invented-password-0123"
 
-type Build = Callable[[str], int]
+type Build = Callable[..., int]
 BODIES = {
     "bars": '[{"code":"AAA","exchange_short_name":"US","date":"2027-01-04","close":1.5},'
     '{"code":"BBB","exchange_short_name":"US","date":"2027-01-04","close":2.5}]',
@@ -137,8 +138,8 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
 
 @pytest.fixture
 def build(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Settings) -> Build:
-    """Build the models as the DAG does. `settings` may have another address by then."""
-    return lambda job: reported_build(monkeypatch, tmp_path, settings, job)
+    """Build a model as its DAG does. `settings` may have another address by then."""
+    return lambda *which: reported_build(monkeypatch, tmp_path, settings, *which)
 
 
 def daily(
@@ -149,8 +150,8 @@ def daily(
     *failing: str,
     built: bool = True,
 ) -> None:
-    """Run the four commands and the build as the DAG does, of which the `failing` ones cannot end
-    well. Without `built`, the last one never starts."""
+    """Run the four commands of `daily`, and the build as the model's DAG does, of which the
+    `failing` ones cannot end well. Without `built`, the last one never starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
@@ -172,7 +173,7 @@ def daily(
     if built:
         port = 1 if "build" in failing else clickhouse["port"]
         settings.CLICKHOUSE = {**clickhouse, "port": port}
-        assert (build(job) != 0) == ("build" in failing)
+        assert (build() != 0) == ("build" in failing)
 
 
 @pytest.mark.usefixtures("clickhouse", "db")
@@ -180,14 +181,14 @@ def daily(
     ("failing", "job", "environment", "hours_ago", "found"),
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
-        pytest.param([], "daily", "prod", 27, [(0,)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(4,)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(4,)], id="only the observe failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(4,)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(4,)], id="only the load failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(4,)], id="only the build failed"),
-        pytest.param([], "backfill", "prod", 1, [(0,)], id="another job"),
-        pytest.param([], "daily", "dev", 1, [(0,)], id="elsewhere"),
+        pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
+        pytest.param(["capture"], "daily", "prod", 1, [(3, 1, 1)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(3, 1, 1)], id="only the observe failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(3, 1, 1)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(3, 1, 1)], id="only the load failed"),
+        pytest.param(["build"], "daily", "prod", 1, [(4, 0, None)], id="only the build failed"),
+        pytest.param([], "backfill", "prod", 1, [(0, 1, 1)], id="another job"),
+        pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
 )
 def test_the_alert_for_no_good_run_is_content_only_with_a_good_one_of_each_part(
@@ -199,7 +200,7 @@ def test_the_alert_for_no_good_run_is_content_only_with_a_good_one_of_each_part(
     job: str,
     environment: str,
     hours_ago: int,
-    found: list[tuple[int]],
+    found: list[tuple[int | None, ...]],
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = environment
     daily(provider, settings, build, job, *failing)
@@ -212,11 +213,39 @@ def test_the_alert_for_no_good_run_finds_something_when_no_build_was_sent(
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = "prod"
     daily(provider, settings, build, "daily", built=False)
-    assert alert("No good daily run in 26 hours", 1) == [(4,)]
+    assert alert("No good daily run in 26 hours", 1) == [(4, 0, None)]
 
 
 def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: Alert) -> None:
-    assert alert("No good daily run in 26 hours", 1) == [(0,)]
+    assert alert("No good daily run in 26 hours", 1) == [(0, 0, None)]
+
+
+@pytest.mark.usefixtures("clickhouse", "db")
+@pytest.mark.parametrize(
+    ("built", "found"),
+    [
+        pytest.param([], [(4, 1, 2)], id="its DAG never ran"),
+        pytest.param(["added"], [], id="both were built"),
+    ],
+)
+def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
+    provider: Provider,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    build: Build,
+    alert: Alert,
+    built: list[str],
+    found: list[tuple[int, ...]],
+) -> None:
+    project = tmp_path / "project"
+    shutil.copytree(PROJECT, project, ignore=shutil.ignore_patterns(".venv", "target", "logs"))
+    (project / "models" / "added.sql").write_text("SELECT 1 AS one")
+    settings.LOGFIRE_ENVIRONMENT = "prod"
+    daily(provider, settings, build, "daily", built=False)
+    for model in ["daily_prices", *built]:
+        assert reported_build(monkeypatch, tmp_path, settings, model, project) == 0
+    assert alert("No good daily run in 26 hours", 1) == found
 
 
 @pytest.mark.usefixtures("clickhouse", "db")
@@ -228,7 +257,9 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
         pytest.param(["observe"], "prod", {"observe run": "lacks 000000001"}, id="the observe"),
         pytest.param(["copy"], "prod", {"copy run": "ClickHouse failed"}, id="the copy"),
         pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
-        pytest.param(["build"], "prod", {"build run": "dbt build ended with 1"}, id="the build"),
+        pytest.param(
+            ["build"], "prod", {"build run": "daily_prices: dbt build ended with 1"}, id="the build"
+        ),
         pytest.param(["capture", "observe", "copy", "load", "build"], "dev", {}, id="elsewhere"),
     ],
 )
@@ -245,4 +276,4 @@ def test_the_alert_for_a_failed_run_finds_the_servers_part_that_failed(
     daily(provider, settings, build, "daily", *failing)
     rows = alert("A run failed", 0)
     assert [row[2] for row in rows] == list(found)
-    assert all(found[row[2]] in row[-1] for row in rows)
+    assert all(found[name] in f"{model}: {error}" for _, _, name, _, model, error in rows)

@@ -92,6 +92,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 49. [A database and a table are named for what they hold](049-a-database-is-named-for-what-it-holds.md): `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `dbt`
 - 50. [The daily run builds the models, and the build reports from inside dbt's image](050-the-build-reports-from-inside-dbts-image.md): `dbt`, `airflow`, `.github/workflows`, `.github/deploy`
 - 51. [Silver says what the provider said, is built whole, and is checked and not repaired](051-silver-is-built-whole-and-checked.md): `dbt`
+- 52. [Loading and modelling are apart, and each model has a DAG of its own](052-each-model-has-a-dag-of-its-own.md): `airflow`, `dbt`, `.github/deploy`
 
 ### The two sides and the server
 

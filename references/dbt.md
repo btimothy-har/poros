@@ -2,16 +2,20 @@
 
 dbt builds the models in ClickHouse, from [bronze](bronze.md) and [the spine](spine.md). The project is in `dbt`. It runs on
 `dbt-oss`, dbt's new engine, whose support for ClickHouse is a beta, so it is on trial
-(decision [48](decisions/048-dbt-oss-on-trial.md)). From the version after 0.5.0 on, a step of `daily` builds every model
-on the server once a day ([deploying](deploying.md#the-daily-build)), in the image that the deploy publishes as `poros-dbt`.
+(decision [48](decisions/048-dbt-oss-on-trial.md)). From the version after 0.5.0 on, each model has a DAG on
+the server that builds it when `daily` has loaded ([deploying](deploying.md#the-models-dags)), in the image that the deploy publishes as `poros-dbt`.
 
 ## Running it
 
 ```sh
 make dbt                                      # build the models in the local ClickHouse, and test them
 make dbt DBT="build --full-refresh"           # build them again from nothing
+make dbt DBT="build --select daily_prices"     # one model with its tests, as its DAG does
 make dbt DBT="compile"                        # any other command of dbt's
 ```
+
+**`dbt build` by hand still builds every model,** in the order that they need, and tests them. So does `run --rm dbt build` with the
+server's stack. It sends no record and gives no signal, so no other DAG starts after it.
 
 It needs the tables of `eodhd_raw` and `reference`, which `poros load` and `poros universe copy` make. After an update that
 renames a table, run one of the two first.
@@ -31,15 +35,27 @@ renames a table, run one of the two first.
 ## Writing a model
 
 **Whatever is in `dbt/models` is built on the server every day,** once a version with it is deployed. A model that fails, or whose test
-fails, fails the daily run and [Brian gets an email](observability.md#a-run-failed).
+fails, fails the run of its own DAG, and [Brian gets an email](observability.md#a-run-failed).
 
-- **Each query has to fit into 10 minutes on the server,** a model's build and a test's alike, and all of them together into 30.
+**A new model needs, beside its SQL file:**
+
+1. A `.yml` file of the same name, for its description and its tests.
+2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
+   are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
+   fails when a model has no line, a line no model, or the tables are not the same.
+3. A signal for each of them. Models give their own. Of the raw tables only `daily_prices` has one so far, and
+   `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
+   and nothing gives one yet.
+
+No alert changes. **With more than one signal, a DAG waits until each has come.** Models that listen to the same signal start at the same
+moment, which podman on a Mac [cannot always do](deploying.md#the-dags).
+
+- **Each query has to fit into 10 minutes on the server,** a model's build and a test's alike, and a model with all its tests into 30.
   ClickHouse ends a query at the first limit, and the build fails with its code 159. The first is `max_execution_time` in
-  `dbt/profiles.yml`, and it [belongs together](deploying.md#the-daily-build) with the step's own two in `airflow/dags/daily.py`.
+  `dbt/profiles.yml`, and it [belongs together](deploying.md#the-models-dags) with the two in `airflow/dags/models.py`.
   It also holds for `make dbt` and `--full-refresh`. **Both numbers are guesses:** nothing was measured on the server, where
   bronze has about 217 million bars. On a Mac the first model is [far below them](#how-long-a-build-takes). Measure a model that
   reads all of them.
-- **One SQL file in `dbt/models`,** with a `.yml` file of the same name for its description and its tests.
 - **Name what it reads** with `source('eodhd_raw', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
 - **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
 - **Test an ID for zero if you use a `LEFT JOIN`.** ClickHouse gives 0 and not null where nothing matched, unless
@@ -84,7 +100,7 @@ and fills the new one in its place.
 
 **A build that fails its checks has already swapped its table in.** The command ends with 1, and the table with the bad rows
 stays until a build passes. So whoever reads silver has to know that its last build passed. On the server
-that is the task `build` of `daily`, and a failed one [fails the run](deploying.md#the-daily-build).
+that is the last run of the DAG [`market_data.daily_prices`](deploying.md#the-models-dags). It gives its signal only when the build passed.
 
 ### How long a build takes
 
@@ -147,7 +163,7 @@ LIMIT 5
 | A day captured twice has one row, only members on their days have any, and a row goes when the register takes it back | The same |
 | Each check fails the build on its bad row | The same |
 | A build sends one record, also a failed one, and nothing that is secret | The same |
-| The image builds the model with nothing but ClickHouse in reach, also as the daily run starts it | `dbt/tests/offline.sh`, in the job `image` |
+| The image builds the model with nothing but ClickHouse in reach, also as the model's DAG starts it | `dbt/tests/offline.sh`, in the job `image` |
 
 ```sh
 podman build --tag localhost/poros-dbt:dev dbt && dbt/tests/offline.sh localhost/poros-dbt:dev

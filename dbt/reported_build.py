@@ -1,4 +1,5 @@
-"""Run `dbt build`, and send one record of it to Logfire: what the daily run starts in dbt's image.
+"""Build one model with its checks, and send one record of it to Logfire: what a model's DAG starts
+in dbt's image, as `reported_build.py <model> <the DAG's name>`.
 
 The record is of the same kind as those of Poros's own commands, which this image does not have. So
 the set-up below repeats that of `core/poros/warehouse/management/records.py`, and a change to one
@@ -39,13 +40,21 @@ def configure_logfire() -> None:
     )
 
 
-def dbt_build() -> tuple[int, list[dict[str, Any]]]:
-    """How dbt ended, and what it says of each model and test. It never gets Logfire's token."""
-    results = Path(os.environ.get("DBT_TARGET_PATH", "target")) / "run_results.json"
-    results.unlink(missing_ok=True)  # An older build's must not be taken for this one's.
+def dbt_build(model: str) -> tuple[int, list[dict[str, Any]], int | None]:
+    """How dbt ended, what it says of the model and each test, and how many models the whole project
+    has, if it came so far. dbt never gets Logfire's token."""
+    target = Path(os.environ.get("DBT_TARGET_PATH", "target"))
+    results, manifest = target / "run_results.json", target / "manifest.json"
+    for older in (results, manifest):  # An older build's must not be taken for this one's.
+        older.unlink(missing_ok=True)
     environment = {name: value for name, value in os.environ.items() if name != "LOGFIRE_TOKEN"}
-    ended = subprocess.run(["dbt", "build"], env=environment, check=False).returncode
-    return ended, json.loads(results.read_text())["results"] if results.exists() else []
+    command = ["dbt", "build", "--select", model]
+    ended = subprocess.run(command, env=environment, check=False).returncode
+    models = None
+    if manifest.exists():
+        nodes = json.loads(manifest.read_text())["nodes"].values()
+        models = sum(node["resource_type"] == "model" for node in nodes)
+    return ended, json.loads(results.read_text())["results"] if results.exists() else [], models
 
 
 def why(result: dict[str, Any]) -> str:
@@ -61,7 +70,7 @@ def why(result: dict[str, Any]) -> str:
 
 
 def what_failed(ended: int, results: list[dict[str, Any]]) -> str:
-    """The models and tests that failed, by their names in the project."""
+    """The model and the tests that failed, by their names in the project."""
     # A `unique_id` is `model.poros.<name>`, or `test.poros.<name>.<hash>`.
     failed = [
         f"{result['unique_id'].split('.')[2]} ({why(result)})"
@@ -73,16 +82,22 @@ def what_failed(ended: int, results: list[dict[str, Any]]) -> str:
     return f"dbt build ended with {ended}: {named}{more}"
 
 
-def main(job: str) -> int:
+def main(model: str, job: str = "by hand") -> int:
     configure_logfire()
     started = time.monotonic()
-    fields: dict[str, Any] = {"job": job, "result": "failed"}
+    fields: dict[str, Any] = {"job": job, "model": model, "result": "failed"}
     try:
-        ended, results = dbt_build()
+        ended, results, models = dbt_build(model)
+        if models is not None:
+            fields["models"] = models
         fields["good"] = Counter(
             result["unique_id"].split(".")[0] for result in results if result["status"] in GOOD
         )
-        if ended == 0:
+        if ended == 0 and fields["good"]["model"] == 0:
+            # dbt takes a name that it does not know for no work, and ends well.
+            ended = 1
+            fields["error"] = "dbt built no model of this name"
+        elif ended == 0:
             fields["result"] = "ok"
         else:
             fields["error"] = what_failed(ended, results)
@@ -96,4 +111,4 @@ def main(job: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "by hand"))
+    sys.exit(main(*sys.argv[1:]))

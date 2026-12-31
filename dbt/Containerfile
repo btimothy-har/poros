@@ -28,6 +28,6 @@ ENV PATH=/opt/dbt/bin:$PATH XDG_CACHE_HOME=/opt/cache \
     DBT_TARGET_PATH=/tmp/target DBT_LOG_PATH=/tmp/logs
 USER dbt
 WORKDIR /models
-# The daily run starts /opt/reported_build.py in its place.
+# A model's DAG starts /opt/reported_build.py in its place.
 ENTRYPOINT ["dbt"]
 CMD ["build"]

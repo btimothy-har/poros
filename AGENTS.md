@@ -19,7 +19,8 @@ The top level lists the parts of Poros. So far they are `core`, the Python side,
 stack that runs both on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
-once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and last it builds dbt's models there. The register of security IDs is filled by a command, from the landed ID mapping.
+once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
+starts when what it reads was loaded. The register of security IDs is filled by a command, from the landed ID mapping.
 And it has named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
@@ -34,13 +35,13 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
-| `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that reports a daily build. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
-| `airflow` | Airflow's DAGs, and the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass |
+| `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
+| `airflow` | Airflow's DAGs: `daily`, `backfill`, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
 **How a session's prices get from the provider to a seat.** It is built as far as silver, which has
-the daily prices alone, and the rest is the design. The daily run builds silver from the version after 0.5.0 on:
+the daily prices alone, and the rest is the design. The server builds silver from the version after 0.5.0 on:
 
 ```text
 core/poros/warehouse/management   a command starts it
@@ -69,7 +70,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   is there. How a table is named is decision [49](references/decisions/049-a-database-is-named-for-what-it-holds.md).
 - **A table in Postgres, or a change to one:** the model in its folder, its name in `core/poros/warehouse/models.py`, and a new
   migration from `poros makemigrations`. A migration that has been merged is never edited.
-- **A dbt model:** `dbt/models`, with its tests and its description beside it, as in `references/dbt.md`.
+- **A dbt model:** `dbt/models`, with its tests and its description beside it, and a line in
+  `airflow/dags/models.py`, which gives it a DAG, as in `references/dbt.md`.
 - **Another universe, or a newer list of one:** a member file in `core/poros/warehouse/universe/lists`, with its source, as in
   `references/universe.md`. No code names a universe.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also

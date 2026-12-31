@@ -19,14 +19,14 @@ refused, and so is anything that is not an existing `v` tag.
 What a run does:
 
 1. **Builds the two images** from the tag and publishes them: Poros's as `ghcr.io/btimothy-har/poros:<tag>`, and dbt's as
-   `ghcr.io/btimothy-har/poros-dbt:<tag>`. One that is published already is used as it is. A tag from before dbt was in
-   `daily` (`v0.5.0` and older) has only the first.
+   `ghcr.io/btimothy-har/poros-dbt:<tag>`. One that is published already is used as it is. A tag from before dbt was on
+   the server (`v0.5.0` and older) has only the first.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
    settings, the models and the DAGs are checked in a container each, with a limit of 10 minutes.
 4. **Stops the old version,** and with it a capture, an observe, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
-   landed, observed, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again.
+   landed, observed, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again. A signal that no model's DAG has taken yet is kept.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -52,7 +52,7 @@ unless `podman info` says `Supports shifting: true`. It keeps the copy, so later
 | Postgres and ClickHouse | 3 and 2 seconds |
 
 **dbt's copy falls into the deploy,** because the check of the models is the first start of its image. Without that check it
-would fall into the first `daily`.
+would fall into the first build of a model.
 
 The first real deploy failed on this. The check's limit was 2 minutes then, which left Airflow under 4 seconds, and the
 run said that Airflow could not read the daily run. Started again, it passed that check in 11 seconds. Now a check that
@@ -105,7 +105,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
 7. **Run the deploy.** GitHub may start a new package as private. Then the first run stops after publishing, before it
    touches the server, and names the package. Open `poros` or `poros-dbt` on GitHub, **Package settings**, **Change
    visibility**, **Public**, and run the deploy again. The images hold only what is in this repository. A server that ran
-   before dbt was in `daily` meets this once more, for `poros-dbt`.
+   before dbt was on it meets this once more, for `poros-dbt`.
 8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
    24 minutes after 08:00 in New York, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or
    wait for the next 08:00.
@@ -146,7 +146,7 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | Container | Image | What it does |
 | --- | --- | --- |
 | `postgres` | Postgres | Poros's database, and beside it Airflow's, with a user that cannot open Poros's |
-| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads, [the spine](spine.md), which it copies, and [the models](dbt.md), which it builds |
+| `clickhouse` | ClickHouse | [Bronze](bronze.md), which `daily` loads, [the spine](spine.md), which it copies, and [the models](dbt.md), which their own DAGs build |
 | `airflow-api` | Airflow 3.4.1, the official image | Airflow's screen, and the API that its other two containers report to. It migrates Airflow's database when it starts |
 | `airflow-scheduler` | The same | Starts the runs, and holds each task while it runs |
 | `airflow-dag-processor` | The same | Reads the DAGs' files |
@@ -161,10 +161,11 @@ triggerer.
 
 ## The DAGs
 
-Each has a task `capture`, which starts a container of the Poros image that runs `poros capture`
-([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `copy`, [the same](#the-daily-copy), a task `load`, [the same](#the-daily-load), and last a task `build`,
-[the same](#the-daily-build). Both DAGs are switched on from the start, and only `daily` ever starts by itself.
+`daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
+`poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
+then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
+has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. All DAGs are switched on from the start, and only
+`backfill` never starts by itself. This table is of the first two:
 
 | | `daily` | `backfill` |
 | --- | --- | --- |
@@ -173,15 +174,15 @@ then a task `copy`, [the same](#the-daily-copy), a task `load`, [the same](#the-
 | Datasets | All six | One: bars, unless the start names another |
 | Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
-| After a failure | Each task is tried twice more, 5 minutes apart, and the build 11 | Never tried again |
+| After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request |
-| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load`, then `poros-build` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
-- **The two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
+- **These two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
   don't overlap. The one exception is a `daily` that runs past midnight in New York, when the 10 weekdays move on: a
   backfill started in those minutes could fetch the oldest of its sessions too.
-- **Neither runs twice at once:** Airflow allows one run of each at a time, and the containers' names are fixed, so Podman
+- **No DAG runs twice at once,** a model's neither: Airflow allows one run of each at a time, and the containers' names are fixed, so Podman
   refuses a second one.
 - **Started in the very same moment, one of the two can fail at once,** before any request. On a Mac, podman could not
   always start two such containers together, with errors of `crun` such as `` mount `devpts` ``. Half a second apart, it
@@ -239,9 +240,11 @@ dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks 
 
 - **It runs when `capture`, `observe` and `copy` have ended with all their tries, well or not.** It never touches what the capture
   landed.
-- **The run ends as failed when any of the five failed.** A sixth task, `all_ended_well`, sees to that. It does nothing,
-  and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good build would count as a
+- **The run ends as failed when any of the four failed.** A fifth task, `all_ended_well`, sees to that. It does nothing,
+  and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
+- **When it ended well it gives the signal `eodhd_raw.daily_prices`,** also when there was nothing new to load, and the models
+  that read the raw prices [are built](#the-models-dags). After a load that failed, none is.
 - **A failed or stopped load is tried again alone,** and goes on from what is loaded.
 - **There is no time limit.** One could only cut off a healthy first load. A ClickHouse that stops answering ends the load
   after 5 minutes, and the alert for [no good daily run](observability.md#no-good-daily-run-in-26-hours) covers a run that
@@ -249,33 +252,51 @@ dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks 
 - **Don't start a load by hand around 08:00.** While it runs, the one of `daily` is [refused](bronze.md#loading) and fails.
 - **When only the scheduler's container stops, the load runs on.** Its next try is refused while it does.
 
-### The daily build
+### The models' DAGs
 
-The task `build` runs `dbt build` in dbt's own image: every model in `dbt/models`, and their tests ([dbt](dbt.md)). A small
-script in that image, [`dbt/reported_build.py`](../dbt/reported_build.py), starts dbt and then
-[reports the run](observability.md#by-build). Why it is like this: decision
-[50](decisions/050-the-build-reports-from-inside-dbts-image.md).
+Each dbt model has a DAG of its own, named for its table. So far there is one, `market_data.daily_prices`. They all come from
+the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
+[52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
-- **It runs when `load` has ended with all its tries, well or not,** and builds from what ClickHouse holds.
-- **A failed model or a failed test of dbt's fails the run.** dbt tests after it has written, so a model whose test failed
-  [holds the rows](dbt.md#what-is-odd-about-the-new-engine) that the test found.
-- **While no security is admitted,** it ends well and the models are empty.
+A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.md), in dbt's own image, in a container such as
+`poros-build-daily_prices`. A small script in that image, [`dbt/reported_build.py`](../dbt/reported_build.py), starts dbt and then
+[reports the run](observability.md#by-build).
+
+- **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily`'s load gives `eodhd_raw.daily_prices`, and a model's DAG
+  gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
+  when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
+- **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:
+
+  ```sh
+  podman exec poros-server_airflow-scheduler_1 airflow dags trigger market_data.daily_prices
+  ```
+
+- **A DAG that is switched off (paused) loses the signals of that time,** and does not make up for them when it is on again. So after
+  you switch one on, start it by hand, or its table stays old until the next day's load. While it is off, "No good daily run in 26
+  hours" [fires](observability.md#no-good-daily-run-in-26-hours).
+- **A signal that comes during a run waits,** and starts a run of its own afterwards. One that nobody has taken yet when a deploy stops
+  the scheduler is kept, and starts a run once it is back.
+- **The tables in `reference` give no signal,** because `copy` fills them just before the load. When only the copy failed, the model is
+  built from the last good one. When the load failed, no model is built that day, even if the copy brought something new.
+- **A failed model or a failed check fails this run and not `daily`'s.** dbt checks after it has written, so a model whose check failed
+  [holds the rows](dbt.md#what-is-odd-about-the-new-engine) that the check found.
+- **While no security is admitted,** it ends well and the model is empty.
 - **It gets ClickHouse's address, Logfire's settings and `DO_NOT_TRACK`,** and nothing else. dbt itself does not get
   Logfire's token.
-- **Three limits belong together,** and whoever changes one looks at the other two:
+- **Three limits belong together,** the same for every model, and whoever changes one looks at the other two:
 
   | Limit | Now | Where |
   | --- | --- | --- |
-  | One query of a model or a test | 10 minutes, `max_execution_time` | [`dbt/profiles.yml`](../dbt/profiles.yml) |
-  | One try, all models and tests together | 30 minutes, `BUILD_LIMIT` | [`airflow/dags/daily.py`](../airflow/dags/daily.py) |
-  | The wait before a retry | 11 minutes, `BUILD_RETRY_DELAY` | The same |
+  | One query of a model or a check | 10 minutes, `max_execution_time` | [`dbt/profiles.yml`](../dbt/profiles.yml) |
+  | One try, a model and all its checks | 30 minutes, `BUILD_LIMIT` | [`airflow/dags/models.py`](../airflow/dags/models.py) |
+  | The wait before a retry, of which there are two | 11 minutes, `BUILD_RETRY_DELAY` | The same |
 
 - **A query over its limit is ended by ClickHouse, and the build fails with a reason:** "A run failed" says
   `<model> (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)`. **A try over its limit is stopped without a record,** and only
   "No good daily run in 26 hours" tells of it.
 - **The wait is longer than a query's limit on purpose.** ClickHouse goes on with a query whose client is gone, as seen with an
   insert on ClickHouse 26.8. A build beside it could add the same rows again.
-- **A retry repeats every model and every test.**
 - **Not measured:** how long a build takes on the server. [On a Mac](dbt.md#how-long-a-build-takes) it was seconds, and the same page has
   the query to run after the first real build.
 
@@ -420,7 +441,7 @@ stack() { podman-compose --env-file var/server.env -f compose.yml -f core/tests/
 
 stack --profile commands build                                                    # build the two images
 stack up --detach --wait                                                          # start everything
-podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now
+podman exec poros-server_airflow-scheduler_1 airflow dags trigger daily           # a run now, and the models after it
 podman exec poros-server_airflow-scheduler_1 airflow dags trigger backfill --conf '{"requests": 20}'
 stack --profile commands run --rm poros migrate                                   # a one-off command
 stack down                                                                        # stop. The root folder stays
