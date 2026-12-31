@@ -1,6 +1,6 @@
 -- Which security a code surely is, for a row that arrived between two moments. `references/spine.md`
 -- describes it. The window drops an insert that arrives twice, as in the bronze tables.
-CREATE TABLE IF NOT EXISTS spine_code
+CREATE TABLE IF NOT EXISTS {reference:Identifier}.security_codes
 (
     code String,
     security_id Int64,

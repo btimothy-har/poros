@@ -1,8 +1,13 @@
 # What the models read and dbt does not make: references/bronze.md and references/spine.md.
+# A layer's database is named as the models' own, with the layer in place of the last six letters,
+# `silver`.
 sources:
-  - name: warehouse
-    schema: "{{ target.schema }}"
+  - name: bronze
+    schema: "{{ target.schema[:-6] }}bronze"
     tables:
-      - name: bronze_bars
-      - name: spine_code
-      - name: spine_member
+      - name: daily_prices
+  - name: reference
+    schema: "{{ target.schema[:-6] }}reference"
+    tables:
+      - name: security_codes
+      - name: universe_members

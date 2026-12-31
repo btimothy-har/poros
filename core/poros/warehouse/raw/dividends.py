@@ -1,4 +1,4 @@
-"""Dividends, from landing into `bronze_dividends`, with nothing removed and nothing corrected."""
+"""Dividends, from landing into `bronze.dividends`, with nothing removed and nothing corrected."""
 
 from poros.warehouse.raw.loading import (
     Table,
@@ -10,7 +10,7 @@ from poros.warehouse.raw.loading import (
 )
 
 TABLE = Table(
-    "bronze_dividends",
+    "dividends",
     {
         "code": text,
         "exchange": text,

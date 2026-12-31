@@ -12,7 +12,9 @@ poros:
       password: "{{ env_var('POROS_CLICKHOUSE_URL') | split('@') | first | split(':') | last }}"
       host: "{{ env_var('POROS_CLICKHOUSE_URL') | split('@') | last | split(':') | first }}"
       port: "{{ env_var('POROS_CLICKHOUSE_URL') | split(':') | last | split('/') | first | as_number }}"
-      schema: "{{ env_var('POROS_CLICKHOUSE_URL') | split('/') | last }}"
+      # The models' database: `silver` when the address names the database `poros`, as the server's
+      # does, and `<database>_silver` with any other. core/poros/warehouse/raw/tables has the same rule.
+      schema: "{% set database = env_var('POROS_CLICKHOUSE_URL') | split('/') | last %}{{ '' if database == 'poros' else database ~ '_' }}silver"
       threads: 1
       custom_settings:
         # How many seconds a model's or a test's query may take. ClickHouse then ends it, and the

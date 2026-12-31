@@ -27,13 +27,17 @@ from poros.warehouse.identity.register import (
 from poros.warehouse.raw.tables import create_tables
 from poros.warehouse.universe import copying
 from poros.warehouse.universe.models import Member, Sector, Universe
-from tests.conftest import Logfire
+from tests.conftest import BRONZE, REFERENCE, Logfire
 from tests.test_identity import HOUR, day, see
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("archive")]
 
 SPINE = Path(__file__).parents[2] / "references" / "spine.md"
-MEMBERS, SECTORS = re.findall(r"```sql\n(.+?)```", SPINE.read_text(), re.DOTALL)
+MEMBERS, SECTORS = (
+    query.replace("bronze.", f"{BRONZE}.").replace("reference.", f"{REFERENCE}.")
+    for query in re.findall(r"```sql\n(.+?)```", SPINE.read_text(), re.DOTALL)
+)
+TABLES = ("security_codes", "universe_members", "security_sectors")
 PASSWORD = "invented-password-0123"
 LONG_AGO = date(2015, 6, 1)
 
@@ -48,18 +52,20 @@ def add_bars(client: Client, *bars: tuple[str, date, datetime]) -> None:
     """Each is a code, the row's date and its arrival. The session is another day than the date."""
     create_tables(client)
     client.insert(
-        "bronze_bars",
+        f"{BRONZE}.daily_prices",
         [(date(2026, 3, 1), arrived, code, "US", on) for code, on, arrived in bars],
         column_names=("session", "arrived_at", "code", "exchange_short_name", "date"),
     )
 
 
 def table(client: Client, name: str) -> list[tuple[Any, ...]]:
-    return sorted(tuple(row) for row in client.query(f"SELECT * FROM {name}").result_rows)
+    return sorted(
+        tuple(row) for row in client.query(f"SELECT * FROM {REFERENCE}.{name}").result_rows
+    )
 
 
 def everything(client: Client) -> dict[str, list[tuple[Any, ...]]]:
-    return {name: table(client, name) for name in ("spine_code", "spine_member", "spine_sector")}
+    return {name: table(client, name) for name in TABLES}
 
 
 def join(universe: str, security_id: int, since: date, until: date | None = None) -> None:
@@ -209,10 +215,12 @@ def test_a_member_is_in_its_universe_for_its_own_days_and_the_benchmark_in_none(
 
     assert members("sp-500") == [(DAYS[0], 1), (DAYS[1], 2), (DAYS[2], 2)]
     assert members("tens") == [(DAYS[0], 1), (DAYS[1], 1), (DAYS[2], 1)]
-    resolved = clickhouse.query(MEMBERS[: MEMBERS.index("JOIN spine_member")]).result_rows
+    resolved = clickhouse.query(
+        MEMBERS[: MEMBERS.index(f"JOIN {REFERENCE}.universe_members")]
+    ).result_rows
     assert sorted(row[1] for row in resolved) == [1, 1, 1, 2, 2, 2, 3, 3, 3]
     # A day before 1970, which a Date cannot hold, is as it was in Postgres.
-    assert table(clickhouse, "spine_member")[0][2] == date(1957, 3, 4)
+    assert table(clickhouse, "universe_members")[0][2] == date(1957, 3, 4)
 
 
 def test_the_sector_is_that_of_the_day_and_empty_before_the_first(clickhouse: Client) -> None:
@@ -229,8 +237,10 @@ def test_the_sector_is_that_of_the_day_and_empty_before_the_first(clickhouse: Cl
 
 
 def test_with_nothing_admitted_the_tables_are_there_and_empty(clickhouse: Client) -> None:
-    assert copy() == "spine_code: 0 rows\nspine_member: 0 rows\nspine_sector: 0 rows\n"
-    assert everything(clickhouse) == {"spine_code": [], "spine_member": [], "spine_sector": []}
+    assert copy() == (
+        "security_codes: 0 rows\nuniverse_members: 0 rows\nsecurity_sectors: 0 rows\n"
+    )
+    assert everything(clickhouse) == dict.fromkeys(TABLES, [])
 
 
 def test_a_copy_with_nothing_new_leaves_the_same_and_nothing_beside(clickhouse: Client) -> None:
@@ -240,17 +250,17 @@ def test_a_copy_with_nothing_new_leaves_the_same_and_nothing_beside(clickhouse: 
     assert [len(rows) for rows in before.values()] == [3, 3, 2]
     copy()
     assert everything(clickhouse) == before
-    tables = {row[0] for row in clickhouse.query("SHOW TABLES").result_rows}
-    assert {name for name in tables if name.startswith("spine")} == set(before)
+    tables = {row[0] for row in clickhouse.query(f"SHOW TABLES FROM {REFERENCE}").result_rows}
+    assert tables == set(TABLES)
 
 
 def test_a_table_is_emptied_when_the_only_security_falls_in_doubt(clickhouse: Client) -> None:
     admit("AAA", figi="FIGI-A", cik=None, at=day(1))
     copy()
-    assert len(table(clickhouse, "spine_code")) == 1
+    assert len(table(clickhouse, "security_codes")) == 1
     see(day(1), ("NEWX", "FIGI-A"))
     copy()
-    assert table(clickhouse, "spine_code") == []
+    assert table(clickhouse, "security_codes") == []
 
 
 def test_a_copy_that_is_stopped_leaves_the_tables_as_they_were_and_the_next_goes_through(
@@ -264,7 +274,7 @@ def test_a_copy_that_is_stopped_leaves_the_tables_as_they_were_and_the_next_goes
     insert = HttpClient.insert
 
     def stopped(client: HttpClient, name: str, *arguments: Any, **options: Any) -> Any:
-        if name == "spine_sector_new":  # The last of the three.
+        if "security_sectors_new" in name:  # The last of the three.
             raise KeyboardInterrupt
         return insert(client, name, *arguments, **options)
 
@@ -290,7 +300,7 @@ def test_a_second_copy_at_the_same_time_is_refused(clickhouse: Client) -> None:
         other.execute("SELECT pg_advisory_xact_lock(%s)", [copying._LOCK])
         with pytest.raises(CommandError, match="another copy is running"):
             copy()
-    assert clickhouse.query("SHOW TABLES").result_rows == []
+    assert clickhouse.command(f"EXISTS DATABASE {REFERENCE}") == 0
 
 
 def test_the_record_has_the_rows_of_each_table_and_no_figi_or_cik_leaves_postgres(
@@ -304,7 +314,7 @@ def test_the_record_has_the_rows_of_each_table_and_no_figi_or_cik_leaves_postgre
         "name": "copy run",
         "job": "daily",
         "result": "ok",
-        "rows": {"spine_code": 3, "spine_member": 3, "spine_sector": 2},
+        "rows": {"security_codes": 3, "universe_members": 3, "security_sectors": 2},
     }
     left = f"{everything(clickhouse)}{b''.join(sent.bodies())!r}"
     assert "FIGI" not in left

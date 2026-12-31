@@ -12,7 +12,7 @@ put `v0.3.0` on the server on 30 December 2026, [at the second try](#the-first-s
 gh workflow run deploy.yml --ref main -f version=v0.3.0
 ```
 
-**Going back is the same,** with the older tag. The workflow and [`.github/deploy/switch-version.sh`](../.github/deploy/switch-version.sh)
+**Going back is the same,** with the older tag. To 0.5.0 and before, [read this first](#going-back-to-050). The workflow and [`.github/deploy/switch-version.sh`](../.github/deploy/switch-version.sh)
 always come from `main`, and the image and the stack's files from the tag. A tag from before the stack (`v0.2.0` and older) is
 refused, and so is anything that is not an existing `v` tag.
 
@@ -23,7 +23,7 @@ What a run does:
    `daily` (`v0.5.0` and older) has only the first.
 2. **Joins the tailnet** and sends the tag's files to the server, in one login as the app's account.
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
-   version can use the rest, that every image is there, and that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
+   version can use the rest, that every image is there, that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
    settings, the models and the DAGs are checked in a container each, with a limit of 10 minutes.
 4. **Stops the old version,** and with it a capture, an observe, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
    landed, observed, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again.
@@ -300,6 +300,21 @@ Measured on a Mac on 30 December 2026, with invented rows:
 
 - **Scaled up from that:** 5,700 full sessions take about 48 minutes on that Mac.
 - **Not measured:** the server's speed and disk, and how ClickHouse merges at the full size.
+
+### Going back to 0.5.0
+
+From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-the-layer-is-the-database.md). The first `copy` of
+`daily` renames them, or whichever command comes first. **0.5.0 knows only the old names.** When it is deployed again:
+
+- **Its first `daily` makes empty tables under the old names,** in the database `poros`, copies the codes and members, and
+  **loads the whole history again.** That takes the time and the disk of [a first load](#the-first-load), beside what is there.
+- **The new tables stay as they were,** with all their rows, and grow old.
+- **Coming forward again,** the new tables are used as before, and the load adds what has landed since. The old ones are left
+  alone, because both names exist. Drop them by hand once nobody needs them, and before you ever drop a new one, or the old one
+  is renamed into its place. They are `poros.bronze_bars`,
+  `poros.bronze_splits`, `poros.bronze_dividends`, `poros.spine_code`, `poros.spine_member` and `poros.spine_sector`.
+
+Tried on a Mac with 200,020 invented rows and the code of 0.5.0. There is no command that takes the new names back.
 
 ### What a daily run costs
 

@@ -14,7 +14,7 @@ It loads every landed capture that the dataset's table does not hold yet, the ol
 - **Run again, it adds nothing.** The table is the only record of what is loaded: a capture whose session and arrival are in it is not opened again. A run that stopped halfway is carried on by the next one.
 - **A capture goes in whole or not at all,** in one insert.
 - **One load at a time.** Two at once would both add what is missing. So a load takes a lock on the archive's folder, and a second one stops at once with `another load is running, so this one did nothing`. The lock leaves no file and is gone when its load ends, however it ends. **It only works when both loads see the same folder on the same machine.** Two machines that load into one ClickHouse are not kept apart.
-- **To rebuild,** drop the table and load again.
+- **To rebuild,** empty the table with `TRUNCATE TABLE` and load again. A table that was dropped comes back too, but not always empty: where an older version left one under the old name ([going back](deploying.md#going-back-to-050)), that one is renamed into its place.
 - **An answer of `[]` has no rows,** and is no failure. It leaves no trace in the table, so each run reads it again. That is cheap: on 30 December 2026, reading, checking and parsing 2,000 invented empty captures took 0.1 seconds on a Mac, with a warm cache. The server's disk was not measured.
 - **An insert that is sent twice goes in once.** ClickHouse's client sends an insert again by itself when the connection closes before the answer, even when the first one had gone in. So each table remembers its last 100 inserts, and one with the same rows as one of those adds nothing (decision [46](decisions/046-bronze-drops-an-insert-that-comes-twice.md)). Two captures never have the same rows, since every row carries its capture's `session` and `arrived_at`, so a session captured twice is still there twice.
 - **After you delete rows by hand, a load may say it added them and not have.** See [after a delete by hand](#after-a-delete-by-hand) before you do.
@@ -56,9 +56,9 @@ uv run --project core --env-file .env poros load --check          # all three da
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
-It counts each capture's rows in its table and in its file, and loads and changes nothing. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
+It counts each capture's rows in its table and in its file, and loads nothing and changes no row. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
 
-- **`… 2000 rows in bronze_bars, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
+- **`… 2000 rows in bronze.daily_prices, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
 - **`… not checked, …`** means there is nothing to compare with: the capture's file is missing from the archive that the command reads, or cannot be read. First see that `POROS_ARCHIVE_DIR` is the archive that was loaded.
 
 It fails when there is either.
@@ -69,8 +69,8 @@ A table goes on remembering an insert after its rows are deleted. So the next lo
 
 ```sql
 -- arrived_at is in UTC, as the check prints it.
-DELETE FROM bronze_bars WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
-ALTER TABLE bronze_bars MODIFY SETTING non_replicated_deduplication_window = 0;
+DELETE FROM bronze.daily_prices WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
+ALTER TABLE bronze.daily_prices MODIFY SETTING non_replicated_deduplication_window = 0;
 ```
 
 ```sh
@@ -81,7 +81,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-One table for each dataset, with one row for each row of each capture. All three begin with the capture:
+They are in the database `bronze`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other two have their own names. Each has one row for each row of each capture. All three begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -95,7 +95,7 @@ Then come the provider's fields, under its own names.
 - **The `date` in a row need not be the session.**
 - **A number's value is exact, not its spelling:** `12.3400` reads back as `12.34`.
 
-### `bronze_bars`
+### `bronze.daily_prices`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Then come the provider's fields, under its own names.
 
 A zero, a negative number or a missing close is no error here. What real files hold is in [data quality](data-quality.md#bars).
 
-### `bronze_splits`
+### `bronze.splits`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `date` | `Date` | The date in the row |
 | `split` | `String` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
 
-### `bronze_dividends`
+### `bronze.dividends`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -129,10 +129,15 @@ A zero, a negative number or a missing close is no error here. What real files h
 
 ## How the tables are defined
 
-By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are [the spine's](spine.md#the-tables). Every load and every copy of the spine runs them all, in order, and so do the tests, through the command. So:
+By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are those of [the reference tables](spine.md#the-tables). Every load and every copy of the reference tables runs them all, in order, and so do the tests, through the command. So:
 
 - **Each file has to be safe to run again,** as `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` are.
-- **A file that has been merged is never edited,** since a table that is already there would not change. A change is the next file.
+- **What a merged file defines is never edited,** since a table that is already there would not change. A change is the next file.
+- **Only a table's name is changed in the files themselves,** together with a line in `_MOVED` in `__init__.py` beside them, from the old name to the new. A store that has the table under its old name gets it renamed before the files run, so they find it there.
+
+**A rename rewrites no row,** whatever the table's size: ClickHouse moves the table as it is, and it goes on remembering its last inserts. It happens in the first load, copy or `load --check` of the new version, and nobody has to do anything. A run that is cut off between two tables is finished by the next. When a table is there under both names, an older version ran in between, and the old one is left alone ([going back](deploying.md#going-back-to-050)).
+
+**The files name the databases as `{bronze:Identifier}` and `{reference:Identifier}`,** which ClickHouse fills in. On the server they are `bronze` and `reference`. [Any other address](testing.md#the-databases-in-clickhouse) gives longer names. How a table gets its name is decision [49](decisions/049-the-layer-is-the-database.md).
 
 ## The code
 

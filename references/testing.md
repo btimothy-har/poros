@@ -19,10 +19,24 @@ The tests of the models run dbt from an environment of its own, which uv makes t
 - **The versions of the stores** are in `compose.stores.yml`, `compose.yml` and `.github/workflows/check.yml`. Change all
   three together.
 
+### The databases in ClickHouse
+
+**The database in `POROS_CLICKHOUSE_URL` decides what the layers' databases are called,** for `poros`, for the numbered SQL files
+and for dbt alike:
+
+| The address names | The layers are |
+| --- | --- |
+| `poros`, as on the server | `bronze`, `reference`, `silver` |
+| Any other, such as a copy's `test_poros_0123456789ab` | `test_poros_0123456789ab_bronze`, `…_reference`, `…_silver` |
+
+So a test can only reach its own copy's tables. In a test, take the names from `BRONZE`, `REFERENCE` and `SILVER` in
+`core/tests/conftest.py`. For a try by hand, name a database of your own in the address, make it first, and drop all four
+afterwards.
+
 | A test that needs | Uses |
 | --- | --- |
 | Postgres | `@pytest.mark.django_db` |
-| ClickHouse | The `clickhouse` fixture: a client on an empty database of this copy's own |
+| ClickHouse | The `clickhouse` fixture: a client on an empty database of this copy's own, without the layers' databases until something makes them |
 
 **A test cannot use `transaction=True`.** It truncates every table when it ends, and the database refuses that for the
 register of security IDs. The plain mark rolls everything back instead. For an empty database halfway through a test, go

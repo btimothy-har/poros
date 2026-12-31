@@ -19,7 +19,7 @@ from django.conf import settings
 from pytest_django.fixtures import Settings
 
 from poros.warehouse.raw.tables import create_tables
-from tests.conftest import Logfire
+from tests.conftest import BRONZE, REFERENCE, SILVER, Logfire
 
 PROJECT = Path(__file__).parents[2] / "dbt"
 MONDAY, TUESDAY = date(2027, 1, 4), date(2027, 1, 5)
@@ -58,7 +58,7 @@ def add_bars(client: Client, session: date, *bars: tuple[Any, ...]) -> None:
     """Each is a code and its six numbers, all in one capture of the session."""
     arrived = datetime(session.year, session.month, session.day + 1, 1, 30, tzinfo=UTC)
     client.insert(
-        "bronze_bars",
+        f"{BRONZE}.daily_prices",
         [(session, arrived, code, "US", session, *numbers) for code, *numbers in bars],
         column_names=("session", "arrived_at", "code", "exchange_short_name", "date", *PRICES),
     )
@@ -71,9 +71,9 @@ def store(clickhouse: Client) -> Client:
     codes = [
         (code, number, LONG_AGO, FOREVER) for number, code in enumerate(("AAA", "BBB", "FUND"), 1)
     ]
-    clickhouse.insert("spine_code", codes)
+    clickhouse.insert(f"{REFERENCE}.security_codes", codes)
     members = [("sp-500", number, date(1957, 3, 4), date(2200, 1, 1)) for number in (1, 2)]
-    clickhouse.insert("spine_member", members)
+    clickhouse.insert(f"{REFERENCE}.universe_members", members)
     return clickhouse
 
 
@@ -94,7 +94,8 @@ def test_a_members_numbers_come_out_exactly_as_they_went_into_bronze(
     add_bars(store, MONDAY, ("AAA", *numbers), ("BBB", *[None] * 6), ("FUND", *numbers))
     build(tmp_path)
     found = store.query(
-        f"SELECT security_id, date, {', '.join(PRICES)} FROM trial_bars ORDER BY security_id"
+        f"SELECT security_id, date, {', '.join(PRICES)}"
+        f" FROM {SILVER}.trial_prices ORDER BY security_id"
     ).result_rows
     assert found == [(1, MONDAY, *numbers), (2, MONDAY, *[None] * 6)]
 
@@ -105,13 +106,15 @@ def test_a_new_session_adds_a_part_and_leaves_the_others_as_they_were(
     def parts() -> dict[str, tuple[int, datetime]]:
         found = store.query(
             "SELECT name, rows, modification_time FROM system.parts"
-            " WHERE active AND database = currentDatabase() AND table = 'trial_bars'"
+            f" WHERE active AND database = '{SILVER}' AND table = 'trial_prices'"
         ).result_rows
         return {name: (rows, written) for name, rows, written in found}
 
     add_bars(store, MONDAY, ("AAA", *[1] * 6), ("BBB", *[1] * 6))
     build(tmp_path)
-    store.command("SYSTEM STOP MERGES trial_bars")  # ClickHouse may join small parts at any time.
+    store.command(
+        f"SYSTEM STOP MERGES {SILVER}.trial_prices"
+    )  # ClickHouse may join small parts at any time.
     before = parts()
     add_bars(store, TUESDAY, ("AAA", *[2] * 6))
     build(tmp_path)
@@ -127,20 +130,24 @@ def test_a_bar_whose_code_gets_its_security_later_comes_in_with_the_next_build(
 ) -> None:
     add_bars(store, MONDAY, ("AAA", *[1] * 6), ("LATE", *[2] * 6))
     build(tmp_path)
-    store.insert("spine_code", [("LATE", 4, LONG_AGO, FOREVER)])
-    store.insert("spine_member", [("sp-500", 4, date(1957, 3, 4), date(2200, 1, 1))])
+    store.insert(f"{REFERENCE}.security_codes", [("LATE", 4, LONG_AGO, FOREVER)])
+    store.insert(
+        f"{REFERENCE}.universe_members", [("sp-500", 4, date(1957, 3, 4), date(2200, 1, 1))]
+    )
     build(tmp_path)
-    found = store.query("SELECT security_id, close FROM trial_bars ORDER BY security_id")
+    found = store.query(
+        f"SELECT security_id, close FROM {SILVER}.trial_prices ORDER BY security_id"
+    )
     assert found.result_rows == [(1, 1), (4, 2)]
 
 
 @pytest.mark.parametrize(
     ("bad_row", "failed"),
     [
-        pytest.param("* FROM trial_bars", "unique_trial_bars", id="a row twice in one capture"),
+        pytest.param("*", "unique_trial_prices", id="a row twice in one capture"),
         pytest.param(
-            "* REPLACE (NULL AS security_id) FROM trial_bars",
-            "not_null_trial_bars_security_id",
+            "* REPLACE (NULL AS security_id)",
+            "not_null_trial_prices_security_id",
             id="a row of no security",
         ),
     ],
@@ -152,11 +159,11 @@ def test_dbts_tests_pass_on_good_rows_and_fail_on_a_bad_one(
     build(tmp_path)
     # The model's own column takes no null, so the bad row goes into a table that does.
     store.command(
-        "CREATE TABLE bad ENGINE = MergeTree ORDER BY tuple() AS SELECT"
-        " * REPLACE (toNullable(security_id) AS security_id) FROM trial_bars"
+        f"CREATE TABLE {SILVER}.bad ENGINE = MergeTree ORDER BY tuple() AS SELECT"
+        f" * REPLACE (toNullable(security_id) AS security_id) FROM {SILVER}.trial_prices"
     )
-    store.command(f"INSERT INTO bad SELECT {bad_row}")
-    store.command("EXCHANGE TABLES bad AND trial_bars")
+    store.command(f"INSERT INTO {SILVER}.bad SELECT {bad_row} FROM {SILVER}.trial_prices")
+    store.command(f"EXCHANGE TABLES {SILVER}.bad AND {SILVER}.trial_prices")
     run = dbt("test", tmp_path)
     assert run.returncode == 1
     assert [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line][
@@ -207,8 +214,8 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
     report: Callable[[], int], sent: Logfire, clickhouse: Client
 ) -> None:
     add_bars(clickhouse, MONDAY, ("AAA", *[1] * 6))
-    for table in ("spine_code", "spine_member"):  # As while no security is admitted.
-        clickhouse.command(f"TRUNCATE TABLE {table}")
+    for table in ("security_codes", "universe_members"):  # As while no security is admitted.
+        clickhouse.command(f"TRUNCATE TABLE {REFERENCE}.{table}")
     assert report() == 0
     assert record(sent) == {
         "name": "build run",
@@ -217,7 +224,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "good": {"model": 1, "test": 2},
         "result": "ok",
     }
-    assert clickhouse.command("SELECT count() FROM trial_bars") == 0
+    assert clickhouse.command(f"SELECT count() FROM {SILVER}.trial_prices") == 0
 
 
 def test_a_failed_test_of_dbts_fails_the_build_and_the_record_names_it(

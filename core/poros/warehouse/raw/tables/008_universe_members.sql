@@ -1,5 +1,5 @@
 -- Who is in a universe between two market dates. `references/spine.md` describes it.
-CREATE TABLE IF NOT EXISTS spine_member
+CREATE TABLE IF NOT EXISTS {reference:Identifier}.universe_members
 (
     universe String,
     security_id Int64,
