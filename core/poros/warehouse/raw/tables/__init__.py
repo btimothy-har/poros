@@ -25,6 +25,9 @@ _MOVED = {
     "spine_sector": ("reference", "security_sectors"),
 }
 
+# What a copy that was stopped under those names left beside them, for the next one to clear away.
+_LEFT_BEHIND = ("spine_code_new", "spine_member_new", "spine_sector_new")
+
 
 def layer_database(address_database: str, layer: str) -> str:
     """The layer's own name when the address names the database `poros`, as the server's does.
@@ -61,3 +64,5 @@ def _move_old_tables(client: Client) -> None:
         if client.command(f"EXISTS TABLE {old}") and not client.command(f"EXISTS TABLE {new}"):
             # Another run may have moved it since.
             client.command(f"RENAME TABLE IF EXISTS {old} TO {new}")
+    for name in _LEFT_BEHIND:
+        client.command(f"DROP TABLE IF EXISTS {name}")

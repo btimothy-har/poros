@@ -8,7 +8,7 @@ import pytest
 from clickhouse_connect.driver.client import Client
 from clickhouse_connect.driver.httpclient import HttpClient
 from django.conf import settings
-from django.core.management import call_command
+from django.core.management import CommandError, call_command
 
 from tests.conftest import BRONZE, REFERENCE
 
@@ -64,6 +64,11 @@ def make_old_tables(client: Client) -> None:
         )
 
 
+def stopped_copy(client: Client) -> None:
+    """What a copy of version 0.5.0 leaves when it is stopped before it puts its tables in place."""
+    client.command("CREATE TABLE spine_code_new AS spine_code")
+
+
 def daily() -> None:
     """The two commands of `daily` that write to ClickHouse, in its order."""
     call_command("universe", "copy")
@@ -96,6 +101,7 @@ def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_pa
     clickhouse: Client,
 ) -> None:
     make_old_tables(clickhouse)
+    stopped_copy(clickhouse)
     old_rows = {name: rows(clickhouse, name) for name in IN_BRONZE}
     old_parts = parts(clickhouse)
     assert [found[1] for found in old_parts] == [2, 2, 2]
@@ -142,6 +148,15 @@ def test_a_move_that_is_cut_off_is_finished_by_the_next_run(
     daily()
     assert tables(clickhouse) == set(NEW.values())
     assert parts(clickhouse) == old_parts
+
+
+def test_the_check_of_a_store_with_the_old_names_finds_its_tables(
+    clickhouse: Client, capsys: pytest.CaptureFixture[str]
+) -> None:
+    make_old_tables(clickhouse)
+    with pytest.raises(CommandError, match="0 captures with more rows than their file, 1 not"):
+        call_command("load", "bars", check=True)
+    assert "it is not in the archive" in capsys.readouterr().err
 
 
 def test_an_old_table_beside_its_new_one_is_left_with_its_rows(clickhouse: Client) -> None:

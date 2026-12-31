@@ -60,10 +60,12 @@ class Command(BaseCommand):
                 raise CommandError("; ".join(failures))
 
     def _check(self, names: list[str]) -> None:
-        """Compare each capture's rows in its table with its file. It only reads."""
+        """Compare each capture's rows in its table with its file. No row changes, but
+        tables that still have an old name are renamed first, or there would be nothing to read."""
         more, unchecked = 0, 0
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
+                create_tables(client)
                 for name in names:
                     table = _TABLES[name]
                     held = table.rows_held(client)

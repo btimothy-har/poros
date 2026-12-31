@@ -56,9 +56,9 @@ uv run --project core --env-file .env poros load --check          # all three da
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
-It counts each capture's rows in its table and in its file, and loads and changes nothing. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
+It counts each capture's rows in its table and in its file, and loads nothing and changes no row. Run it when you suspect a double, and once on tables that were loaded before they remembered their inserts (version 0.4.0 and before), since that only protects what is inserted from then on. It reads every file that is in a table. Parsing alone took 1.6 µs a row on a Mac, so allow ten minutes or more for 270 million rows; the server was not timed. No DAG runs it, and it sends nothing to Logfire.
 
-- **`… 2000 rows in bronze_bars, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
+- **`… 2000 rows in bronze.daily_prices, 1000 in its file`** is a capture that went in more than once, or whose rows were added by hand. Repair it as below.
 - **`… not checked, …`** means there is nothing to compare with: the capture's file is missing from the archive that the command reads, or cannot be read. First see that `POROS_ARCHIVE_DIR` is the archive that was loaded.
 
 It fails when there is either.
@@ -69,8 +69,8 @@ A table goes on remembering an insert after its rows are deleted. So the next lo
 
 ```sql
 -- arrived_at is in UTC, as the check prints it.
-DELETE FROM bronze_bars WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
-ALTER TABLE bronze_bars MODIFY SETTING non_replicated_deduplication_window = 0;
+DELETE FROM bronze.daily_prices WHERE session = '2027-01-04' AND arrived_at = '2027-01-05 01:30:00.123456';
+ALTER TABLE bronze.daily_prices MODIFY SETTING non_replicated_deduplication_window = 0;
 ```
 
 ```sh
@@ -95,7 +95,7 @@ Then come the provider's fields, under its own names.
 - **The `date` in a row need not be the session.**
 - **A number's value is exact, not its spelling:** `12.3400` reads back as `12.34`.
 
-### `bronze_bars`
+### `bronze.daily_prices`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -106,7 +106,7 @@ Then come the provider's fields, under its own names.
 
 A zero, a negative number or a missing close is no error here. What real files hold is in [data quality](data-quality.md#bars).
 
-### `bronze_splits`
+### `bronze.splits`
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -115,7 +115,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `date` | `Date` | The date in the row |
 | `split` | `String` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
 
-### `bronze_dividends`
+### `bronze.dividends`
 
 | Column | Type | Holds |
 | --- | --- | --- |
