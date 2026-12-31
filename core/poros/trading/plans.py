@@ -40,12 +40,11 @@ class PlanError(Exception):
     """A plan cannot be taken. The message says why."""
 
 
-class NewPlan(Schema):
+class Proposal(Schema):
     """What a seat writes. `submitted_at` is not its to give: it is when Poros takes the plan."""
 
     model_config = ConfigDict(extra="forbid")
 
-    seat: str = Field(min_length=1)
     security: int
     thesis: str = Field(min_length=1)
     conviction: Plan.Conviction
@@ -54,6 +53,12 @@ class NewPlan(Schema):
     target: PriceAboveZero | None = None
     stop: PriceAboveZero | None = None
     replaces: int | None = None
+
+
+class NewPlan(Proposal):
+    """A proposal, and whose it is."""
+
+    seat: str = Field(min_length=1)
 
 
 @transaction.atomic

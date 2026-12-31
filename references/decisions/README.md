@@ -120,6 +120,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 12. [Seat prompts are files in the repository](012-seat-prompts-are-files-in-the-repository.md)
 - 28. [Daily bars are the truth, with no nightly intraday](028-daily-bars-are-the-truth.md)
 - 57. [A plan is written once, and only the engine says what became of it](057-a-plan-is-written-once.md): `core/poros/trading`
+- 59. [The thinking side is an agent in a sandbox, behind the plans' door](059-the-thinking-side-is-an-agent-in-a-sandbox.md): `core/poros/thinking`, `sandbox`, `clickhouse`
 
 ## Superseded
 

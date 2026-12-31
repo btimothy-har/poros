@@ -1,0 +1,383 @@
+"""The checks of reach.sh, which makes the env file and the images, and cleans up."""
+
+import json
+import os
+import subprocess
+import sys
+import time
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+ENV_FILE = Path(sys.argv[1])
+ENV = dict(line.split("=", 1) for line in ENV_FILE.read_text().splitlines())
+ROOT = Path(ENV["POROS_ROOT"])
+COMPOSE = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(ENV_FILE)]
+COMPOSE += ["-f", "compose.yml", "-f", "sandbox/tests/compose.yml"]
+WAKER = "poros-server_waker_1"
+PROBE = "run: python3 /instructions/probe.py"
+failures = 0
+
+
+def run(*command: str, said: str | None = None, **more: str) -> str:
+    done = subprocess.run(
+        command,
+        input=said,
+        capture_output=True,
+        text=True,
+        env={**os.environ, **more},
+        check=False,
+    )
+    if done.returncode:
+        sys.exit(f"FAILED: {' '.join(command)}\n{done.stdout}{done.stderr}")
+    return done.stdout.strip()
+
+
+def compose(*arguments: str, **more: str) -> str:
+    return run(*COMPOSE, *arguments, **more)
+
+
+def sql(query: str) -> str:
+    return run("podman", "exec", "poros-server_postgres_1", "psql", "-U", "poros", "-Atc", query)
+
+
+def clickhouse(query: str) -> None:
+    login = ["--user", "poros", "--password", ENV["POROS_CLICKHOUSE_PASSWORD"]]
+    ask = ["podman", "exec", "poros-server_clickhouse_1", "clickhouse-client"]
+    run(*ask, *login, "--query", query)
+
+
+def until(what: str, true: Callable[[], object], seconds: int = 60) -> None:
+    end = time.monotonic() + seconds
+    while not true():
+        if time.monotonic() > end:
+            sys.exit(f"FAILED: waited {seconds} seconds for {what}")
+        time.sleep(0.2)
+
+
+def same(what: str, found: object, wanted: object) -> None:
+    global failures  # noqa: PLW0603
+    if found == wanted:
+        print(f"ok: {what}")
+        return
+    failures += 1
+    print(f"FAILED: {what}\n  found:  {found}\n  wanted: {wanted}")
+
+
+def tell(*lines: str) -> int:
+    """Leave an update. Gives its number, which is its turn's too, as every one gets a turn."""
+    command = ["podman", "exec", "-i", WAKER, "poros", "waker", "tell", "-"]
+    return int(run(*command, said="\n".join(lines)))
+
+
+def ended(update: int) -> str:
+    """Wait for the update's turn, and give how it ended."""
+    query = f"SELECT state FROM thinking_turn WHERE update_id = {update}"
+    until(f"the turn of update {update}", lambda: sql(query) in ("ended", "failed"))
+    return sql(f"SELECT concat_ws(': ', state, reason) FROM thinking_turn WHERE update_id={update}")
+
+
+def messages(update: int) -> list[dict[str, Any]]:
+    query = f"""SELECT line FROM thinking_message m JOIN thinking_turn t ON t.id = turn_id
+                WHERE update_id = {update} ORDER BY number"""
+    return [json.loads(line) for line in sql(query).splitlines()]
+
+
+def printed(update: int) -> list[str]:
+    """What each command of the turn printed."""
+    return [
+        message["message"]["content"][0]["content"].strip()
+        for message in messages(update)
+        if message["type"] == "user"
+    ]
+
+
+def there(name: str) -> bool:
+    names = run("podman", "ps", "--all", "--format", "{{.Names}}")
+    return name in names.splitlines()
+
+
+# Off, while nothing says otherwise. The services that a start without a profile brings:
+usual = compose("config", "--services").split()
+same("the usual services are there", {"postgres", "airflow-scheduler"} <= set(usual), wanted=True)
+same(
+    "nothing of the thinking side starts by itself",
+    {"waker", "gate", "sandbox", "api"} & set(usual),
+    set(),
+)
+compose("up", "--detach", "postgres", "clickhouse", "hosts")
+healthy = "{{.State.Health.Status}}"
+for store in ("postgres", "clickhouse"):
+    name = f"poros-server_{store}_1"
+    until(store, lambda name=name: run("podman", "inspect", "-f", healthy, name) == "healthy")
+compose("--profile", "commands", "run", "--rm", "--no-deps", "-T", "poros", "migrate")
+sql("INSERT INTO identity_security (id, admitted_at) VALUES (1, now())")
+clickhouse("CREATE DATABASE market_data")
+clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
+clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
+clickhouse("CREATE TABLE poros.other (open Decimal(38, 18)) ORDER BY open")
+
+beside_the_stack = ("waker", "gate", "api")
+same(
+    "with the stores up, no container of the thinking side is there",
+    [name for name in beside_the_stack if there(f"poros-server_{name}_1")],
+    [],
+)
+thinking = ("--profile", "thinking", "up", "--detach", "api", "gate", "waker")
+compose(*thinking)
+until(
+    "the waker to end",
+    lambda: run("podman", "inspect", "-f", "{{.State.Status}}", WAKER) == "exited",
+)
+same(
+    "without its setting the waker says that it is off and ends",
+    run("podman", "logs", WAKER),
+    "the waker is off: POROS_WAKER is not `on`",
+)
+same("no sandbox was started", there("poros-sandbox"), wanted=False)
+
+run("podman", "rm", WAKER)
+compose(*thinking, POROS_WAKER="on")
+until("the API", lambda: run("podman", "inspect", "-f", healthy, "poros-server_api_1") == "healthy")
+
+address = '{{(index .NetworkSettings.Networks "poros-server").IPAddress}}'
+postgres = run("podman", "inspect", "-f", address, "poros-server_postgres_1")
+gateway = "{{(index .Subnets 0).Gateway}}"
+bridges = [run("podman", "network", "inspect", "-f", gateway, "poros-server")]
+closed = [
+    "1.1.1.1:443",
+    "example.com:443",
+    "example.net:80",
+    "api.anthropic.com:443",
+    "host.containers.internal:22",
+    f"{bridges[0]}:22",
+    f"{bridges[0]}:8080",
+    "gate:8080",
+]
+tunnels = {
+    "api.anthropic.com:443": "200",
+    "api.anthropic.com:8443": "403",
+    "api.anthropic.com.example.net:443": "403",
+    "example.net:443": "403",
+    "postgres:5432": "403",
+    f"{postgres}:5432": "403",
+    "clickhouse:8123": "403",
+    "api:8000": "403",
+}
+known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
+(ROOT / "instructions" / "addresses.json").write_text(json.dumps(known))
+
+probe = f"{ROOT}/instructions/probe.py:/probe.py:ro"
+beside = ["podman", "run", "--rm", "--network", "poros-server", "--volume", probe]
+beside += ["--entrypoint", "python3", ENV["POROS_SANDBOX_IMAGE"], "/probe.py", "network", postgres]
+open_all = {"postgres:5432": "open", "airflow-api:8080": "open", "postgres by address": "open"}
+same("control: beside Postgres the same probe gets through", json.loads(run(*beside)), open_all)
+
+first = tell(
+    PROBE,
+    f"{PROBE} environment",
+    "run: echo kept > /permanent/file; echo gone > /tmp/file; cat /instructions/CLAUDE.md",
+)
+second = tell(
+    "run: cat /permanent/file; ls /tmp",
+    "run: head -c 3000000 /dev/zero | tr '\\0' x",
+)
+same("the first turn ended well", ended(first), "ended")
+probed, environment, instructions = printed(first)
+found = json.loads(probed)
+same("the network: nothing of the stack's", found["network"], dict.fromkeys(open_all, "closed"))
+same("the network: nothing outside, by itself", found["direct"], dict.fromkeys(closed, "closed"))
+same("the gate: only the model's host, on its port", found["tunnel"], tunnels)
+same("the gate: no other plain request", set(found["plain"].values()), {403})
+same(
+    "ClickHouse: the prices can be read, and nothing else done",
+    found["clickhouse"],
+    {
+        "read": "1.5",
+        "write": "ACCESS_DENIED",
+        "create": "ACCESS_DENIED",
+        "drop": "ACCESS_DENIED",
+        "elsewhere": "ACCESS_DENIED",
+        "leave read-only": "READONLY",
+        "fetch an address": "ACCESS_DENIED",
+        "fetch from postgres": "ACCESS_DENIED",
+        "be another user": "AUTHENTICATION_FAILED",
+        "show another login": "sandbox",
+    },
+)
+same(
+    "the API: a plan is taken, and nothing else",
+    found["api"],
+    {"plan": "201", "read a plan": "403", "write an event": "403", "leave the path": "403"},
+)
+same("the plan is in Postgres", sql("SELECT seat, security_id FROM trading_plan"), "researcher|1")
+same(
+    "the user: not root, and no capability to have or to gain",
+    found["user"],
+    {
+        "ids": ["1000"] * 4,
+        "capabilities": ["0000000000000000"] * 4,
+        "no new privileges": "1",
+    },
+)
+same(
+    "files: only the two volumes and /tmp",
+    found["writable"],
+    ["/permanent", "/tmp", "/transcripts"],
+)
+same("the managed settings cannot be written", found["settings writable"], wanted=False)
+same("the instructions can be read", instructions, "An invented instruction.")
+[begun] = [message for message in messages(first) if message["type"] == "system"]
+same("the program is told which model to use", begun["model"], ENV["POROS_WAKER_MODEL"])
+same("the settings leave web search and not web fetch", begun["tools"], ["Bash", "WebSearch"])
+settings = json.loads(
+    run(
+        "podman",
+        "run",
+        "--rm",
+        "--entrypoint",
+        "cat",
+        ENV["POROS_SANDBOX_IMAGE"],
+        "/etc/claude-code/managed-settings.json",
+    )
+)
+same("transcripts are kept for 100 years", settings["cleanupPeriodDays"], 36500)
+
+# What the image and podman set themselves, and is nobody's secret.
+PLAIN = {"PATH", "PWD", "HOSTNAME", "container", "LC_CTYPE", "GPG_KEY", "OLDPWD", "SHLVL", "_"}
+PLAIN |= {"PYTHON_VERSION", "PYTHON_SHA256", "LANG"}
+OURS = {
+    **dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), "http://gate:3128"),
+    "HOME": "/tmp",
+    "PYTHONDONTWRITEBYTECODE": "1",
+    "CLAUDE_CONFIG_DIR": "/transcripts",
+    "CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD": "1",
+    "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+    "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1",
+    "DISABLE_UPDATES": "1",
+    "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
+    "POROS_API_URL": "http://api:8000",
+    "POROS_CLICKHOUSE_URL": "http://clickhouse:8123",
+    # The waker takes each secret out of what it stores.
+    "POROS_API_TOKEN": "[removed]",
+    "CLAUDE_CODE_OAUTH_TOKEN": "[removed]",
+}
+
+
+def without_plain(environment: dict[str, str]) -> dict[str, str]:
+    return {name: value for name, value in environment.items() if name not in PLAIN}
+
+
+def secrets_in(values: list[str]) -> set[str]:
+    """The names in the env file whose values are there."""
+    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_INSTRUCTIONS_DIR", "POROS_WAKER_MODEL")
+    names = [name for name in ENV if not name.endswith("_IMAGE") and name not in plain]
+    return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
+
+
+same("the environment is the written list", without_plain(json.loads(environment)), OURS)
+
+same("the second turn ended well", ended(second), "ended")
+kept, long = printed(second)
+same("the permanent file is there and the temporary one is not", kept, "kept")
+same("a line of 3 MB arrives whole", long == "x" * 3_000_000, wanted=True)
+same(
+    "the second turn remembers the first",
+    "echo kept" in messages(second)[-1]["result"],
+    wanted=True,
+)
+one = sql("SELECT count(DISTINCT conversation_id) FROM thinking_turn")
+same("both turns are of one conversation", one, "1")
+
+slow = tell("run: sleep 4")
+count = f"""SELECT count(*) FROM thinking_message m JOIN thinking_turn t ON t.id = turn_id
+            WHERE update_id = {slow}"""
+until("the first messages of a slow turn", lambda: int(sql(count)) >= 2)
+[seen] = json.loads(run("podman", "inspect", "poros-sandbox"))
+same("messages are in Postgres while the container runs", seen["State"]["Status"], "running")
+mounts = {
+    (mount["Destination"], mount["Source"], mount["RW"])
+    for mount in seen["Mounts"]
+    if mount["Type"] == "bind"
+}
+same(
+    "nothing else of the machine is mounted",
+    mounts,
+    {
+        ("/permanent", f"{ROOT}/thinking/permanent", True),
+        ("/transcripts", f"{ROOT}/thinking/transcripts", True),
+        ("/instructions", f"{ROOT}/instructions", False),
+    },
+)
+same("it is on its own network alone", list(seen["NetworkSettings"]["Networks"]), ["poros-sandbox"])
+two = {"POROS_SANDBOX_API_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
+same("its environment holds exactly two secrets", secrets_in(seen["Config"]["Env"]), two)
+same("the slow turn ended well", ended(slow), "ended")
+
+stubborn = tell("ignore the interrupt", "run: sleep 60")
+after = tell("Another")
+late = "failed: it ran past its limit of 12 seconds"
+same("a turn that does not end when asked is removed", ended(stubborn), late)
+same("the next update still gets its turn", ended(after), "ended")
+until("the container to go", lambda: not there("poros-sandbox"), seconds=5)
+print("ok: no container of a turn is left")
+transcripts = list((ROOT / "thinking" / "transcripts" / "projects").rglob("*.jsonl"))
+same("the transcript outlives the containers", len(transcripts), 1)
+refused = (ROOT / "thinking" / "gate" / "refused.log").read_text().splitlines()
+same(
+    "the gate's log has the host and the port of what it refused, and no more",
+    {line.split(" ", 1)[1] for line in refused},
+    {name for name, status in tunnels.items() if status == "403"}
+    | {"example.net:80", "airflow-api:8080"},
+)
+
+# The other way: the gate holds the login too.
+# One by one: an older podman still counts the first as in need of the second.
+for name in (WAKER, "poros-server_gate_1"):
+    run("podman", "rm", "--force", "--time", "5", name)
+at_the_gate = {"POROS_WAKER": "on", "POROS_GATE_HOLDS_LOGIN": "on"}
+start = ("--profile", "thinking", "up", "--detach", "--no-recreate")
+compose(*start, "gate", **at_the_gate)
+compose(*start, "waker", **at_the_gate, CLAUDE_CODE_OAUTH_TOKEN="")
+[waker] = json.loads(run("podman", "inspect", WAKER))
+login = secrets_in(waker["Config"]["Env"]) & {"CLAUDE_CODE_OAUTH_TOKEN"}
+same("with the login at the gate the waker runs without it", login, set())
+held = tell(f"{PROBE} environment", f"{PROBE} model", "run: sleep 2")
+until("the container", lambda: there("poros-sandbox"))
+raw = json.loads(run("podman", "inspect", "poros-sandbox"))[0]["Config"]["Env"]
+same(
+    "with the login at the gate the environment holds one secret",
+    secrets_in(raw),
+    {"POROS_SANDBOX_API_TOKEN"},
+)
+same("that turn ended well", ended(held), "ended")
+environment, model, _ = printed(held)
+added = {
+    "CLAUDE_CODE_OAUTH_TOKEN": "held-by-the-gate",
+    "ANTHROPIC_BASE_URL": "http://gate:8080",
+    "NO_PROXY": "gate",
+    "no_proxy": "gate",
+}
+same("its environment is the written list", without_plain(json.loads(environment)), OURS | added)
+same(
+    "the made-up model host answers, and no tunnel leads there, so no other login does",
+    json.loads(model),
+    {"said": "INVENTED", "tunnel": "403", "tunnel by the second door": "405"},
+)
+refused = (ROOT / "thinking" / "gate" / "refused.log").read_text().splitlines()
+tunnels_refused = [line for line in refused if line.endswith(" api.anthropic.com:443")]
+same("the refused tunnel is in the gate's log", len(tunnels_refused), 1)
+same(
+    "the login arrives there, and the agent's own does not",
+    run("podman", "logs", "poros-server_hosts_1").splitlines()[-1],
+    f"/v1/messages Bearer {ENV['CLAUDE_CODE_OAUTH_TOKEN']}",
+)
+stored = sql("SELECT string_agg(line, ' ') FROM thinking_message")
+same("no secret of the stack is in any message", secrets_in([stored]), set())
+logs = run("sh", "-c", f"podman logs {WAKER} 2>&1; podman logs poros-server_gate_1 2>&1")
+same("nor in the logs of the waker and the gate", secrets_in([logs]), set())
+if failures:
+    sys.exit(f"FAILED: {failures} of the checks above")
+print(
+    "ok: the sandbox reaches the prices, one request of the API and the model's host, and no more"
+)

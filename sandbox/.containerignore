@@ -1,0 +1,6 @@
+# Only what the Containerfiles copy enters a build.
+*
+!managed-settings.json
+!stand_in/claude
+!gate/squid.conf
+!gate/start.sh

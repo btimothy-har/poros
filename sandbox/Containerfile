@@ -1,0 +1,40 @@
+# The container that the agent lives in for one turn. Two images come from this file, by `--target`:
+# `stand-in`, for every test, and `claude`, with the real program.
+#
+# The container is the boundary, so what this file says of a user and of the settings counts:
+# references/thinking.md.
+FROM docker.io/library/python:3.13-slim-trixie AS base
+RUN apt-get update && apt-get install --yes --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+# poros/thinking/sandbox.py maps this number to the account that owns the volumes.
+RUN useradd --uid 1000 --no-create-home --home-dir /tmp agent \
+  && mkdir /permanent /transcripts /instructions
+# Root's, and so not the agent's to change. No setting of the agent's own can undo what they deny.
+COPY managed-settings.json /etc/claude-code/managed-settings.json
+ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \
+  CLAUDE_CONFIG_DIR=/transcripts \
+  CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 \
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 \
+  CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL=1 \
+  DISABLE_UPDATES=1 \
+  ENABLE_CLAUDEAI_MCP_SERVERS=false
+USER agent
+WORKDIR /permanent
+ENTRYPOINT ["claude"]
+
+FROM base AS stand-in
+COPY --chmod=0755 stand_in/claude /usr/local/bin/claude
+
+# The real program, checked against the sums in its release's manifest. Nothing here runs it.
+FROM scratch AS claude-amd64
+ADD --checksum=sha256:8bc94a846d365351c589c3e249b3c15de0f4fa7b17e32b903ad137d9cfdfa2fa \
+  https://downloads.claude.ai/claude-code-releases/2.1.352/linux-x64/claude /claude
+
+FROM scratch AS claude-arm64
+ADD --checksum=sha256:c8cb45c2b0d99c8ff8c8d5c82bee3164a367da500de74635afb656278edf8588 \
+  https://downloads.claude.ai/claude-code-releases/2.1.352/linux-arm64/claude /claude
+
+ARG TARGETARCH
+FROM claude-${TARGETARCH} AS download
+
+FROM base AS claude
+COPY --from=download --chmod=0755 /claude /usr/local/bin/claude

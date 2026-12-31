@@ -1,0 +1,149 @@
+# The thinking side
+
+How an agent gets its turns, what is kept of them, and what it can reach. **So far this is a trial of the frame, and nothing thinks in it:**
+there are no instructions, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in decision
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md).
+
+```text
+poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
+                                   │                                                  │ its only way out
+                    each message   ▼                                                  ▼
+                               Postgres                                            the gate ──▶ ClickHouse, to read prices
+                                                                                      ├──────▶ Django's API, to submit a plan
+                                                                                      └──────▶ the model's host
+```
+
+## The waker
+
+`poros waker run`, in `core/poros/thinking/turns.py`. It takes one update at a time, in the order they came.
+
+- **An update is a text,** which `poros waker tell FILE` leaves. It prints the update's number. Later other parts of Poros leave some too.
+- **A turn is one run of Claude Code** in print mode, in a container that lives as long as the turn. `poros waker show TURN` prints a turn and its messages.
+- **All turns are of one conversation,** whose ID Poros chose: the first starts it, and every later one resumes it. Claude Code calls that a session, which is a
+  trading day here.
+- **When the first turn of a conversation fails, the next update begins another one,** because nobody can tell whether the program knows the ID. After a later turn that
+  fails, the conversation goes on. **An update whose turn failed is not tried again,** but its text stays in the conversation, and the agent may still act on it.
+- **Each line that the program writes is a message,** stored as it comes. The waker takes the sandbox's secrets out first. It finds them as they are, and not when the agent has
+  encoded them.
+- **A turn fails** when the program ends with another code than 0, says in its last line that it failed, writes no result, or runs past its limit. Then
+  it is interrupted, and removed 10 seconds later. Each turn sends [a record](observability.md#by-turn).
+- **There is one waker, and one turn at a time.** A second waker refuses to start, and Postgres refuses a second running turn.
+- **One that is stopped ends its turn with it.** One that was killed leaves the turn open, and closes it as failed when it starts again. Podman ends such a container by itself, 20 seconds after its limit.
+
+| Setting | Meaning |
+| --- | --- |
+| `POROS_WAKER` | `on`, or the waker says that it is off and ends |
+| `POROS_WAKER_TURNS_A_DAY` | After so many, updates wait until midnight UTC |
+| `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
+| `POROS_WAKER_MODEL` | The model of every turn, by the name that Claude Code knows it by. Without it the program would pick one itself |
+| `POROS_INSTRUCTIONS_DIR` | A folder on the machine that podman runs on, outside this repository. The program reads its `CLAUDE.md` on every turn |
+| `POROS_SANDBOX_API_TOKEN` | Of 32 characters or more, and not the engine's |
+| `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
+| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only |
+| `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
+
+**None of the limits has a default, nor has the model,** and the waker refuses to start without one and names it.
+
+## The sandbox
+
+The container is the boundary, and Claude Code's own permissions are not: it runs with its prompts bypassed.
+
+| | |
+| --- | --- |
+| User | Not root, with no capability and no way to gain one |
+| Files | Everything is read-only but `/permanent` and `/transcripts`, which are folders of `POROS_ROOT/thinking` and stay, and `/tmp`, which goes with the container |
+| The machine | Nothing of it is mounted but those two and the instructions, read-only. Podman's socket is not there |
+| Network | `poros-sandbox`, which has no route out and no names from outside. Only the gate is on it too |
+| Secrets | Two: its API token, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
+| Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, and web fetch is denied. Web search is not: it runs on the side of the model's host |
+
+### The gate
+
+A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets three things through:
+
+| To | What |
+| --- | --- |
+| `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
+| `api:8000` | `POST /seats/plans` alone. It takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in |
+| `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
+
+**What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
+
+**What stays open:** with the tunnel, what the agent can read can go to the model's host under any account. With the gate holding the login, only under ours.
+In both, the words of a web search go on from there to a search service.
+
+### The login
+
+| `POROS_GATE_HOLDS_LOGIN` | Who has the login | How the program calls the model |
+| --- | --- | --- |
+| Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
+| `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
+
+In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program has [not worked like this yet](#what-real-turns-have-shown).**
+
+## What is checked, and where
+
+| What | Where |
+| --- | --- |
+| The queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
+| Who may submit a plan, and as whom | `core/tests/test_seats_api.py` |
+| All that the sandbox can and cannot reach, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
+
+`reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
+stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1` uses them the next time.
+
+**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments, keeps a transcript, and carries out commands that an update names.
+
+## A turn by hand
+
+With [the stack's env file](deploying.md#on-a-mac), which has the settings above, and `stack` as defined there:
+
+```sh
+stack --profile commands --profile thinking --profile thinking-image build
+stack up --detach --wait
+stack --profile commands run --rm poros migrate
+POROS_WAKER=on stack --profile thinking up --detach
+echo 'run: env' | podman exec -i poros-server_waker_1 poros waker tell -     # prints 1. The stand-in carries out `run:`
+podman exec poros-server_waker_1 poros waker show 1
+podman logs poros-server_waker_1
+stack --profile thinking down
+```
+
+**With the real program,** which calls a model and so waits for the owner's yes: set `CLAUDE_CODE_OAUTH_TOKEN`, name another image and build it from the other target, then start as above.
+
+```sh
+export POROS_SANDBOX_IMAGE=localhost/poros-sandbox:claude POROS_SANDBOX_TARGET=claude
+stack --profile thinking-image build sandbox
+```
+
+## What real turns have shown
+
+Seven were run by hand on a Mac on 31 December 2026, with version 2.1.352, invented prices and invented instructions. Six worked, all with the login in the sandbox. The seventh was the one
+with the login at the gate, and it failed.
+
+- **The lines:** `is_error`, `subtype` and `num_turns` are in the `result` line as the waker reads them. A failed call to the model gives the `subtype` `success` with `is_error` true, and an
+  interrupt gives `error_during_execution`. There is one type that the documentation does not name, `rate_limit_event`.
+- **Resuming** keeps the ID, also after a turn that failed and one that was interrupted.
+- **A failed update's text stays in the conversation.** The waker does not try the update again, but the agent may still act on it in a later turn, and once did.
+- **It runs** with the read-only file system, without a capability, and with `HOME` in `/tmp`.
+- **`api.anthropic.com` is the only host it needs,** web search included. The program asked for no other.
+- **The managed settings are in force:** its first line lists `WebSearch` and no `WebFetch`. It lists many more tools than the stand-in does, among them some for tasks, schedules and other agents.
+- **It reads `/instructions/CLAUDE.md`.**
+- **Transcripts** are in `/transcripts/projects`, and are left there. The program keeps other files of its own in `/transcripts` too.
+- **It keeps a memory of its own,** in a folder `memory` beside the transcripts. What it writes there outlives the turn. Nothing of ours reads it.
+- **Left to itself it picks its model.** Those turns were run so. Since then `POROS_WAKER_MODEL` says which.
+- **The shell of its Bash tool does not get the login,** but can read it from another process of the container.
+
+**Still open:**
+
+1. **The gate's login.** The model's host refused the call, because the gate handed on its own name as the `Host`. It now sends the name of the model's host, which works with a made-up host that is as strict. No
+   turn of the real program has been run since.
+2. **The model:** that the program keeps to `POROS_WAKER_MODEL` in a conversation that was begun with another. It has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
+3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
+4. **The last allowed step:** what the program says and does there.
+5. **A change of the instructions:** whether it reaches a conversation that has begun.
+
+## What the server will need
+
+A deploy brings four empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.

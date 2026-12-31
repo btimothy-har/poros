@@ -8,6 +8,7 @@
 | Stage | One of the [three steps](../docs/roadmap.md#the-three-stages) in which the engine is built |
 | Session | One day on which the US market trades. The loop runs once for each |
 | Loop | What happens for one session, from capture to the scorecard: [architecture](architecture.md#the-loop) |
+| Conversation | What the agent remembers across its turns. Claude Code calls it a session |
 | Seat | A decision-making role in the loop whose decisions can be scored on their own: Regime, Trader, Position manager and Researcher |
 | Regime | The seat that says trade, reduce or stand down |
 | Risk scale | Regime's number from 0 to 1, which sizing multiplies by |

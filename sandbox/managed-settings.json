@@ -1,0 +1,6 @@
+{
+  "cleanupPeriodDays": 36500,
+  "permissions": {
+    "deny": ["WebFetch"]
+  }
+}

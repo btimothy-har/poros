@@ -1,0 +1,17 @@
+<!-- The user that the agent in the sandbox reads the prices with, as engine.xml is the engine's. The gate
+     adds its login to each request, and the agent never sees it. -->
+<clickhouse>
+  <users>
+    <sandbox>
+      <password_sha256_hex from_env="POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256"/>
+      <networks>
+        <ip>::/0</ip>
+      </networks>
+      <profile>readonly</profile>
+      <quota>default</quota>
+      <grants>
+        <query>GRANT SELECT ON market_data.*</query>
+      </grants>
+    </sandbox>
+  </users>
+</clickhouse>

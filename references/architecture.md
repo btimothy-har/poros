@@ -107,6 +107,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule. The rules are built in stage 2.
 
 The thinking side, where the Researcher of stage 1 is, is Python. It and the engine meet only at Django's API.
+The frame that it is to run in is there, [on trial and off](thinking.md).
 
 Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 

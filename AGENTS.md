@@ -34,8 +34,9 @@ And it has named universes, each with the days on which a security is a member, 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
+| `core/poros/thinking` | A Django app: the waker, which gives an agent its turns, their messages, and the API that the agent submits a plan through | `trading` and `warehouse` |
 | `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
-| `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` |
+| `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` or `thinking` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
 | `core/poros/warehouse/universe` | Named universes with dated members, the sector of each security, in `lists` the member files, and the daily copy of codes and members to ClickHouse | `identity` and below |
 | `core/poros/warehouse/identity` | The register of security IDs: its tables, the rule that follows a FIGI, its files in the archive, and the checks before an admission | `raw` and below |
@@ -46,7 +47,8 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
 | `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
 | `trade` | The engine, one Rust program, `poros-trade`, with its image. `api.json` in it is the API's description, and `build.rs` makes its types from that. `core/tests/test_engine.py` runs it against Django | Nothing of `poros` |
-| `clickhouse` | The engine's ClickHouse user, who can only read | |
+| `sandbox` | What the agent runs in: its image, the gate, which is its only way out, a stand-in for the agent, and the script that tries all it can reach. On trial, and off | Nothing of `poros` |
+| `clickhouse` | The ClickHouse users of the engine and of the agent, who can only read | |
 | `airflow` | Airflow's DAGs: `daily`, `backfill`, `engine`, which only somebody's start runs, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
@@ -87,6 +89,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   `references/universe.md`. No code names a universe.
 - **A change to the API that the engine calls:** `core/poros/trading/api.py`, then `make api`, then `trade` until it compiles again, as in
   `references/joint.md`.
+- **Something more that the agent may reach:** `sandbox/gate/squid.conf`, and what `sandbox/tests/reach.py` expects, as in
+  `references/thinking.md`.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
@@ -168,6 +172,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How do Django and the engine talk, what is a plan, and how do I try both? | [references/joint.md](references/joint.md) |
+| How does the agent get its turns, what can it reach, and how do I try it? | [references/thinking.md](references/thinking.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |

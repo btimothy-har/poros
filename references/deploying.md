@@ -154,7 +154,8 @@ ssh app-<app>@<server> 'cat /data/<app>/release-version'    # what runs
 | `poros` | [`core/Containerfile`](../core/Containerfile) | One-off commands. Not started with the rest |
 | `dbt` | [`dbt/Containerfile`](../dbt/Containerfile) | One-off commands of dbt's, such as `run --rm dbt build --full-refresh`. Not started with the rest, and it sends no record |
 
-The engine's two parts, `api` and `trade`, are in the compose file too, under profiles of their own. A deploy starts neither
+The thinking side's parts, `waker`, `gate` and `sandbox`, are in the compose file under profiles of their own, and no deploy starts them
+([thinking](thinking.md)). The engine's two parts, `api` and `trade`, are in the compose file too, under profiles of their own. A deploy starts neither
 ([the joint](joint.md#in-the-stack)).
 
 Three Airflow containers are the fewest that Airflow 3 runs with, each doing one job. Tasks run inside the scheduler's
@@ -425,7 +426,7 @@ The compose file takes its values from the file that `podman-compose --env-file`
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
-- **The engine's four names may be left out,** and are, until it is [on the server](joint.md#what-the-server-will-need).
+- **The engine's four names may be left out,** and are, until it is [on the server](joint.md#what-the-server-will-need). So may [the agent's](thinking.md#what-the-server-will-need).
 - **Leave four more of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
   `POROS_IMAGE`, `POROS_DBT_IMAGE` and `POROS_PODMAN_SOCKET`, which the deploy sets itself.
 - **`LOGFIRE_TOKEN` may be left out.** Then nothing is sent.

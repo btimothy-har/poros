@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""A stand-in for Claude Code in print mode, for tests. No model is behind it.
+
+It takes the arguments that the waker gives, keeps a transcript for each conversation, and writes one
+JSON object a line, in the shape that Claude Code's documentation describes. references/thinking.md
+has what real turns have shown of it, and what is still open.
+
+What it does is in the update. Each of these lines there is carried out, in order:
+
+    run: <command>        runs it in a shell and hands back what it printed, as the Bash tool does
+    ignore the interrupt  goes on when it is asked to end
+    say that it failed    ends with a result that is an error, and the exit code 0
+    crash                 ends with the exit code 3 and no result
+"""
+
+import argparse
+import json
+import os
+import re
+import signal
+import subprocess
+import sys
+import time
+import uuid
+from pathlib import Path
+
+
+def arguments() -> argparse.Namespace:
+    # An unknown argument stops it, as it stops the real one.
+    parser = argparse.ArgumentParser(allow_abbrev=False)
+    parser.add_argument("-p", dest="prompt", required=True)
+    which = parser.add_mutually_exclusive_group(required=True)
+    which.add_argument("--session-id", type=uuid.UUID)
+    which.add_argument("--resume", type=uuid.UUID)
+    # The real one does without, and then takes a model of its own choice.
+    parser.add_argument("--model", required=True)
+    parser.add_argument("--output-format", choices=["stream-json"], required=True)
+    parser.add_argument("--verbose", action="store_true", required=True)
+    parser.add_argument("--max-turns", type=int, required=True)
+    parser.add_argument("--permission-mode", choices=["bypassPermissions"])
+    parser.add_argument("--add-dir")
+    return parser.parse_args()
+
+
+def tools() -> list[str]:
+    """The tools that are left after what the managed settings deny, where the real one has them."""
+    managed = Path("/etc/claude-code/managed-settings.json")
+    denied = json.loads(managed.read_text())["permissions"]["deny"] if managed.exists() else []
+    return [name for name in ("Bash", "WebFetch", "WebSearch") if name not in denied]
+
+
+class Turn:
+    def __init__(self, asked: argparse.Namespace) -> None:
+        self.asked = asked
+        self.id = str(asked.session_id or asked.resume)
+        folder = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
+        home = Path(os.environ["CLAUDE_CONFIG_DIR"])
+        self.transcript = home / "projects" / folder / f"{self.id}.jsonl"
+        self.started = time.monotonic()
+        self.steps = 0
+
+    def write(self, kind: str, **fields: object) -> None:
+        line = {"type": kind, **fields, "session_id": self.id, "uuid": str(uuid.uuid4())}
+        print(json.dumps(line), flush=True)
+        if kind in ("user", "assistant"):
+            self.remember(line)
+
+    def remember(self, line: dict[str, object]) -> None:
+        with self.transcript.open("a") as file:
+            file.write(json.dumps(line) + "\n")
+
+    def says(self, *content: dict[str, object]) -> None:
+        self.steps += 1
+        message = {"role": "assistant", "content": content}
+        self.write("assistant", message=message, parent_tool_use_id=None)
+
+    def result(self, subtype: str, *, is_error: bool, **fields: object) -> None:
+        milliseconds = round((time.monotonic() - self.started) * 1000)
+        self.write(
+            "result",
+            subtype=subtype,
+            is_error=is_error,
+            duration_ms=milliseconds,
+            num_turns=self.steps,
+            usage={"input_tokens": 0, "output_tokens": 0},
+            permission_denials=[],
+            **fields,
+        )
+
+    def told_before(self) -> list[str]:
+        """The updates of the earlier turns, or a refusal, as the real one words it."""
+        if self.asked.session_id:
+            if self.transcript.exists():
+                sys.exit(f"Error: Session ID {self.id} is already in use.")
+            self.transcript.parent.mkdir(parents=True, exist_ok=True)
+            return []
+        if not self.transcript.exists():
+            sys.exit(f"No conversation found with session ID: {self.id}")
+        lines = map(json.loads, self.transcript.read_text().splitlines())
+        return [line["prompt"] for line in lines if line["type"] == "prompt"]
+
+    def run(self, command: str) -> None:
+        tool_use = f"toolu_{uuid.uuid4().hex}"
+        used = {"type": "tool_use", "id": tool_use, "name": "Bash", "input": {"command": command}}
+        self.says(used)
+        done = subprocess.run(
+            ["sh", "-c", command], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False
+        )
+        result = {
+            "type": "tool_result",
+            "tool_use_id": tool_use,
+            "content": done.stdout.decode(errors="replace"),
+            "is_error": done.returncode != 0,
+        }
+        message = {"role": "user", "content": [result]}
+        self.write("user", message=message, parent_tool_use_id=None)
+
+    def take(self) -> int:
+        before = self.told_before()
+        self.remember({"type": "prompt", "prompt": self.asked.prompt})
+        self.write(
+            "system",
+            subtype="init",
+            cwd=os.getcwd(),
+            model=self.asked.model,
+            tools=tools(),
+            mcp_servers=[],
+        )
+        for line in self.asked.prompt.splitlines():
+            if self.steps >= self.asked.max_turns:
+                self.result("error_max_turns", is_error=True, errors=[])
+                return 1
+            if line.startswith("run: "):
+                self.run(line.removeprefix("run: "))
+            elif line == "ignore the interrupt":
+                signal.signal(signal.SIGINT, signal.SIG_IGN)
+            elif line == "say that it failed":
+                self.result("success", is_error=True, result="An invented failure")
+                return 0
+            elif line == "crash":
+                return 3
+        answer = "I was told before: " + (" / ".join(before) or "nothing")
+        self.says({"type": "text", "text": answer})
+        self.result("success", is_error=False, result=answer)
+        return 0
+
+
+turn = Turn(arguments())
+try:
+    code = turn.take()
+except KeyboardInterrupt:
+    # Reported of the real one: an interrupted turn ends with 0.
+    turn.result("error_during_execution", is_error=True, errors=["interrupted"])
+    code = 0
+sys.exit(code)

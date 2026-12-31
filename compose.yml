@@ -62,11 +62,14 @@ services:
       CLICKHOUSE_USER: poros
       CLICKHOUSE_PASSWORD: ${POROS_CLICKHOUSE_PASSWORD:?is the env file there?}
       CLICKHOUSE_DB: poros
-      # Without one, a hash that no password has, so nobody can log in as the engine's user.
+      # Without one, a hash that no password has, so nobody can log in as that user.
       POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256: ${POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}
+      # In quotes, because trade/tests/read-only.sh finds the line above by how it ends.
+      POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256: "${POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256:-0000000000000000000000000000000000000000000000000000000000000000}"
     volumes:
       - ${POROS_ROOT:?is the env file there?}/clickhouse:/var/lib/clickhouse
       - ./clickhouse/engine.xml:/etc/clickhouse-server/users.d/engine.xml:ro
+      - ./clickhouse/sandbox.xml:/etc/clickhouse-server/users.d/sandbox.xml:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8123/ping"]
       interval: 5s
@@ -198,9 +201,10 @@ services:
   # The engine's two parts, which are on trial. Their profile keeps them out of a deploy, which neither
   # starts the API nor looks for the engine's image. references/joint.md says how to start them.
   #
-  # Django's API, for the engine alone. No port is published. It does not start without a token.
+  # Django's API, for the engine and for the agent, each with a token of its own. No port is published.
+  # It does not start without the engine's token.
   api:
-    profiles: [engine]
+    profiles: [engine, thinking]
     image: ${POROS_IMAGE:-localhost/poros:dev}
     userns_mode: "keep-id:uid=1000,gid=1000"
     restart: always
@@ -208,6 +212,7 @@ services:
     environment:
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
       POROS_API_TOKEN: ${POROS_API_TOKEN:-}
+      POROS_SANDBOX_API_TOKEN: ${POROS_SANDBOX_API_TOKEN:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -225,10 +230,96 @@ services:
       context: ./trade
       dockerfile: Containerfile
 
+  # The thinking side, which is on trial too, and off: references/thinking.md. Beside its profile it needs
+  # POROS_WAKER=on.
+  #
+  # Gives the agent its updates, each in a container of its own that it starts beside these. It opens
+  # Postgres and has podman's socket, so nothing of the agent's ever runs in it.
+  waker:
+    profiles: [thinking]
+    image: ${POROS_IMAGE:-localhost/poros:dev}
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    # Not `always`: while it is off it ends by itself, and is to stay so.
+    restart: on-failure
+    command: ["waker", "run"]
+    environment:
+      POROS_WAKER: ${POROS_WAKER:-}
+      POROS_WAKER_TURNS_A_DAY: ${POROS_WAKER_TURNS_A_DAY:-}
+      POROS_WAKER_TURN_SECONDS: ${POROS_WAKER_TURN_SECONDS:-}
+      POROS_WAKER_TURN_STEPS: ${POROS_WAKER_TURN_STEPS:-}
+      POROS_WAKER_MODEL: ${POROS_WAKER_MODEL:-}
+      POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
+      LOGFIRE_ENVIRONMENT: *logfire-environment
+      # What it hands to the sandbox
+      POROS_SANDBOX_IMAGE: ${POROS_SANDBOX_IMAGE:-localhost/poros-sandbox:dev}
+      POROS_SANDBOX_API_TOKEN: ${POROS_SANDBOX_API_TOKEN:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+      POROS_GATE_HOLDS_LOGIN: ${POROS_GATE_HOLDS_LOGIN:-}
+      POROS_INSTRUCTIONS_DIR: ${POROS_INSTRUCTIONS_DIR:-}
+      POROS_ROOT: ${POROS_ROOT:?is the env file there?}
+    volumes:
+      # Never read here. It makes sure that the folders are there for the sandbox.
+      - ${POROS_ROOT:?is the env file there?}/thinking/permanent:/thinking/permanent:ro
+      - ${POROS_ROOT:?is the env file there?}/thinking/transcripts:/thinking/transcripts:ro
+      - ${POROS_PODMAN_SOCKET:?is the env file there?}:/run/podman/podman.sock
+    # As for the scheduler.
+    security_opt:
+      - label=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+      gate:
+        condition: service_healthy
+
+  # The only way out of the sandbox. Its rules are in sandbox/gate/squid.conf.
+  gate:
+    profiles: [thinking]
+    image: ${POROS_GATE_IMAGE:-localhost/poros-gate:dev}
+    build:
+      context: ./sandbox
+      dockerfile: gate/Containerfile
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    restart: always
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges
+    tmpfs:
+      - /tmp
+    networks:
+      default:
+      sandbox:
+    environment:
+      POROS_SANDBOX_CLICKHOUSE_PASSWORD: ${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}
+      POROS_GATE_HOLDS_LOGIN: ${POROS_GATE_HOLDS_LOGIN:-}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
+    volumes:
+      - ${POROS_ROOT:?is the env file there?}/thinking/gate:/refused
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "3128"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Only names the agent's image, for `build`. The waker starts a container of it for each turn.
+  sandbox:
+    profiles: [thinking-image]
+    image: ${POROS_SANDBOX_IMAGE:-localhost/poros-sandbox:dev}
+    build:
+      context: ./sandbox
+      dockerfile: Containerfile
+      # `claude` is the real program, and `stand-in` what the tests use in its place.
+      target: ${POROS_SANDBOX_TARGET:-stand-in}
+
 networks:
   default:
     # airflow/dags/poros_operator.py puts each task's container on it by this name.
     name: poros-server
+  # The sandbox's own. It has no way out, and the gate is the only one that is on both.
+  sandbox:
+    name: poros-sandbox
+    internal: true
 
 # One pod would share one user mapping, and each container here needs its own.
 x-podman:

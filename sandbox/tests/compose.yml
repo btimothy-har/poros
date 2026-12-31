@@ -1,0 +1,22 @@
+# Added to compose.yml by reach.sh. One container answers for every host that the gate must tell
+# apart, so that a refusal is the gate's and not a name that nobody has. No real host is asked.
+services:
+  hosts:
+    image: ${POROS_IMAGE}
+    entrypoint: ["python", "/hosts.py"]
+    user: "0"
+    volumes:
+      - ./sandbox/tests/hosts.py:/hosts.py:ro
+      - ${POROS_ROOT}/hosts:/hosts:ro
+    networks:
+      default:
+        aliases: [api.anthropic.com, api.anthropic.com.example.net, example.net, airflow-api]
+
+  gate:
+    volumes:
+      # The made-up model host's own certificate, in place of the public ones.
+      - ${POROS_ROOT}/hosts/certificate.pem:/etc/ssl/certs/ca-certificates.crt:ro
+
+  waker:
+    environment:
+      LOGFIRE_ENVIRONMENT: dev

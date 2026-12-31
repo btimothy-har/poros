@@ -44,9 +44,9 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 
 | Topic | Question | Starting point |
 | --- | --- | --- |
-| Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet |
+| Models | Which model for each seat, and what monthly cap in SGD? | None yet |
 | Discovery | What may the model explore? | None yet |
-| Researcher | How does it run, and how does it write? | None yet |
+| Researcher | How does it run, and how does it write? | An agent in a sandbox, which submits plans through Django’s API. [The frame](../references/thinking.md) is on trial |
 | Scoring a seat | How is each seat scored? | None yet |
 
 ### Stage 2, the engine
