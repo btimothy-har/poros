@@ -8,7 +8,7 @@ amended_by: [45]
 ## 42. The daily run loads bronze in a task of its own
 
 `daily` captures and then loads every landed capture of bars, splits and dividends that ClickHouse lacks. The owner, on 30
-December 2026, to loading as a step of `daily` and the release that brings it: "i think a and b can start?" The shape below
+December 2026, agreed that loading as a step of `daily`, and the release that brings it, could start. The shape below
 was agreed with the Foreman, the agent who runs the work.
 
 - **Two tasks, `capture` and `load`.** The load runs when the capture has ended, well or not. A failed or stopped load is

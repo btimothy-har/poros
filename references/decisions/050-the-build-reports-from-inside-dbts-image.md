@@ -7,7 +7,7 @@ amended_by: [52]
 
 ## 50. The daily run builds the models, and the build reports from inside dbt's image
 
-Settled on 31 December 2026. The owner said "yup" to a ticket that has the server build the models once a day. The shape below
+Settled on 31 December 2026. The owner agreed to a ticket that has the server build the models once a day. The shape below
 was agreed between the Foreman, the agent who runs the work, and the agent who did it.
 
 - **A fifth task that works, `build`, after the load.** It runs `dbt build` in dbt's own image, also when a task before it

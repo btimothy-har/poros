@@ -6,9 +6,9 @@ amends: [48]
 
 ## 51. Silver says what the provider said, is built whole, and is checked and not repaired
 
-Settled on 31 December 2026, for the first real model, `market_data.daily_prices`. The owner: "lets focus on building truthful data
-warehouse, and we can apply filters for more realistic tests in future". The Foreman, the agent who runs the work, described
-the model, and the owner said "yup". [Silver](../silver.md) says what is in it.
+Settled on 31 December 2026, for the first real model, `market_data.daily_prices`. The owner asked for the focus to be on a
+truthful data warehouse, with filters for more realistic tests added later. The Foreman, the agent who runs the work, described
+the model, and the owner agreed. [Silver](../silver.md) says what is in it.
 
 - **The numbers are the provider's.** Nothing is adjusted, filled in or rounded. Each row keeps the moment its capture
   arrived, so that a filter on what was known when can come later.

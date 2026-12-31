@@ -6,7 +6,7 @@ amends: [35]
 
 ## 56. The engine's types come from one committed description of Django's API
 
-Settled on 31 December 2026, by a trial. The owner had said of the Rust side: "our interface needs to be proven". The Foreman, the agent
+Settled on 31 December 2026, by a trial. The owner had said that the interface to the Rust side needs to be proven. The Foreman, the agent
 who runs the work, named what was open, and the agent who did it chose. How it works is in [the joint](../joint.md).
 
 - **`trade/api.json` is the contract.** `make api` writes it from Django. A test fails when Django's own differs from it, and Rust's types

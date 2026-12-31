@@ -6,8 +6,8 @@ amended_by: [50, 51]
 
 ## 48. dbt-oss builds the models, on trial
 
-Settled on 31 December 2026. The owner: "i think we try dbt fusion?", and then "okay dbt oss is fine, but we should trial
-and maybe fall back to dbt 1".
+Settled on 31 December 2026. The owner proposed to try dbt's new engine, then accepted `dbt-oss`,
+to be trialled, with dbt 1 to fall back on.
 
 dbt has a new engine, written in Rust. It comes as `dbt-oss`, under Apache 2.0, and as `dbt`, the full build that was once
 called Fusion. Poros takes `dbt-oss`, and builds one small model with it before any real one.

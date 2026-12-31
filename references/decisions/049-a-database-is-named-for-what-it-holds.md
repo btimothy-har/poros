@@ -6,8 +6,9 @@ amends: [21, 47]
 
 ## 49. A database and a table are named for what they hold
 
-Settled on 31 December 2026, before the first real model. The owner: "can we name the tables better", then on databases called
-`bronze`, `reference` and `silver`: "datasets should be named descriptively", and to the names below: "i like this for now". How the
+Settled on 31 December 2026, before the first real model. The owner asked for better table names, then, on
+databases called `bronze`, `reference` and `silver`, for datasets to be named for what they describe, and accepted the names
+below for now. How the
 names are kept apart in tests, and how a table moves, was agreed between the Foreman, the agent who runs the work, and the
 agent who did it.
 
@@ -52,7 +53,8 @@ And after a return to a version from before the move, that version
 
 ### Renaming a database later
 
-The owner, on the same day: "should keep an option to rename the schemas/datasets too". Nothing is built for it. It is cheap, as
+The owner asked on the same day that the option to rename schemas and datasets be
+kept. Nothing is built for it. It is cheap, as
 one try shows. On ClickHouse 26.8, `RENAME DATABASE` gave another name to one with 13.6 million invented rows, and to one with a
 table that dbt had built. All parts kept their names, times and folders. Into a name that exists it fails with an error.
 

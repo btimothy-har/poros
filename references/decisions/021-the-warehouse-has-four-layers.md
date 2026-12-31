@@ -10,7 +10,7 @@ amended_by: [49]
 - **Silver:** one clean row for each security and session.
 - **Gold:** only what a seat or the scorecard reads.
 
-The owner: "functionally this means we need a data model/data warehouse. so medallion type arch?"
+The owner saw that this calls for a data warehouse, and asked about medallion layers.
 
 - **Weighed:** leaving the design's layers without names, as an archive, raw tables and dbt models.
 - **Why:** every change has one place. Reading a provider's field is bronze, choosing between versions of a row is

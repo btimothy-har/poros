@@ -13,10 +13,10 @@ code in a `tests/` folder.
 The Python side is `core`, the program that everything else ties back to. The Rust side comes in M2. Its working name is
 `desk`, as in a trading desk, where the seats sit, and the name is settled when M2 starts.
 
-The owner, on 28 December 2026: "okay i think we need better organisation for this repo... can we ideate". To one folder
-for each part: "agree, but instead of calling it python and rust, can we think about how that works? i dont think we need
-stack/". On the names: "instead of warehouse/ why not core? because everything ties back to warehouse? and trading could
-be... harness?", and then "or desk/ ? as in, trade desk?".
+The owner asked on 28 December 2026 for better organisation of the repository. On one folder for each part, the owner
+agreed, but asked for names that say how each part works rather than `python` and `rust`, and saw no need for `stack/`. For
+the Python side the owner proposed `core` over `warehouse`, since everything ties back to it, and for the trading side
+floated `harness`, and then `desk`, as in a trade desk.
 
 - **Weighed:** folders named `python` and `rust`, a `stack/` folder for the compose files, `warehouse` for the Python
   side, and `harness` for the Rust side.

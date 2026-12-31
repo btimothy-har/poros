@@ -6,7 +6,7 @@ amended_by: [40, 54]
 
 ## 23. Capture is a fixed list of requests
 
-A step that fails fails the run. The owner wanted capture simplified "as much as possible".
+A step that fails fails the run. The owner wanted capture made as simple as it can be.
 
 - **Weighed:** what Argus had: retries, a check of the provider's allowance, rows for errors, and checks on free-form
   request strings.
