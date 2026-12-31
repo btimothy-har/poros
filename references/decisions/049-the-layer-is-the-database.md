@@ -43,18 +43,3 @@ nothing. For this alone the merged files were edited, in the names only.
 **Cost:** an address with another database than `poros` gets the longer names, which surprises whoever did not read this.
 The list of old names stays in the code until no store can have them. And after a return to a version from before the move,
 that version [loads the history again](../deploying.md#going-back-to-050).
-
-### Renaming a layer later
-
-The owner, on the same day: "should keep an option to rename the schemas/datasets too". Nothing is built for it. It is cheap, as
-one try shows: on ClickHouse 26.8, `RENAME DATABASE` gave `bronze`, with 13.6 million invented rows, and `silver`, with dbt's
-table, another name at once. All parts kept their names, times and folders. Into a name that exists it fails, and changes nothing.
-
-- **The move** is a list of old and new layers, worked off in `create_tables` before it makes the databases: rename when the old
-  one is there and the new one is not. It goes first, or an empty new database would be in the way.
-- **`silver` and `gold` are dbt's,** and dbt makes a database that is not there. So they need the same rename before dbt runs,
-  or are built anew and the old one is dropped by hand.
-- **The places that name a layer today:** `_LAYERS`, `_MOVED` and the parameters of the SQL files in
-  `core/poros/warehouse/raw/tables`; `raw/loading.py`, `universe/copying.py` and the message of `load --check`;
-  `dbt/profiles.yml`; `dbt/models/sources.yml`, which cuts off the six letters of `silver`, and the models that name its
-  sources; `dbt/tests/offline.sh`; `core/tests/conftest.py`; and the pages.
