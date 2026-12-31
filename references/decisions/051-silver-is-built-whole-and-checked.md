@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [dbt]
+amends: [48]
 ---
 
 ## 51. Silver says what the provider said, is built whole, and is checked and not repaired
@@ -15,6 +16,9 @@ the model, and the owner said "yup". [Silver](../silver.md) says what is in it.
   takes a code or a member back.
 - **A row that cannot be right fails the build.** It is neither dropped nor put right, and a person looks.
 - **Of a day captured twice, the newest row of each security counts,** and not only what the newest capture holds.
+
+**What this changes in decision [48](048-dbt-oss-on-trial.md):** of its four proofs, CI keeps three. The one that a new session is added
+without a rewrite went with the trial model, because no model adds rows any more.
 
 **Weighed, and why not:**
 
