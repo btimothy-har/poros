@@ -153,7 +153,7 @@ HAVING count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) < 4
 
 It gives no row when `daily` had a good capture, a good observe run, a good copy and a good load, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 4, or `good_models` less than `models`.
 
-- **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So a new model whose DAG never ran is missed as soon as another one was built.
+- **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So the alert finds a new model whose DAG never ran, as soon as another one was built.
 - **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
 - **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
 - **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md) and [52](decisions/052-each-model-has-a-dag-of-its-own.md)). An observe run, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
