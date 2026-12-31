@@ -5,10 +5,10 @@ from typing import Any
 
 from airflow.exceptions import AirflowFailException
 from airflow.sdk import DAG, Param
-from poros_operator import LAST_WEEKDAYS, TO_CAPTURE, PorosOperator
+from poros_operator import LAST_DAYS, TO_CAPTURE, PorosOperator
 
 FIRST_SESSION = "2005-01-03"
-CEILING = 6000  # requests that one start may ask for: more than one dataset's whole history
+CEILING = 6000  # requests that one start may ask for: more than the whole history of the prices
 
 
 class OnceOperator(PorosOperator):
@@ -34,15 +34,16 @@ with DAG(
         "dataset": Param(
             "bars",
             type="string",
-            enum=["bars", "splits", "dividends"],
+            enum=["bars", "splits", "dividends", "news"],
             description="The dataset whose history is filled",
         ),
         "requests": Param(
             type="integer",
             minimum=1,
             maximum=CEILING,
-            description="How many requests this start may make at most, one for each session."
-            " Each is real spend: 100 of EODHD's call units",
+            description="How many requests this start may make at most. Each is real spend: 100 of"
+            " EODHD's call units and one session, but for news 5 units, and one or two requests a"
+            " day. A day of news is only begun while 10 requests are left",
         ),
     },
 ):
@@ -50,7 +51,7 @@ with DAG(
         task_id="capture",
         container_name="poros-backfill",
         command=["capture", "{{ params.dataset }}", "--missing"]
-        + ["--before-last", LAST_WEEKDAYS, "--job", "backfill"],
+        + ["--before-last", LAST_DAYS, "--job", "backfill"],
         passed_on=TO_CAPTURE,
         limits={
             "POROS_CAPTURE_START": FIRST_SESSION,

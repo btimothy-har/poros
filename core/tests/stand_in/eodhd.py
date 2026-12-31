@@ -11,6 +11,7 @@ from urllib.parse import parse_qs, urlsplit
 
 KEY = "not-a-real-key"
 MAPPED = 2500  # rows of the ID mapping, which are three pages of 1,000
+ARTICLES = 1200  # on each day, which are two pages of 1,000
 SHOWN = Path("/tmp/mapping")  # noqa: S108
 STATES: dict[str, dict[str, str | None]] = {
     "first": {"AAA": "INVENTED-A", "BBB": "INVENTED-B"},
@@ -50,6 +51,22 @@ def symbol_changes(asked: dict[str, str]) -> list[dict[str, object]]:
     return [{**change, "effective": asked["from"], "exchange": "NYSE"}]
 
 
+def news(asked: dict[str, str]) -> list[dict[str, object]]:
+    limit, offset, day = int(asked["limit"]), int(asked["offset"]), asked["from"]
+    return [
+        {
+            "date": f"{day}T{number // 60:02}:{number % 60:02}:00+00:00",
+            "title": f"Invented article {number} of {day}",
+            "content": "Nothing of this happened. " * 100,
+            "link": f"http://invented.example/{day}/{number}",
+            "symbols": ["AAA.US"],
+            "tags": ["INVENTED"],
+            "sentiment": {"polarity": 0.5, "neg": 0.1, "neu": 0.6, "pos": 0.3},
+        }
+        for number in range(ARTICLES)[offset : offset + limit]
+    ]
+
+
 def answer(path: str, asked: dict[str, str]) -> object:
     if path.endswith("/exchange-symbol-list/US"):
         return symbols()
@@ -57,6 +74,8 @@ def answer(path: str, asked: dict[str, str]) -> object:
         return id_mapping(asked)
     if path.endswith("/symbol-change-history"):
         return symbol_changes(asked)
+    if path.endswith("/news"):
+        return news(asked)
     return rows(asked)
 
 

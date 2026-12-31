@@ -17,7 +17,7 @@ the repository, human or agent, and `references/` has the detail.
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, and the
 stack that runs both on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
+market's daily bars, splits and dividends, each day's symbol list, symbol changes and ID mapping, and the whole market's news of every calendar day. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
 starts when what it reads was loaded. The register of security IDs is filled by a command, from the landed ID mapping.
@@ -63,7 +63,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 **Where a change goes, by example:**
 
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
-  `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`.
+  `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`, and one that has every calendar day `every_day`.
 - **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
   and `references/bronze.md`. What a merged file defines is never edited.
 - **Another name for a raw table:** the name in its files, and a line in `_MOVED` beside them, which renames the table that

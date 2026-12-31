@@ -11,7 +11,7 @@ from django.core.management import CommandError, call_command
 from pytest_django.fixtures import Settings
 
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import KEY, Answer, Logfire, Provider, land_todays_state
+from tests.conftest import KEY, Answer, Logfire, Provider, land_news, land_todays_state
 from tests.test_capture_missing import Clock
 
 pytestmark = pytest.mark.usefixtures("archive")
@@ -36,8 +36,9 @@ def is_unreachable(request: httpx.Request) -> httpx.Response:
 @pytest.fixture(autouse=True)
 def two_sessions_due(archive: Path, settings: Settings, monkeypatch: pytest.MonkeyPatch) -> None:
     """Thursday 7 and Friday 8 January 2027 are due for every dataset with a past, today's state
-    has landed, and there is a token."""
+    and the news have landed, and there is a token."""
     land_todays_state(archive, date(2027, 1, 11))
+    land_news(archive, date(2027, 1, 11))
     monkeypatch.setattr(command, "datetime", Clock)
     settings.CAPTURE_START = date(2027, 1, 7)
     settings.CAPTURE_MAX_REQUESTS = 2
@@ -82,7 +83,7 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
             "landed": 2,
             "still_missing": {
                 **{"bars": 1, "splits": 1, "dividends": 2},
-                **{"symbols": 0, "symbol-changes": 0, "id-mapping": 0},
+                **{"symbols": 0, "symbol-changes": 0, "news": 0, "id-mapping": 0},
             },
             "result": "ok",
         },
@@ -156,7 +157,7 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     provider(lands)
     assert capture("--missing").endswith(
         "landed 2, sessions still missing: 1 of bars, 1 of splits, 2 of dividends"
-        ", 0 of symbols, 0 of symbol-changes, 0 of id-mapping\n"
+        ", 0 of symbols, 0 of symbol-changes, 0 of news, 0 of id-mapping\n"
     )
     provider(refuses)
     assert capture("--missing") == "dividends for 2027-01-08: HTTP 403"

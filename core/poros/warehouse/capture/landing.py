@@ -128,6 +128,12 @@ def captures(archive_dir: Path, dataset: Dataset) -> list[Capture]:
     return sorted(found, key=lambda capture: (capture.arrived_at, capture.session))
 
 
+def requested_at(capture: Capture) -> datetime:
+    """Return when the capture's first request was made, which its manifest alone says."""
+    manifest = json.loads(capture.manifest.read_bytes())
+    return datetime.strptime(manifest["requested_at"], _MANIFEST_TIME).replace(tzinfo=UTC)
+
+
 def load(capture: Capture) -> bytes:
     """Return the response's bytes, after checking them against the manifest's hash."""
     manifest = json.loads(capture.manifest.read_bytes())
