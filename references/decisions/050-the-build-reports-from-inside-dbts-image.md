@@ -2,6 +2,7 @@
 status: active
 areas: [dbt, airflow, .github/workflows, .github/deploy]
 amends: [47, 48]
+amended_by: [52]
 ---
 
 ## 50. The daily run builds the models, and the build reports from inside dbt's image

@@ -197,12 +197,16 @@ def test_a_row_without_a_security_fails_the_build(store: Client, tmp_path: Path)
 
 
 def reported_build(
-    monkeypatch: pytest.MonkeyPatch, folder: Path, settings: Settings, job: str
+    monkeypatch: pytest.MonkeyPatch,
+    folder: Path,
+    settings: Settings,
+    model: str = "daily_prices",
+    project: Path = PROJECT,
 ) -> int:
-    """Run `dbt/reported_build.py` as dbt's image does, but in this process, so that what it sends
-    to Logfire is kept."""
+    """Run `dbt/reported_build.py` as a model's DAG does in dbt's image, but in this process, so
+    that what it sends to Logfire is kept."""
     subprocess.run(["uv", "sync", "--quiet", "--locked", "--project", PROJECT], check=True)
-    monkeypatch.chdir(PROJECT)
+    monkeypatch.chdir(project)
     monkeypatch.setenv("PATH", f"{PROJECT}/.venv/bin:{os.environ['PATH']}")
     monkeypatch.setenv("POROS_CLICKHOUSE_URL", address(settings.CLICKHOUSE))
     monkeypatch.setenv("DO_NOT_TRACK", "1")
@@ -215,16 +219,16 @@ def reported_build(
     assert spec.loader
     script = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(script)
-    ended: int = script.main(job)
+    ended: int = script.main(model, f"market_data.{model}")
     return ended
 
 
 @pytest.fixture
 def report(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path, settings: Settings
-) -> Callable[[], int]:
+) -> Callable[..., int]:
     settings.LOGFIRE_TOKEN = "invented-token"
-    return lambda: reported_build(monkeypatch, tmp_path, settings, "daily")
+    return lambda *model: reported_build(monkeypatch, tmp_path, settings, *model)
 
 
 def record(sent: Logfire) -> dict[str, Any]:
@@ -244,7 +248,9 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
     assert record(sent) == {
         "name": "build run",
         "environment": "dev",
-        "job": "daily",
+        "job": "market_data.daily_prices",
+        "model": "daily_prices",
+        "models": 1,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }
@@ -259,6 +265,16 @@ def test_a_failed_test_of_dbts_fails_the_build_and_the_record_names_it(
     found = record(sent)
     assert (found["result"], found["good"]) == ("failed", {"model": 1, "test": 11})
     assert found["error"] == "dbt build ended with 1: one_row_for_each_security_and_day (fail)"
+
+
+@pytest.mark.usefixtures("store")
+def test_a_model_that_dbt_does_not_know_fails_the_build(
+    report: Callable[..., int], sent: Logfire
+) -> None:
+    assert report("renamed_since") == 1  # dbt itself ends with 0.
+    found = record(sent)
+    assert (found["model"], found["result"]) == ("renamed_since", "failed")
+    assert found["error"] == "dbt built no model of this name"
 
 
 @pytest.mark.usefixtures("store")

@@ -1,14 +1,19 @@
-"""What the DAG `daily` hands to its containers. Airflow is not installed here, so stand-ins keep
-what the files in `airflow/dags` pass to it."""
+"""What `daily` and the models' DAGs hand to their containers, and what a model's DAG listens to.
+Airflow is not installed here, so stand-ins keep what the files in `airflow/dags` pass to it."""
 
 import importlib
+import json
+import re
 import sys
+from datetime import timedelta
 from pathlib import Path
-from types import ModuleType
 from typing import Any
 from unittest.mock import MagicMock
 
 import pytest
+from django.conf import settings
+
+from tests.test_dbt import PROJECT, dbt
 
 DAGS = Path(__file__).parents[2] / "airflow" / "dags"
 SECRETS = {
@@ -26,12 +31,31 @@ SETTINGS = {
 }
 
 
+class Dag:
+    """Stands in for a DAG, and keeps its options and its tasks."""
+
+    current: "Dag"
+
+    def __init__(self, dag_id: str, **options: Any) -> None:
+        self.dag_id = dag_id
+        self.options = options
+        self.tasks: dict[str, Task] = {}
+
+    def __enter__(self) -> None:
+        Dag.current = self
+        ALL.append(self)
+
+    def __exit__(self, *_error: object) -> None:
+        pass
+
+
 class Task:
     """Stands in for an operator, and keeps its options and the tasks before it."""
 
     def __init__(self, **options: Any) -> None:
         self.options = options
         self.after: list[str] = []
+        Dag.current.tasks[options["task_id"]] = self
 
     def __rshift__(self, other: "Task") -> "Task":
         other.after.append(self.options["task_id"])
@@ -43,8 +67,12 @@ class Task:
         return self
 
 
+ALL: list[Dag] = []
+
+
 @pytest.fixture
-def daily(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
+def dags(monkeypatch: pytest.MonkeyPatch) -> dict[str, Dag]:
+    """The DAGs of `daily.py` and `models.py` by their names. A signal is only its name here."""
     for name, value in (SECRETS | SETTINGS).items():
         monkeypatch.setenv(name, value)
     for name in (
@@ -57,19 +85,57 @@ def daily(monkeypatch: pytest.MonkeyPatch) -> ModuleType:
         "docker.types",
     ):
         monkeypatch.setitem(sys.modules, name, MagicMock())
+    sys.modules["airflow.sdk"].DAG = Dag  # type: ignore[attr-defined]
+    sys.modules["airflow.sdk"].Asset = str  # type: ignore[attr-defined]
     sys.modules["airflow.providers.docker.operators.docker"].DockerOperator = Task  # type: ignore[attr-defined]
     sys.modules["airflow.providers.standard.operators.empty"].EmptyOperator = Task  # type: ignore[attr-defined]
     monkeypatch.syspath_prepend(DAGS)
-    for name in ("poros_operator", "daily"):  # Loaded anew, and forgotten after the test.
+    names = ("poros_operator", "daily", "models")
+    for name in names:  # Loaded anew, and forgotten after the test.
         monkeypatch.setitem(sys.modules, name, MagicMock())
         del sys.modules[name]
-    return importlib.import_module("daily")
+    ALL.clear()
+    for name in names:
+        importlib.import_module(name)
+    return {dag.dag_id: dag for dag in ALL}
 
 
-def test_the_build_gets_clickhouses_address_and_logfires_settings_and_no_other_value(
-    daily: ModuleType,
+def signals(dag: Dag) -> list[str]:
+    """What the DAG's tasks give."""
+    return [name for task in dag.tasks.values() for name in task.options.get("outlets", [])]
+
+
+def test_daily_ends_with_the_load_which_gives_a_signal_and_is_judged_by_its_four_steps(
+    dags: dict[str, Dag],
 ) -> None:
-    options = daily.build.options
+    daily = dags["daily"]
+    steps = ["capture", "observe", "copy", "load"]
+    assert list(daily.tasks) == [*steps, "all_ended_well"]
+    assert daily.tasks["load"].after == ["copy"]
+    assert daily.tasks["load"].options["outlets"] == ["eodhd_raw.daily_prices"]
+    assert signals(daily) == ["eodhd_raw.daily_prices"]
+    assert daily.tasks["all_ended_well"].after == steps
+    assert "trigger_rule" not in daily.tasks["all_ended_well"].options
+
+
+def test_a_models_dag_builds_that_model_alone_and_gives_a_signal_of_its_tables_name(
+    dags: dict[str, Dag],
+) -> None:
+    dag = dags["market_data.daily_prices"]
+    assert dag.options["max_active_runs"] == 1
+    # One that came up switched off would lose the first signal.
+    assert dag.options["is_paused_upon_creation"] is False
+    [build] = dag.tasks.values()
+    assert build.options["entrypoint"] == ["python", "/opt/reported_build.py"]
+    assert build.options["command"] == ["daily_prices", "market_data.daily_prices"]
+    assert build.options["container_name"] == "poros-build-daily_prices"
+    assert build.options["outlets"] == ["market_data.daily_prices"]
+
+
+def test_a_build_gets_clickhouses_address_and_logfires_settings_and_no_other_value(
+    dags: dict[str, Dag],
+) -> None:
+    options = dags["market_data.daily_prices"].tasks["build"].options
     assert options["image"] == "the-dbt-image"
     assert options["private_environment"] == {
         "POROS_CLICKHOUSE_URL": "the-clickhouse",
@@ -81,10 +147,42 @@ def test_the_build_gets_clickhouses_address_and_logfires_settings_and_no_other_v
     assert options["mounts"] == []
 
 
-def test_the_build_comes_after_the_load_also_a_failed_one_and_the_run_is_judged_by_it_too(
-    daily: ModuleType,
+def test_a_build_that_is_tried_again_starts_after_clickhouse_has_ended_its_last_query(
+    dags: dict[str, Dag],
 ) -> None:
-    assert daily.build.after == ["load"]
-    assert daily.build.options["trigger_rule"] == "all_done"
-    assert daily.all_ended_well.after == ["capture", "observe", "copy", "load", "build"]
-    assert "trigger_rule" not in daily.all_ended_well.options
+    [query_limit] = re.findall(r"max_execution_time: (\d+)", (PROJECT / "profiles.yml").read_text())
+    dag = dags["market_data.daily_prices"]
+    a_query = timedelta(seconds=int(query_limit))
+    assert dag.options["default_args"]["retry_delay"] > a_query
+    assert dag.tasks["build"].options["execution_timeout"] > a_query
+
+
+def test_each_model_has_a_dag_that_listens_to_what_the_model_reads(
+    dags: dict[str, Dag], tmp_path: Path
+) -> None:
+    read = dbt("parse", tmp_path)
+    assert read.returncode == 0, read.stdout + read.stderr
+    manifest = json.loads((tmp_path / "target" / "manifest.json").read_text())
+    tables = {
+        name: f"{node['schema'].removeprefix(f'{settings.TEST_DATABASE}_')}.{node['name']}"
+        for name, node in (manifest["nodes"] | manifest["sources"]).items()
+    }
+    reads = {
+        tables[name]: {tables[parent] for parent in node["depends_on"]["nodes"]}
+        for name, node in manifest["nodes"].items()
+        if node["resource_type"] == "model"
+    }
+    del dags["daily"]
+    # `daily` fills `reference` just before the raw prices, and it has no signal of its own.
+    assert {name: set(dag.options["schedule"]) for name, dag in dags.items()} == {
+        table: {parent for parent in parents if not parent.startswith("reference.")}
+        for table, parents in reads.items()
+    }
+
+
+def test_somebody_gives_each_signal_that_a_models_dag_listens_to(dags: dict[str, Dag]) -> None:
+    given = {name for dag in dags.values() for name in signals(dag)}
+    listened = {
+        name for table, dag in dags.items() if table != "daily" for name in dag.options["schedule"]
+    }
+    assert listened <= given

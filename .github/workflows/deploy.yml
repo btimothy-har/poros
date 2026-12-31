@@ -26,7 +26,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     outputs:
-      # Empty for a version from before dbt was in the daily run.
+      # Empty for a version from before dbt was on the server.
       dbt-image: ${{ steps.images.outputs.dbt-image }}
     permissions:
       contents: read
@@ -106,6 +106,6 @@ jobs:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           # The path of the env file on the server, and not what is in it
           ENVIRONMENT_CONFIG_FILE: ${{ secrets.ENVIRONMENT_CONFIG_FILE }}
-          # Empty for a version from before dbt was in the daily run
+          # Empty for a version from before dbt was on the server
           DBT_IMAGE: ${{ needs.image.outputs.dbt-image }}
         run: .github/deploy/send-version.sh "$VERSION" "$IMAGE" "$DBT_IMAGE" version

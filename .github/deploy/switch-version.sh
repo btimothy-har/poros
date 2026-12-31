@@ -4,7 +4,7 @@
 #
 #   switch-version.sh <version> <image> <dbt's image> <folder with the version's files> <env file>
 #
-# The env file is the server's. dbt's image is empty for a version from before dbt was in the daily run.
+# The env file is the server's. dbt's image is empty for a version from before dbt was on the server.
 #
 # Its output ends up in a public log, so it prints only its own words, and never a value from the
 # env file, nor its path.
@@ -123,7 +123,7 @@ check() {
 }
 say "checking the settings"
 check "the check of the settings" "this version refuses its settings" poros check
-# This one is also dbt's first start, whose copy would otherwise fall into the first daily run. It
+# This one is also dbt's first start, whose copy would otherwise fall into the first build of a model. It
 # reads the models and the address, and opens no connection.
 if "${compose[@]}" --profile commands config --services | grep -qx dbt; then
   say "checking the models"
@@ -137,7 +137,8 @@ check "the check of the DAGs" "Airflow cannot read one of this version's DAGs" \
 
 # 2. The old version makes way. A capture that runs is stopped, and so are an observe, a copy, a load,
 # a build and a backfill: what they landed, observed, loaded or built stays, and a copy leaves whole
-# tables. The next daily run goes on from there, and a backfill waits for a new start.
+# tables. The next daily run goes on from there, a backfill waits for a new start, and a signal that no
+# model's DAG has taken yet is kept in Airflow's database.
 say "stopping what runs"
 containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
 old=$(containers)
@@ -151,7 +152,10 @@ for _ in 1 2 3; do
   [ -z "$old" ] || podman rm --force --depend --ignore $old >>"$log" 2>&1 || true
 done
 [ -z "$(containers)" ] || fail "the old version's containers could not be removed"
-podman rm --force --ignore poros-capture poros-observe poros-copy poros-load poros-build poros-backfill >>"$log" 2>&1
+# A build's container is named for its model, and only the running version knows which there are.
+# shellcheck disable=SC2046
+podman rm --force --ignore poros-capture poros-observe poros-copy poros-load poros-backfill \
+  $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"
