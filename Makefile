@@ -42,7 +42,7 @@ stores:
 	@mkdir -p var && echo '{}' > var/no-registry-logins.json
 	REGISTRY_AUTH_FILE=var/no-registry-logins.json podman compose --file compose.stores.yml up --detach --no-recreate --wait
 
-# Builds the models and tests them, or gives dbt another command, as DBT="show --select trial_bars".
+# Builds the models and tests them, or gives dbt another command, as DBT="build --full-refresh".
 # Without DO_NOT_TRACK dbt reports each run to its makers, and no setting in the project stops it.
 DBT ?= build
 dbt: export DO_NOT_TRACK := 1

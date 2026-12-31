@@ -6,7 +6,7 @@ The [register](identity.md) and the [universes](universe.md) live in Postgres, w
 
 ## The query
 
-Each member's bars in the universe `sp-500`, by security:
+Each member's bars in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
 
 ```sql
 SELECT bar.date, code.security_id, bar.close

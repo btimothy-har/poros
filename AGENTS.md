@@ -15,8 +15,8 @@ the repository, human or agent, and `references/` has the detail.
 
 ## Map
 
-The top level lists the parts of Poros. So far they are `core`, the Python side, and the stack that will run it on a
-server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
+The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, and the
+stack that runs `core` on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse. The register of security IDs is filled by a command, from the landed ID mapping.
@@ -34,11 +34,13 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
+| `dbt` | The dbt project, on trial with one model, with an environment and an image of its own. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
 | `airflow` | Airflow's DAGs, and the script that makes its database | Nothing of `poros`: the DAGs start its image |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
-**How a session's prices get from the provider to a seat.** It is built as far as bronze, and the rest is the design:
+**How a session's prices get from the provider to a seat.** It is built as far as bronze, and the rest is the design.
+`dbt` has only a trial model so far, which is neither silver nor gold:
 
 ```text
 core/poros/warehouse/management   a command starts it
@@ -65,6 +67,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
   and `references/bronze.md`. A file that has been merged is never edited.
 - **A table in Postgres, or a change to one:** the model in its folder, its name in `core/poros/warehouse/models.py`, and a new
   migration from `poros makemigrations`. A migration that has been merged is never edited.
+- **A dbt model:** `dbt/models`, with its tests and its description beside it, as in `references/dbt.md`.
 - **Another universe, or a newer list of one:** a member file in `core/poros/warehouse/universe/lists`, with its source, as in
   `references/universe.md`. No code names a universe.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
@@ -110,6 +113,7 @@ You need [uv](https://docs.astral.sh/uv/), make, and podman with podman-compose.
 uv sync --frozen --project core   # set up: install the locked dependencies into core/.venv
 make stores                       # start Postgres and ClickHouse for the tests
 make check                        # what CI runs: format, lint, import rule, types, Django's system check and tests
+make dbt                          # build the dbt models in ClickHouse, and test them
 uv run --project core poros       # Django's command runner: `poros check`, `poros migrate`
 ```
 
@@ -138,6 +142,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What is in bronze, and how is it loaded? | [references/bronze.md](references/bronze.md) |
 | Which security does a code mean, how is an ID issued, and what does a flag want? | [references/identity.md](references/identity.md) |
 | Which security is a bronze row, and is it a member, in ClickHouse? | [references/spine.md](references/spine.md) |
+| How do I write, run or test a dbt model, and what is odd about dbt's new engine? | [references/dbt.md](references/dbt.md) |
 | Who is in a universe on a day, and how is a list loaded or corrected? | [references/universe.md](references/universe.md) |
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
