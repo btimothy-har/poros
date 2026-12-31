@@ -7,9 +7,9 @@ amended_by: [42, 54]
 
 ## 40. Who is who is captured every day
 
-The whole market's symbol list, symbol changes and ID mapping are landed once a day by `daily`, raw only. The owner, on
-30 December 2026: "the design should be able to generalise outside the 500 names, imo", and to landing these three daily
-with no table, no IDs and no rule: "yes go for 1/2".
+The whole market's symbol list, symbol changes and ID mapping are landed once a day by `daily`, raw only. The owner asked on
+30 December 2026 for a design that generalises beyond the 500 names, and agreed to landing these three daily with no table,
+no IDs and no rule.
 
 - **Why now:** a ticker is not a company, and the provider only says who holds it today. A day that is not captured can
   never be had, and following a security from code to code (decision 41) needs the mapping of one day after another.

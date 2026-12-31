@@ -6,8 +6,8 @@ amends: [23, 38, 40]
 
 ## 54. The whole market's news is captured every day, with its full text
 
-Settled on 31 December 2026. The owner: "start building daily news capture with backfill for 2026. i think we should store
-full text." The Foreman, the agent who runs the work, set the frame, and the agent who did it chose what follows. How it works
+Settled on 31 December 2026. The owner asked for daily news capture to be built, with a
+backfill for 2026, and thought that the full text should be stored. The Foreman, the agent who runs the work, set the frame, and the agent who did it chose what follows. How it works
 is in [landing](../landing.md#news).
 
 `news` is EODHD's `/news` without a ticker, one calendar day a capture. It stops at landing: nothing reads it yet.

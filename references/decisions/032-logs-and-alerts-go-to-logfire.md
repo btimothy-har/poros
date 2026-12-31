@@ -6,12 +6,12 @@ amended_by: [42]
 
 ## 32. Logs and alerts go to Pydantic Logfire
 
-Poros sends a record of each capture run to Logfire, and alerts there watch the server's. The owner, on 28 December 2026:
-"can we log to pydantic logfire? since we're on the py eco", and "alert is onky by email because free plan".
+Poros sends a record of each capture run to Logfire, and alerts there watch the server's. The owner asked on 28 December 2026
+for logs to go to Pydantic Logfire, since Poros is in Python, and noted that alerts are by email only on the free plan.
 [Observability](../observability.md) has what is sent and the alerts.
 
-Each record names its environment, `dev`, `staging` or `prod`, and the alerts look only at `prod`. The owner, the same day:
-"with logfire as well can we ensure we pass in env ? dev/staging/prod /etc".
+Each record names its environment, `dev`, `staging` or `prod`, and the alerts look only at `prod`. The owner asked the same day for
+the environment to be passed in too.
 
 - **Weighed:** a separate "dead man's switch" service, which raises the alarm when a job stops reporting, and Airflow's
   own emails.

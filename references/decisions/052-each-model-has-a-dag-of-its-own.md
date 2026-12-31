@@ -6,8 +6,8 @@ amends: [47, 50]
 
 ## 52. Loading and modelling are apart, and each model has a DAG of its own
 
-Settled on 31 December 2026. The owner: "im inclined in the dags to separate loading from modelling so we dont chain
-behavior", and then "yes and i think model dags can be one dag per model". The Foreman, the agent who runs the work, and the
+Settled on 31 December 2026. The owner leaned to separating loading from
+modelling in the DAGs, so that their behaviour is not chained, and then to one DAG for each model. The Foreman, the agent who runs the work, and the
 agent who did it agreed on the shape. How it works is in [deploying](../deploying.md#the-models-dags).
 
 With the build as a step of `daily`, one failed check of a model made the whole daily run a failed one, a model could not be

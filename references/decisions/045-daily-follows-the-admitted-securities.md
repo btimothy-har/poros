@@ -8,7 +8,7 @@ amended_by: [47]
 ## 45. The daily run follows the admitted securities, before the load
 
 `daily` runs `poros identity observe` each day, as a task between the capture and the load. The owner, on 30 December 2026,
-to the Foreman's "The rule runs every day. `observe` as a step of `daily`": "yeah lets start". The shape below was agreed
+to the Foreman's "The rule runs every day. `observe` as a step of `daily`", the owner agreed to start. The shape below was agreed
 with the Foreman, the agent who runs the work.
 
 - **Every day,** because an open flag holds back all new rows of its security, so it has to be seen the day it opens.

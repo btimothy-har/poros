@@ -5,9 +5,9 @@ areas: [core/poros/warehouse/identity]
 
 ## 43. Only plain shares on a main exchange are admitted, and an ETF by name
 
-Settled on 30 December 2026. The owner had said that day: "even if we wanted to expand the universe we'd drop
-otc/warrants/units/preferred to just standard shares", and also "the design should be able to generalise outside the 500
-names, imo." The checks below were picked from that by the Foreman, the agent who runs the work, and are listed in full
+Settled on 30 December 2026. The owner had said that day that even a
+wider universe would keep to standard shares, without over-the-counter ones, warrants, units and preferred shares, and also
+that the design should generalise beyond the 500 names. The checks below were picked from that by the Foreman, the agent who runs the work, and are listed in full
 in [identity](../identity.md#the-command).
 
 - **The symbol list has to call a code Common Stock, on NYSE, NASDAQ, NYSE ARCA, NYSE MKT or BATS.** That leaves out
