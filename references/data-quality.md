@@ -189,6 +189,12 @@ The samples named below:
 - **Detail:** in the session of December 2026, `declarationDate` and `period` were null in about four rows of five, `recordDate` and `paymentDate` in about half. In the 1,383 rows, `declarationDate` was null in 282, `recordDate` in 67, `paymentDate` in 66 and `period` in 73. `period` was `Quarterly`, `Monthly`, `Other`, `Semiannual`, `Annual`, and `SemiAnnual` in 10 rows.
 - **Means:** nothing can count on any of the four being there, and one period can be written two ways.
 
+### A few rows lack a currency or have a date before 1970
+
+- **Seen:** 31 Dec 2026, the first load of the whole history on the server: 5,737 captures of dividends, and 10 of splits.
+- **Detail:** 31 captures of dividends, with 18,129 rows, were refused by the loader of 0.5.0. In them, `currency` was null in 9 rows. 41 dates had the form `YYYY-MM-DD` and a year before 1970, 8 of them before 1900, in `declarationDate`, `recordDate` and once `paymentDate`. The 77 rows of splits loaded without a refusal.
+- **Means:** a dividend's currency and dates can't be counted on. Since decision [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) such a row is loaded without the value. A date that is wrong but falls after 1970 is not caught.
+
 ## Symbol list
 
 ### It names what is listed today, and mostly without an ISIN
