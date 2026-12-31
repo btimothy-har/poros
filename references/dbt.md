@@ -41,7 +41,7 @@ renames a table, run one of the two first.
 
 ### Adding a day without a rewrite
 
-**No model does this.** It was tried with the trial model, which is gone, and is kept for a table that is too large to build whole.
+**No model does this now.** What follows was tried on 31 December 2026, and is kept for a table that is too large to build whole.
 
 `materialized='incremental'` with `incremental_strategy='append'` runs one `INSERT INTO … SELECT` with the new rows, and leaves
 the parts that are there. ClickHouse joins small parts later by itself, as in any table. What to know:
