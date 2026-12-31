@@ -112,6 +112,18 @@ def test_a_new_session_adds_a_part_and_leaves_the_others_as_they_were(
     assert parts() == after
 
 
+def test_a_bar_whose_code_gets_its_security_later_comes_in_with_the_next_build(
+    store: Client, tmp_path: Path
+) -> None:
+    add_bars(store, MONDAY, ("AAA", *[1] * 6), ("LATE", *[2] * 6))
+    build(tmp_path)
+    store.insert("spine_code", [("LATE", 4, LONG_AGO, FOREVER)])
+    store.insert("spine_member", [("sp-500", 4, date(1957, 3, 4), date(2200, 1, 1))])
+    build(tmp_path)
+    found = store.query("SELECT security_id, close FROM trial_bars ORDER BY security_id")
+    assert found.result_rows == [(1, 1), (4, 2)]
+
+
 @pytest.mark.parametrize(
     ("bad_row", "failed"),
     [
