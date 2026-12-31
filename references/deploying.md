@@ -273,7 +273,8 @@ From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-the-layer
   **loads the whole history again.** That takes the time and the disk of [a first load](#the-first-load), beside what is there.
 - **The new tables stay as they were,** with all their rows, and grow old.
 - **Coming forward again,** the new tables are used as before, and the load adds what has landed since. The old ones are left
-  alone, because both names exist. Drop them by hand once nobody needs them: they are `poros.bronze_bars`,
+  alone, because both names exist. Drop them by hand once nobody needs them, and before you ever drop a new one, or the old one
+  is renamed into its place. They are `poros.bronze_bars`,
   `poros.bronze_splits`, `poros.bronze_dividends`, `poros.spine_code`, `poros.spine_member` and `poros.spine_sector`.
 
 Tried on a Mac with 200,020 invented rows and the code of 0.5.0. There is no command that takes the new names back.
