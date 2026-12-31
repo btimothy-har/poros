@@ -1,6 +1,7 @@
-"""The scheduled DAG. It captures what is missing of the last sessions, and today's state of the
-datasets that have no past, follows the admitted securities through each new ID mapping, copies them
-and the universes to ClickHouse, and loads every landed capture that ClickHouse does not hold.
+"""The scheduled DAG. It captures what is missing of the last sessions and of the last days' news,
+today's news so far, and today's state of the datasets that have no past, follows the admitted
+securities through each new ID mapping, copies them and the universes to ClickHouse, and loads every
+landed capture that ClickHouse does not hold.
 
 It ends there. A load that ended well gives a signal, and it is not said here who listens to it.
 """
@@ -11,7 +12,7 @@ from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG, Asset
 from airflow.timetables.trigger import CronTriggerTimetable
 from poros_operator import (
-    LAST_WEEKDAYS,
+    LAST_DAYS,
     TO_CAPTURE,
     TO_COPY,
     TO_LOAD,
@@ -23,8 +24,11 @@ from poros_operator import (
 # new version.
 SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
 # In one run. Prices take 30 at most, three datasets for each of the last weekdays, at 100 of
-# EODHD's call units each. The others cost about 1 unit each: the symbol list, the symbol changes,
-# and up to 168 pages of the ID mapping, which had 111 in December 2026.
+# EODHD's call units each. News takes 5 units a request: today so far and yesterday take 2 to 4
+# requests, and a first start, with 10 days, about 20. The others cost about 1 unit each: the symbol
+# list, the symbol changes, and the ID mapping, which had 111 pages in December 2026. That is about
+# 165 at a first start. The mapping has room for 158 pages even when today's news takes the 10 that
+# it can take at most. Past news comes after it, and what does not fit waits for the next run.
 MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold
 # it up without end, and the load waits for it.
@@ -50,7 +54,7 @@ with DAG(
     capture = PorosOperator(
         task_id="capture",
         container_name="poros-capture",
-        command=["capture", "--missing", "--last", LAST_WEEKDAYS, "--job", "daily"],
+        command=["capture", "--missing", "--last", LAST_DAYS, "--job", "daily"],
         passed_on=TO_CAPTURE,
         limits={"POROS_CAPTURE_MAX_REQUESTS": MAX_REQUESTS},
     )

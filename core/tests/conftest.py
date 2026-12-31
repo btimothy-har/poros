@@ -4,7 +4,7 @@ import re
 import threading
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -142,6 +142,15 @@ def land_todays_state(archive: Path, day: date) -> None:
         if dataset.today_only:
             times = {"requested_at": moment, "arrived_at": moment}
             land(archive, dataset, day, params={}, content=b"", **times)
+
+
+def land_news(archive: Path, today: date) -> None:
+    """Land the news of today so far and of the two weeks before it, for the same reason."""
+    moment = datetime(today.year, today.month, today.day, 13, tzinfo=UTC)
+    for back in range(15):
+        times = {"requested_at": moment, "arrived_at": moment}
+        day = today - timedelta(days=back)
+        land(archive, DATASETS["news"], day, params={}, content=b"", **times)
 
 
 @pytest.fixture(autouse=True)

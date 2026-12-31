@@ -10,9 +10,9 @@ from docker import APIClient
 from docker.errors import NotFound
 from docker.types import Mount
 
-# `daily` has the last weekdays, up to yesterday in New York, and `backfill` all before them. So no
-# session is ever due in both.
-LAST_WEEKDAYS = "10"
+# `daily` has the last days of each dataset, up to yesterday in New York, and `backfill` all before
+# them. So no day is ever due in both. They are weekdays, and calendar days for news.
+LAST_DAYS = "10"
 
 # What a task's container gets from the scheduler's, which alone has these and runs the tasks. Every
 # one that reports gets Logfire's, and beside them only what its own command needs.

@@ -62,3 +62,15 @@ def total_rows(page: bytes, *, offset: int, limit: int) -> int:
     if len(rows) != max(0, min(limit, total - offset)):
         raise EodhdError("the page does not have the rows that its total implies")
     return total
+
+
+def listed_rows(page: bytes, *, limit: int) -> int:
+    """Return how many rows a page has that is a plain list, after checking that it is one."""
+    try:
+        answer = json.loads(page)
+    except (ValueError, RecursionError):
+        answer = None
+    # Raised out here, because the JSON error holds the whole page.
+    if not isinstance(answer, list) or len(answer) > limit:
+        raise EodhdError("the answer is not a page")
+    return len(answer)

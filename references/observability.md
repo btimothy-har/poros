@@ -18,10 +18,10 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | `job` | `daily` or `backfill`, or `by hand` for a run that no DAG started | The same |
 | `missing` | Whether it was `--missing`, or else one session | |
 | `landed` | How many captures landed | |
-| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill`. For `symbols`, `symbol-changes` and `id-mapping` it is today alone, so 0 or 1, and they are left out for `backfill` | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill`. For `news` they are calendar days, and `daily` counts today too. For `symbols`, `symbol-changes` and `id-mapping` it is today alone, so 0 or 1, and they are left out for `backfill` | |
 | `dataset`, `session` | | What was asked for |
 | `bytes` | | Size of the response, once it has landed, or of all pages together |
-| `pages` | | Only of `id-mapping`, once it has landed: how many pages it had. It is one record, not one for each page |
+| `pages` | | Only of `id-mapping` and `news`, once it has landed: how many pages it had. It is one record, not one for each page |
 | `seconds` | How long it took | How long it took |
 | `result` | `ok` or `failed` | `ok` or `failed` |
 | `error` | Only on a failure, see below | Only on a failure, see below |
@@ -125,7 +125,7 @@ WHERE service_name = 'poros'
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)). **When it names `news`,** the next run asks again for the days that are missing. A day with `10000 rows or more` fails each time, and [comes back](landing.md#news) until it is older than the 10 days.
 
 ### No good daily run in 26 hours
 
