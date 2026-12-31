@@ -14,6 +14,7 @@ from typing import Any
 from clickhouse_connect.driver.client import Client
 
 from poros.warehouse.capture.landing import Capture, LandingError, load
+from poros.warehouse.raw.tables import full_name
 
 # A number's type is Decimal(38, 18). ClickHouse and its client both cut off further decimals
 # without a word, so a number is tried here first, where losing a digit is an error.
@@ -37,14 +38,14 @@ class UnloadableError(Exception):
 
 @dataclass(frozen=True)
 class Table:
-    """A raw table. After the capture's two columns it has one for each field, in this order."""
+    """A table in bronze. After the capture's two columns it has one for each field, in order."""
 
     name: str
     fields: Mapping[str, Rule]
 
     def held(self, client: Client) -> set[tuple[date, datetime]]:
         """The session and arrival of every capture in the table, the only record of them."""
-        result = client.query(f"SELECT DISTINCT session, arrived_at FROM {self.name}")
+        result = client.query(f"SELECT DISTINCT session, arrived_at FROM {self._in(client)}")
         return {
             (session, arrived_at.replace(tzinfo=UTC)) for session, arrived_at in result.result_rows
         }
@@ -52,7 +53,8 @@ class Table:
     def rows_held(self, client: Client) -> dict[tuple[date, datetime], int]:
         """How many rows the table has of each capture in it."""
         result = client.query(
-            f"SELECT session, arrived_at, count() FROM {self.name} GROUP BY session, arrived_at"
+            f"SELECT session, arrived_at, count() FROM {self._in(client)}"
+            " GROUP BY session, arrived_at"
         )
         return {
             (session, arrived_at.replace(tzinfo=UTC)): count
@@ -80,11 +82,14 @@ class Table:
         """
         # By default the server collects small inserts and writes them later, together.
         client.insert(
-            self.name,
+            self._in(client),
             rows,
             column_names=("session", "arrived_at", *self.fields),
             settings={"async_insert": 0},
         )
+
+    def _in(self, client: Client) -> str:
+        return full_name(client, "bronze", self.name)
 
     def _values(self, number: int, pairs: Any) -> Row:
         if not isinstance(pairs, tuple):

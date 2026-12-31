@@ -9,14 +9,14 @@ The [register](identity.md) and the [universes](universe.md) live in Postgres, w
 Each member's bars in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
 
 ```sql
-SELECT bar.date, code.security_id, bar.close
-FROM bronze_bars AS bar
-JOIN spine_code AS code
-  ON code.code = bar.code
-  AND code.arrived_since <= bar.arrived_at AND bar.arrived_at < code.arrived_until
-JOIN spine_member AS member
+SELECT price.date, code.security_id, price.close
+FROM bronze.daily_prices AS price
+JOIN reference.security_codes AS code
+  ON code.code = price.code
+  AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until
+JOIN reference.universe_members AS member
   ON member.security_id = code.security_id AND member.universe = 'sp-500'
-  AND member.day_since <= bar.date AND bar.date < member.day_until
+  AND member.day_since <= price.date AND price.date < member.day_until
 ```
 
 | Columns | Are | Compare them with |
@@ -27,7 +27,7 @@ JOIN spine_member AS member
 **ClickHouse compares a day with a moment without complaint,** so only these names tell a wrong comparison from a right one.
 
 - **The first join resolves the row,** as `resolve` does. A row whose code was nobody's, or in doubt, has no match and drops out.
-- **Without the second join, every security's rows are there,** also of one in no universe, such as the benchmark fund. **That is how to tell it from a member:** it has rows in `spine_code` and none in `spine_member`.
+- **Without the second join, every security's rows are there,** also of one in no universe, such as the benchmark fund. **That is how to tell it from a member:** it has rows in `reference.security_codes` and none in `reference.universe_members`.
 - **Keep the universe's name in the second join.** Without it, a security in two universes has each of its rows twice.
 - **Neither join doubles a row otherwise.** Postgres refuses a code on two securities at one moment, and a security twice in one universe on one day.
 - **A misspelt universe gives no rows, and no error.**
@@ -36,14 +36,14 @@ JOIN spine_member AS member
 The sector is a `LEFT JOIN`, because there is none for the days before the first file that names one:
 
 ```sql
-SELECT bar.date, code.security_id, sector.sector
-FROM bronze_bars AS bar
-JOIN spine_code AS code
-  ON code.code = bar.code
-  AND code.arrived_since <= bar.arrived_at AND bar.arrived_at < code.arrived_until
-LEFT JOIN spine_sector AS sector
+SELECT price.date, code.security_id, sector.sector
+FROM bronze.daily_prices AS price
+JOIN reference.security_codes AS code
+  ON code.code = price.code
+  AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until
+LEFT JOIN reference.security_sectors AS sector
   ON sector.security_id = code.security_id
-  AND sector.day_since <= bar.date AND bar.date < sector.day_until
+  AND sector.day_since <= price.date AND price.date < sector.day_until
 ```
 
 Where there is none, `sector` is an empty text, or null when the setting `join_use_nulls` is on.
@@ -52,9 +52,9 @@ Where there is none, `sector` is an empty text, or null when the setting `join_u
 
 | Table | Columns | A row says |
 | --- | --- | --- |
-| `spine_code` | `code`, `security_id`, `arrived_since`, `arrived_until` | In captures that arrived between these moments, the code surely was this security's |
-| `spine_member` | `universe`, `security_id`, `day_since`, `day_until` | The security is in the universe between these days |
-| `spine_sector` | `security_id`, `sector`, `day_since`, `day_until` | The security is in this sector between these days |
+| `reference.security_codes` | `code`, `security_id`, `arrived_since`, `arrived_until` | In captures that arrived between these moments, the code surely was this security's |
+| `reference.universe_members` | `universe`, `security_id`, `day_since`, `day_until` | The security is in the universe between these days |
+| `reference.security_sectors` | `security_id`, `sector`, `day_since`, `day_until` | The security is in this sector between these days |
 
 - **The start is included and the end is not,** as in Postgres. **What still holds ends on 2200-01-01,** and is never null.
 - **There are no flags here.** The moments of a flag that no person has closed are cut out of the code's period, so a code can have a gap, or no row at all. When a person closes the flag, the next copy gives those moments back.
@@ -73,7 +73,7 @@ uv run --project core --env-file .env poros universe copy
 It prints how many rows each table has. On the server `daily` runs it ([deploying](deploying.md#the-daily-copy)). By hand, run it when a decision or a newer list should count before the next day.
 
 1. **It reads Postgres,** the codes with their flags in one statement, so that both are of one moment.
-2. **It writes each table beside the old one,** as `spine_code_new` and so on. A run that stops here has changed nothing. What it left behind is replaced by the next.
+2. **It writes each table beside the old one,** as `reference.security_codes_new` and so on. A run that stops here has changed nothing. What it left behind is replaced by the next.
 3. **It puts each new one in place of the old in one step.** A reader sees all the old rows or all the new ones, also when there are no new ones.
 
 - **The three are not replaced in one instant.** A run that is stopped between two of them leaves, for example, today's codes with yesterday's members, until the next one. No row can go to a wrong security by it, because the codes are always of one moment, and an ID is never issued again and so means the same security in all three.

@@ -1,5 +1,5 @@
 -- One row for each row of each landed capture of dividends. `references/bronze.md` describes it.
-CREATE TABLE IF NOT EXISTS bronze_dividends
+CREATE TABLE IF NOT EXISTS {bronze:Identifier}.dividends
 (
     -- The capture: the session that was asked for, and when the answer arrived.
     session Date,

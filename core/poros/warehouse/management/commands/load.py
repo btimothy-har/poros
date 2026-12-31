@@ -88,7 +88,8 @@ class Command(BaseCommand):
                         if count > expected:
                             more += 1
                             self.stderr.write(
-                                f"{which}: {count} rows in {table.name}, {expected} in its file"
+                                f"{which}: {count} rows in bronze.{table.name}, "
+                                f"{expected} in its file"
                             )
                     self.stdout.write(f"checked {len(held)} captures of {name}")
         except ClickHouseError as error:

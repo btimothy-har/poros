@@ -1,4 +1,5 @@
-"""Copying the codes, members and sectors to ClickHouse, where a model can join them to bronze.
+"""Copying the codes, members and sectors to ClickHouse, into the database `reference`, where a
+model can join them to bronze.
 
 `references/spine.md` describes the tables there, and the query that reads them.
 """
@@ -8,7 +9,7 @@ from typing import Any
 from clickhouse_connect.driver.client import Client
 from django.db import connection, transaction
 
-from poros.warehouse.raw.tables import create_tables
+from poros.warehouse.raw.tables import create_tables, full_name
 
 # Any number that no other lock of Poros's has.
 _LOCK = 20261230
@@ -19,7 +20,7 @@ _ROWS = {
     # The moments of the flags that no person has closed are cut out of a code's period. So a code
     # in doubt has no row, and resolves to nobody. One statement, so that the codes and the flags
     # are of one moment.
-    "spine_code": """
+    "security_codes": """
         SELECT code.code, code.security_id, lower(sure),
             coalesce(upper(sure), '2200-01-01 00:00:00+00')
         FROM identity_code AS code
@@ -34,12 +35,12 @@ _ROWS = {
             )
         ) AS sure
     """,
-    "spine_member": """
+    "universe_members": """
         SELECT universe_id, security_id, since, coalesce(until, '2200-01-01')
         FROM universe_member
         WHERE until IS NULL OR since < until
     """,
-    "spine_sector": """
+    "security_sectors": """
         SELECT security_id, sector, since,
             lead(since, 1, '2200-01-01') OVER (PARTITION BY security_id ORDER BY since)
         FROM universe_sector
@@ -71,9 +72,10 @@ def copy(client: Client) -> dict[str, int]:
 
 
 def _write_beside(client: Client, table: str, rows: list[tuple[Any, ...]]) -> None:
-    client.command(f"CREATE OR REPLACE TABLE {table}_new AS {table}")
+    beside = full_name(client, "reference", f"{table}_new")
+    client.command(f"CREATE OR REPLACE TABLE {beside} AS {full_name(client, 'reference', table)}")
     if rows:
-        client.insert(f"{table}_new", rows, settings={"async_insert": 0})
+        client.insert(beside, rows, settings={"async_insert": 0})
 
 
 def _replace(client: Client, table: str) -> None:
@@ -81,9 +83,11 @@ def _replace(client: Client, table: str) -> None:
 
     Sent twice, it changes nothing, while a second EXCHANGE TABLES would put the old rows back.
     """
+    beside = full_name(client, "reference", f"{table}_new")
     client.command(
-        f"ALTER TABLE {table} REPLACE PARTITION tuple() FROM {table}_new",
+        f"ALTER TABLE {full_name(client, 'reference', table)}"
+        f" REPLACE PARTITION tuple() FROM {beside}",
         # Without it, ClickHouse refuses to empty a table this way.
         settings={"allow_replace_partition_from_empty_source": 1},
     )
-    client.command(f"DROP TABLE {table}_new")
+    client.command(f"DROP TABLE {beside}")

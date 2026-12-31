@@ -1,5 +1,5 @@
 -- The sector of a security between two market dates. `references/spine.md` describes it.
-CREATE TABLE IF NOT EXISTS spine_sector
+CREATE TABLE IF NOT EXISTS {reference:Identifier}.security_sectors
 (
     security_id Int64,
     sector String,
