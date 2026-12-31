@@ -1,11 +1,13 @@
 models:
   - name: daily_prices
     description: >
-      One row for each member of the universe and each day it has a price: what the provider said, as
+      One row for each security and day that it has a price while it is a member of a universe that
+      the project's variable names: what the provider said, as
       the newest capture of that day has it. When that capture lacks the member, or came while its code was in doubt, the row of the
       capture before stays. Nothing is computed, filled in or repaired. The checks below run when the
-      table is already in place, so rely on it only when its build has passed. The
-      benchmark fund, SPY, is in no universe, so it is not here. references/silver.md says more.
+      table is already in place, so rely on it only when its build has passed. A row does
+      not say which universe it is from, and not every security here may be traded.
+      references/silver.md says more.
     data_tests:
       - unique:
           name: one_row_for_each_security_and_day

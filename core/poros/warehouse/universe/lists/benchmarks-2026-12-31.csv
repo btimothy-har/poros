@@ -1,0 +1,6 @@
+# universe: benchmarks
+# day: 2026-12-31
+# source: Wikipedia, "SPDR S&P 500 ETF Trust", https://en.wikipedia.org/wiki/SPDR_S%26P_500_ETF_Trust, as read on 2026-12-31.
+# added: SPY's is the day it first traded, 1993-01-29. A benchmark has no index that adds its names, so it is a member on every day that it could have a price.
+code,name,added
+SPY,SPDR S&P 500 ETF Trust,1993-01-29

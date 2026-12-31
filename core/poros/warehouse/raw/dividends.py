@@ -1,4 +1,7 @@
-"""Dividends, from landing into `eodhd_raw.dividends`, nothing removed and nothing corrected."""
+"""Dividends, from landing into `eodhd_raw.dividends`, nothing removed and nothing corrected.
+
+A row with a value that cannot be typed is loaded without it, and says which.
+"""
 
 from poros.warehouse.raw.loading import (
     Table,
@@ -23,4 +26,5 @@ TABLE = Table(
         "paymentDate": optional_day,
         "period": optional_text,
     },
+    keeps_untyped=True,
 )

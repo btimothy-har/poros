@@ -155,7 +155,7 @@ def test_the_manifest_of_many_pages_lists_each_with_its_request(archive: Path) -
     pages = manifest.pop("pages")
     assert manifest == {
         "manifest_version": 2,
-        "poros_version": "0.5.0",
+        "poros_version": "0.6.0",
         "dataset": "id-mapping",
         "request": {"provider": "eodhd", "path": "/id-mapping"},
         "requested_at": pages[0]["requested_at"],

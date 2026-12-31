@@ -73,7 +73,8 @@ def load(file: MemberFile) -> Loaded:
         universe.save()
         _load_members(universe, listed, now, loaded)
         for security_id, row in listed.items():
-            _load_sector(security_id, row, file.day, now, loaded)
+            if row.sector:
+                _load_sector(security_id, row, file.day, now, loaded)
     return loaded
 
 

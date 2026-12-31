@@ -52,6 +52,9 @@ jobs:
           version: "0.13.13"
           enable-cache: false
       - run: uv sync --frozen --project core
+      # The version that rust-toolchain.toml names, with its lints and its format.
+      - run: rustup toolchain install
+        working-directory: trade
       - run: make check
 
   # Only shows that the images build and start, and that dbt's needs no network but ClickHouse's.
@@ -67,3 +70,16 @@ jobs:
       - run: podman run --rm localhost/poros:ci check
       - run: podman build --tag localhost/poros-dbt:ci dbt
       - run: dbt/tests/offline.sh localhost/poros-dbt:ci
+
+  # Beside the other images, because Rust compiles longer than they build. Nothing is published.
+  engine:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: trade/tests/read-only.sh
+      - run: podman build --tag localhost/poros-trade:ci trade
+      - name: The program starts in its image
+        run: podman run --rm localhost/poros-trade:ci 2>&1 | grep 'usage:'

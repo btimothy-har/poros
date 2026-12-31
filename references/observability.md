@@ -37,6 +37,7 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | `job` | `daily`, or `by hand` for a run that no DAG started |
 | `captures` | How many captures it added for each dataset, as in `{"bars": 1, "splits": 0, "dividends": 1}`. One without rows is not counted |
 | `rows` | How many rows it added for each dataset |
+| `untyped` | How many [values it did not type](bronze.md#a-value-that-cannot-be-typed) in the rows it added, for each dataset. Always 0 for bars. They don't make the run fail |
 | `seconds`, `result` | As for capture |
 | `error` | Only on a failure: what was not loaded, see below |
 

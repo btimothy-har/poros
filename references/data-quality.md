@@ -124,13 +124,14 @@ The samples named below:
 
 - **Seen:** 28 Dec 2026, one holiday; 31 Dec 2026, the 1,041 sessions from 6 Dec 2022 to 28 Dec 2026 that the server had loaded, for the 503 codes of the S&P 500 list.
 - **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day. On 28 of the 1,041 sessions fewer than 400 of the 503 codes had a row, and on each of those none had one. Most of these files hold 1 or 2 rows, and that of 25 Dec 2026 had 3,065 when it was counted again.
-- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. The years before are not counted.
+- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. Counted later that day over all loaded days since 3 Jan 2005, for 504 codes: 54 days have no row of a member, and no day has some but under 90% of its year's usual number.
 
-### The members' prices held together in recent years
+### The members' prices held together since 2005
 
 - **Seen:** 31 Dec 2026, 925 sessions from 14 Apr 2023 to 28 Dec 2026, for the 503 codes of the S&P 500 list and SPY: 461,454 rows.
 - **Detail:** no open, high, low or close was missing, zero or negative. No high was below the low, the open or the close, and no low above the open or the close. No adjusted close was missing or zero. No code was twice in one capture. The volume was never missing or negative, zero in 2 rows, and had decimals in 3,149. About 493 to 501 of the 503 codes have a row on a session, fewer in the older years. From 6 Dec 2022 on, each of the 503 codes' rows had its session as its date.
-- **Means:** all of [silver's checks](silver.md#what-is-checked) would have passed on these years. A zero volume and one with decimals are real.
+- **The whole history:** 31 Dec 2026, over the rows of today's 504 codes, 2,504,993 rows in 5,532 sessions from 3 Jan 2005. No open, high, low or close was missing, zero or negative, no high was below the low, the open or the close, no low above the open or the close, no volume negative, and no code twice in one capture. The volume was zero in 79 rows and had decimals in 47,147. Counted by code and not by security ID, so in an old year a code can stand for [another company or one that did not exist yet](#a-row-can-stand-for-a-security-that-did-not-exist-that-day).
+- **Means:** none of [silver's checks](silver.md#what-is-checked) found anything, by code. A zero volume and one with decimals are real.
 
 ## Splits
 
@@ -189,6 +190,12 @@ The samples named below:
 - **Seen:** 30 Dec 2026, one session of December 2026, and 7 captures of 2005 to 2020 with 1,383 rows.
 - **Detail:** in the session of December 2026, `declarationDate` and `period` were null in about four rows of five, `recordDate` and `paymentDate` in about half. In the 1,383 rows, `declarationDate` was null in 282, `recordDate` in 67, `paymentDate` in 66 and `period` in 73. `period` was `Quarterly`, `Monthly`, `Other`, `Semiannual`, `Annual`, and `SemiAnnual` in 10 rows.
 - **Means:** nothing can count on any of the four being there, and one period can be written two ways.
+
+### A few rows lack a currency or have a date before 1970
+
+- **Seen:** 31 Dec 2026, the first load of the whole history on the server: 5,737 captures of dividends, and 10 of splits.
+- **Detail:** 31 captures of dividends, with 18,129 rows, were refused by the loader of 0.5.0. In them, `currency` was null in 9 rows. 41 dates had the form `YYYY-MM-DD` and a year before 1970, 8 of them before 1900, in `declarationDate`, `recordDate` and once `paymentDate`. The 77 rows of splits loaded without a refusal.
+- **Means:** a dividend's currency and dates can't be counted on. Since decision [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) such a row is loaded without the value. A date that is wrong but falls after 1970 is not caught.
 
 ## Symbol list
 
@@ -315,7 +322,7 @@ The samples named below:
 
 ## What silver takes for granted
 
-The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **Each was seen to hold only for 2023 to 2026.** When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
+The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **What the checks test was seen to hold from 2005 to 2026,** counted by code and not by security ID. When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
 
 - **A member has an open, a high, a low and a close above zero on each day it has a row,** also on a day without a trade.
 - **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.
@@ -324,8 +331,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 
 ## Not checked yet
 
-- **Whether silver's checks hold before April 2023,** and whether a member has a row on a holiday before December 2022.
-
+- **Whether silver's checks hold counted by security ID over the whole history.** So far it was counted [by code](#the-members-prices-held-together-since-2005).
 - **How late the provider adds a symbol change.** Each capture asks for 30 days, which is a guess.
 - **Whether the ID mapping changes while its pages are fetched.** In the one whole mapping seen, all 111 pages named the same total.
 - **Whether small companies' old splits and dividends are as complete as the big names'.**

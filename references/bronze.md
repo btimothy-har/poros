@@ -12,14 +12,33 @@ uv run --project core --env-file .env poros load bars    # one of them
 It loads every landed capture that the dataset's table does not hold yet, the oldest arrival first. When one dataset fails, the others are still loaded, and the command fails at its end. It needs two settings, `POROS_ARCHIVE_DIR` for the archive and `POROS_CLICKHOUSE_URL` for the database, and make the tables that are not there. Without an `.env`, leave out `--env-file .env` and set them in the shell.
 
 - **Run again, it adds nothing.** The table is the only record of what is loaded: a capture whose session and arrival are in it is not opened again. A run that stopped halfway is carried on by the next one.
-- **A capture goes in whole or not at all,** in one insert.
+- **A capture goes in whole or not at all,** in one insert. A split or a dividend with [a value that cannot be typed](#a-value-that-cannot-be-typed) is in it, without that value.
 - **One load at a time.** Two at once would both add what is missing. So a load takes a lock on the archive's folder, and a second one stops at once with `another load is running, so this one did nothing`. The lock leaves no file and is gone when its load ends, however it ends. **It only works when both loads see the same folder on the same machine.** Two machines that load into one ClickHouse are not kept apart.
 - **To rebuild,** empty the table with `TRUNCATE TABLE` and load again. A table that was dropped comes back too, but not always empty: where an older version left one under the old name ([going back](deploying.md#going-back-to-050)), that one is renamed into its place.
 - **An answer of `[]` has no rows,** and is no failure. It leaves no trace in the table, so each run reads it again. That is cheap: on 30 December 2026, reading, checking and parsing 2,000 invented empty captures took 0.1 seconds on a Mac, with a warm cache. The server's disk was not measured.
 - **An insert that is sent twice goes in once.** ClickHouse's client sends an insert again by itself when the connection closes before the answer, even when the first one had gone in. So each table remembers its last 100 inserts, and one with the same rows as one of those adds nothing (decision [46](decisions/046-bronze-drops-an-insert-that-comes-twice.md)). Two captures never have the same rows, since every row carries its capture's `session` and `arrived_at`, so a session captured twice is still there twice.
 - **After you delete rows by hand, a load may say it added them and not have.** See [after a delete by hand](#after-a-delete-by-hand) before you do.
 
-Each capture gets a line, and each dataset ends with one that counts the captures and rows it added, and the captures that were there.
+Each capture gets a line, and each dataset ends with one that counts the captures and rows it added, the values it did not type, and the captures that were there.
+
+### A value that cannot be typed
+
+**For splits and dividends, the row is loaded and the value is left out** (decision [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md)). Its column is null, or an empty text for `code`, and the row's `untyped` says which field it was and what was written:
+
+| In the file | In `untyped`, under the field's name |
+| --- | --- |
+| A text, null or a boolean | As JSON, such as `"1899-12-31"` with its quotes, or `null` |
+| A number where a text belongs | The number. Its value is kept, not always its spelling |
+| A list or an object | `a list or an object, which only landing has` |
+| No such field, though it has to be there | An empty text |
+
+A value cannot be typed when it breaks a rule [below](#the-reasons-and-the-rules): a missing or empty field that has to be there, a date before 1970 or that is no day, an amount with too many digits, and so on. A field that may be null or missing, and is, is not one. The command ends well, and the count is in its lines and in [the run's record](observability.md#by-load), which raises no alert. To find them:
+
+```sql
+SELECT session, arrived_at, code, date, untyped FROM eodhd_raw.dividends WHERE notEmpty(untyped);
+```
+
+**Bars have no `untyped`:** one bad value keeps out the whole capture.
 
 ### A capture that cannot be loaded
 
@@ -32,11 +51,16 @@ None of its rows go in. The command prints its file and the reason, loads the ot
 3. If the answer is good and the loader is too strict, as with a new field, change the loader, in a ticket. The next load takes the capture.
 4. If the answer itself is bad, capture the session again with `--session`. The new capture is loaded beside it. The bad one goes on failing, so what the loader does with it needs a ticket too.
 
-The reasons:
+### The reasons, and the rules
+
+A capture of any dataset is refused when:
 
 - The files are damaged or missing, or the body does not match its manifest.
 - The body is empty, is not JSON, or is not a list.
 - A row is not an object, or has a field twice or one that is not among its dataset's.
+
+A value breaks its rule when one of these is so. In bars it refuses the capture, and in splits and dividends it is [left out](#a-value-that-cannot-be-typed):
+
 - A field that has to be there is missing, empty or not a text, or a text has a broken character.
 - A date is not a day as `YYYY-MM-DD` from 1970-01-01 to 2149-06-06.
 - A number is not as its dataset sends it, or has more digits than the column holds. A price or the volume is a JSON number. A dividend's amount is a text of digits, with at most a minus sign and a point.
@@ -88,7 +112,7 @@ They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` i
 | `session` | `Date` | The session that was asked for |
 | `arrived_at` | `DateTime64(6, 'UTC')` | When the answer arrived |
 
-Then come the provider's fields, under its own names.
+Then come the provider's fields, under its own names. Splits and dividends end with `untyped`, a `Map(LowCardinality(String), String)` that is empty for [a row with every value typed](#a-value-that-cannot-be-typed). Null in their tables below also stands for a value that was not typed.
 
 - **`session` and `arrived_at` say which capture a row came from,** and so name its file: `bars/2027-01-04/20270105T013000.123456Z.response.gz` for bars of the session 2027-01-04 that arrived 2027-01-05 01:30:00.123456.
 - **A session captured twice is there twice,** and two rows for one code both stay. Choosing is silver's job.
@@ -111,19 +135,19 @@ A zero, a negative number or a missing close is no error here. What real files h
 | Column | Type | Holds |
 | --- | --- | --- |
 | `code` | `String` | The provider's code |
-| `exchange` | `LowCardinality(String)` | As the provider sent it, such as `US` |
-| `date` | `Date` | The date in the row |
-| `split` | `String` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
+| `exchange` | `LowCardinality(Nullable(String))` | As the provider sent it, such as `US` |
+| `date` | `Nullable(Date)` | The date in the row |
+| `split` | `Nullable(String)` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
 
 ### `eodhd_raw.dividends`
 
 | Column | Type | Holds |
 | --- | --- | --- |
 | `code` | `String` | The provider's code |
-| `exchange` | `LowCardinality(String)` | As the provider sent it, such as `US` |
-| `date` | `Date` | The date in the row |
-| `dividend`, `unadjustedValue` | `Decimal(38, 18)` | The amount exactly as in the file's text |
-| `currency` | `LowCardinality(String)` | Such as `USD` |
+| `exchange` | `LowCardinality(Nullable(String))` | As the provider sent it, such as `US` |
+| `date` | `Nullable(Date)` | The date in the row |
+| `dividend`, `unadjustedValue` | `Nullable(Decimal(38, 18))` | The amount exactly as in the file's text |
+| `currency` | `LowCardinality(Nullable(String))` | Such as `USD` |
 | `declarationDate`, `recordDate`, `paymentDate` | `Nullable(Date)` | Null when it was null or missing |
 | `period` | `LowCardinality(Nullable(String))` | The word as sent, such as `Semiannual`. Null when it was null or missing |
 
@@ -134,6 +158,8 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 - **Each file has to be safe to run again,** as `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` are.
 - **What a merged file defines is never edited,** since a table that is already there would not change. A change is the next file.
 - **Only a table's name is changed in the files themselves,** together with a line in `_MOVED` in `__init__.py` beside them, from the old name to the new. A store that has the table under its old name gets it renamed before the files run, so they find it there.
+
+**Files 010 and 011 rewrite the changed columns of splits and dividends once,** so that they take null. ClickHouse does it at the first load or copy that runs them, and later runs do nothing. No value changes.
 
 **A rename rewrites no row,** whatever the table's size: ClickHouse moves the table as it is, and it goes on remembering its last inserts. It happens in the first load, copy or `load --check` of the new version, and nobody has to do anything. A run that is cut off between two tables is finished by the next. When a table is there under both names, an older version ran in between, and the old one is left alone ([going back](deploying.md#going-back-to-050)).
 

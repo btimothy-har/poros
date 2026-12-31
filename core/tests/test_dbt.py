@@ -138,6 +138,24 @@ def test_only_a_member_has_a_row_on_its_days_and_where_its_code_is_surely_its_ow
     ]
 
 
+def test_every_universe_of_the_project_is_built_with_one_row_for_each_security_and_day(
+    store: Client, tmp_path: Path
+) -> None:
+    """AAA is in both universes, BENCH in `benchmarks` alone and FUND in neither."""
+    admitted = datetime(2026, 12, 30, tzinfo=UTC)
+    store.insert(f"{REFERENCE}.security_codes", [("BENCH", 4, admitted, FOREVER)])
+    members = [("benchmarks", number, date(1993, 1, 29), date(2200, 1, 1)) for number in (1, 4)]
+    store.insert(f"{REFERENCE}.universe_members", members)
+    long_before = date(2005, 1, 3)  # Long before the code's days, and fetched after them.
+    for session in (long_before, MONDAY):
+        bars = [(code, *[1] * 6) for code in ("AAA", "FUND", "BENCH")]
+        add_bars(store, session, *bars, arrived=NEWER)
+    build(tmp_path)
+    assert [row[:2] for row in prices(store)] == [
+        (number, day) for number in (1, 4) for day in (long_before, MONDAY)
+    ]
+
+
 @pytest.mark.parametrize("table", ["security_codes", "universe_members"])
 def test_a_row_is_gone_once_the_register_takes_its_code_or_member_back(
     store: Client, tmp_path: Path, table: str
@@ -183,7 +201,13 @@ def test_a_price_that_is_missing_zero_or_negative_fails_the_build(
     assert f"(3 failed row(s)): {name}_is_there_and_above_zero" in run.stdout
 
 
-def test_a_row_twice_in_one_capture_fails_the_build(store: Client, tmp_path: Path) -> None:
+@pytest.mark.parametrize("universes", [["sp-500"], ["sp-500", "benchmarks"]])
+def test_a_row_twice_in_one_capture_fails_the_build(
+    store: Client, tmp_path: Path, universes: list[str]
+) -> None:
+    for universe in universes[1:]:
+        member = (universe, 1, date(1993, 1, 29), date(2200, 1, 1))
+        store.insert(f"{REFERENCE}.universe_members", [member])
     add_bars(store, MONDAY, ("AAA", *GOOD.values()), ("AAA", *GOOD.values()))
     assert failed_checks(tmp_path) == ["one_row_for_each_security_and_day"]
 
