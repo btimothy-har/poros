@@ -86,6 +86,20 @@ A build of a model by its DAG ([deploying](deploying.md#the-models-dags)) sends 
 
 **A build of a model that dbt does not know is a failed one,** with `dbt built no model of this name`. dbt itself would end well.
 
+### By turn
+
+`poros waker run` ([thinking](thinking.md)) sends one record for each turn of the agent, `turn run`:
+
+| Field | Holds |
+| --- | --- |
+| `job` | `waker` |
+| `turn` | The turn's number, which `poros waker show` takes |
+| `steps` | How many steps the agent's program counted. Not there when it did not get to say |
+| `seconds`, `result` | As for capture |
+| `error` | Only on a failure: why, as in `it ran past its limit of 60 seconds`. Never anything that the agent or its program wrote |
+
+**No message of the agent's and no text of an update is sent.** They are in Postgres alone.
+
 ### With every record
 
 Logfire's SDK adds the environment, the version of Poros (but not for a build, whose image does not know it), the line of code that sent the record, and the machine: its name and ID, operating system, Python and process ID.
@@ -121,11 +135,11 @@ SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job,
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run')
+  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run', 'turn run')
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs, the copies, the loads, the builds and the agent's turns. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good daily run in 26 hours
 

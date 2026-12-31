@@ -106,10 +106,11 @@ layers = [
 ]
 
 # Plans name a security, so trading may import the warehouse, which knows nothing of trading.
+# The agent hands in plans, so thinking may import trading, which knows nothing of an agent.
 [[tool.importlinter.contracts]]
-name = "trading is above the warehouse"
+name = "thinking is above trading, and trading above the warehouse"
 type = "layers"
-layers = ["poros.trading", "poros.warehouse"]
+layers = ["poros.thinking", "poros.trading", "poros.warehouse"]
 
 [[tool.importlinter.contracts]]
 name = "trading imports run one way"
@@ -119,6 +120,16 @@ layers = [
     "poros.trading.api",
     "poros.trading.plans",
     "poros.trading.models",
+]
+
+[[tool.importlinter.contracts]]
+name = "thinking imports run one way"
+type = "layers"
+layers = [
+    "poros.thinking.management",
+    "poros.thinking.sandbox",
+    "poros.thinking.turns",
+    "poros.thinking.models",
 ]
 
 [[tool.importlinter.contracts]]

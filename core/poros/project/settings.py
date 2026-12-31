@@ -89,13 +89,21 @@ LOGGING = {
 }
 
 # `django.contrib.postgres` has the constraints of the register of security IDs.
-INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse", "poros.trading"]
+INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse", "poros.trading", "poros.thinking"]
 
 # The API that the engine calls. `api` is its container's name in compose.yml.
 ROOT_URLCONF = "poros.project.urls"
 ALLOWED_HOSTS = ["api", "localhost", "127.0.0.1"]
 # What the engine proves itself with. Without one the API's server does not start.
 API_TOKEN = os.environ.get("POROS_API_TOKEN", "")
+
+# The waker, which gives the agent its turns. It takes none unless this is `on`, nor without all
+# three caps. They are texts here, so that a wrong one stops the waker and nothing else.
+WAKER = os.environ.get("POROS_WAKER", "")
+WAKER_CAPS = {
+    name: os.environ.get(name, "")
+    for name in ("POROS_WAKER_TURNS_A_DAY", "POROS_WAKER_TURN_SECONDS", "POROS_WAKER_TURN_STEPS")
+}
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 TIME_ZONE = "UTC"

@@ -1,0 +1,82 @@
+"""The queue of updates, and what the agent did with each: its turns and every message of them.
+
+The waker alone writes turns and messages. The agent never opens this database.
+"""
+
+from django.db import models
+from django.db.models import Q
+
+
+class Update(models.Model):
+    """Something that the agent is to hear of. Each gets one turn, in the order they came."""
+
+    text = models.TextField()
+    added_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "thinking_update"
+        constraints = [
+            models.CheckConstraint(condition=~Q(text=""), name="thinking_update_has_a_text")
+        ]
+
+
+class Conversation(models.Model):
+    """What Claude Code calls a session, which is a trading day in Poros. Poros chooses the ID."""
+
+    id = models.UUIDField(primary_key=True)
+    begun_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "thinking_conversation"
+
+
+class Turn(models.Model):
+    """One run of the agent's program."""
+
+    class State(models.TextChoices):
+        RUNNING = "running"
+        ENDED = "ended"
+        FAILED = "failed"
+
+    update = models.OneToOneField(Update, models.PROTECT, related_name="turn")
+    conversation = models.ForeignKey(Conversation, models.PROTECT, related_name="turns")
+    state = models.TextField(choices=State, default=State.RUNNING)
+    # Of a failed turn.
+    reason = models.TextField(null=True)
+    started_at = models.DateTimeField(auto_now_add=True)
+    ended_at = models.DateTimeField(null=True)
+    # As the program counts them. None when it did not get to say.
+    steps = models.PositiveIntegerField(null=True)
+
+    class Meta:
+        db_table = "thinking_turn"
+        constraints = [
+            models.UniqueConstraint(
+                fields=["state"], condition=Q(state="running"), name="thinking_turn_one_at_a_time"
+            ),
+            models.CheckConstraint(
+                condition=Q(state="running", ended_at__isnull=True, reason__isnull=True)
+                | Q(state="ended", ended_at__isnull=False, reason__isnull=True)
+                | Q(state="failed", ended_at__isnull=False, reason__isnull=False),
+                name="thinking_turn_state",
+            ),
+        ]
+
+
+class Message(models.Model):
+    """One line that the program wrote."""
+
+    turn = models.ForeignKey(Turn, models.PROTECT, related_name="messages")
+    # Counted from 1 in each turn.
+    number = models.PositiveIntegerField()
+    # The line's own `type`, or `text` for one that is not a JSON object.
+    kind = models.TextField()
+    # As it came, but for the secrets. Not a JSON column, which refuses an escaped zero byte.
+    line = models.TextField()
+    arrived_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "thinking_message"
+        constraints = [
+            models.UniqueConstraint(fields=["turn", "number"], name="thinking_message_number")
+        ]
