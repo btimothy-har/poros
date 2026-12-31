@@ -8,8 +8,8 @@ ifneq ($(wildcard .env),)
 export UV_ENV_FILE := ../.env
 endif
 
-# Airflow's DAG has no settings of its own, so ruff checks it with core's.
-CHECKED := --config pyproject.toml . ../airflow
+# Airflow's DAGs and dbt's script have no settings of their own, so ruff checks them with core's.
+CHECKED := --config pyproject.toml . ../airflow ../dbt
 
 .PHONY: check format lint imports types django-check test stores dbt
 

@@ -6,6 +6,7 @@ Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
 failed them the bad rows are there to be read. The build's result says so, and nothing in the table does.
+On the server that is the task `build` of `daily`, which [fails the run](deploying.md#the-daily-build).
 
 ## `market_data.daily_prices`
 

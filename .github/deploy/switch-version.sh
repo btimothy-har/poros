@@ -2,7 +2,9 @@
 # Puts one version of the stack in place of the one that runs. .github/workflows/deploy.yml sends
 # it to the server and runs it there, and it comes from main also when the version is an older one.
 #
-#   switch-version.sh <version> <image> <folder with the version's files> <the server's env file>
+#   switch-version.sh <version> <image> <dbt's image> <folder with the version's files> <env file>
+#
+# The env file is the server's. dbt's image is empty for a version from before dbt was in the daily run.
 #
 # Its output ends up in a public log, so it prints only its own words, and never a value from the
 # env file, nor its path.
@@ -12,8 +14,9 @@ umask 077
 
 version=$1
 image=$2
-files=$3
-env_file=$4
+dbt_image=$3
+files=$4
+env_file=$5
 wait_seconds=${POROS_DEPLOY_WAIT:-300}
 # Podman may copy a whole image the first time that it starts for a container's user. For Airflow's
 # that took 116 seconds on the server, and a slower disk or a larger image takes longer.
@@ -63,7 +66,7 @@ port=${port:-8080}
 [[ $root = /* ]] && [ -d "$root" ] || fail "POROS_ROOT in the env file is not the full path of a folder"
 # What was checked is what podman-compose uses: an exported variable wins over the file.
 export POROS_ROOT=$root AIRFLOW_PORT=$port
-export POROS_IMAGE=$image
+export POROS_IMAGE=$image POROS_DBT_IMAGE=$dbt_image
 log=$POROS_ROOT/deploy.log
 exec 2>>"$log"
 say "version $version. Details are in deploy.log in the root folder"
@@ -99,8 +102,8 @@ if ! checked=$("${compose[@]}" config --quiet 2>&1); then
   fail "the compose file cannot be used. ${missing:-Its own message is not shown here}"
 fi
 # Every image, so that nothing has to be fetched once the old version is gone.
-images=$("${compose[@]}" config | sed -n 's/^ *image: *//p' | sort -u)
-for one in "$image" $images; do
+images=$("${compose[@]}" --profile commands config | sed -n 's/^ *image: *//p' | sort -u)
+for one in $images; do
   podman image exists "$one" && continue
   say "pulling an image"
   podman pull "$one" >>"$log" 2>&1 || fail "the image could not be pulled. What runs was not touched"
@@ -120,15 +123,21 @@ check() {
 }
 say "checking the settings"
 check "the check of the settings" "this version refuses its settings" poros check
+# This one is also dbt's first start, whose copy would otherwise fall into the first daily run. It
+# reads the models and the address, and opens no connection.
+if "${compose[@]}" --profile commands config --services | grep -qx dbt; then
+  say "checking the models"
+  check "the check of the models" "dbt cannot read this version's models" dbt parse
+fi
 say "checking the DAGs"
 # shellcheck disable=SC2016
 check "the check of the DAGs" "Airflow cannot read one of this version's DAGs" \
   -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler \
   bash -c 'for file in /opt/airflow/dags/*.py; do python "$file" || exit; done'
 
-# 2. The old version makes way. A capture that runs is stopped, and so are an observe, a copy, a load
-# and a backfill: what they landed, observed or loaded stays, and a copy leaves whole tables. The next
-# daily run goes on from there, and a backfill waits for a new start.
+# 2. The old version makes way. A capture that runs is stopped, and so are an observe, a copy, a load,
+# a build and a backfill: what they landed, observed, loaded or built stays, and a copy leaves whole
+# tables. The next daily run goes on from there, and a backfill waits for a new start.
 say "stopping what runs"
 containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
 old=$(containers)
@@ -142,7 +151,7 @@ for _ in 1 2 3; do
   [ -z "$old" ] || podman rm --force --depend --ignore $old >>"$log" 2>&1 || true
 done
 [ -z "$(containers)" ] || fail "the old version's containers could not be removed"
-podman rm --force --ignore poros-capture poros-observe poros-copy poros-load poros-backfill >>"$log" 2>&1
+podman rm --force --ignore poros-capture poros-observe poros-copy poros-load poros-build poros-backfill >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"

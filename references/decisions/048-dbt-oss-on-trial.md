@@ -1,7 +1,7 @@
 ---
 status: active
 areas: [dbt]
-amended_by: [51]
+amended_by: [50, 51]
 ---
 
 ## 48. dbt-oss builds the models, on trial
@@ -29,4 +29,5 @@ called Fusion. Poros takes `dbt-oss`, and builds one small model with it before 
   about 200 MB for every task that has nothing to do with dbt.
 
 **Cost:** ClickHouse on the new engine is a beta, and ClickHouse recommends to try it outside production first and to stay on
-the finished adapter where its guarantees are needed. And there is a second image, which no deploy builds yet: the ticket that adds dbt to the daily run has to.
+the finished adapter where its guarantees are needed. And there is a second image, which every deploy builds, publishes
+and checks beside Poros's, since the daily run builds the models (decision [50](050-the-build-reports-from-inside-dbts-image.md)).

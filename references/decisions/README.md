@@ -90,6 +90,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 47. [The spine is copied into ClickHouse every day](047-the-spine-is-copied-into-clickhouse.md): `airflow`, `core/poros/warehouse/universe`, `core/poros/warehouse/raw`
 - 48. [dbt-oss builds the models, on trial](048-dbt-oss-on-trial.md): `dbt`
 - 49. [A database and a table are named for what they hold](049-a-database-is-named-for-what-it-holds.md): `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `dbt`
+- 50. [The daily run builds the models, and the build reports from inside dbt's image](050-the-build-reports-from-inside-dbts-image.md): `dbt`, `airflow`, `.github/workflows`, `.github/deploy`
 - 51. [Silver says what the provider said, is built whole, and is checked and not repaired](051-silver-is-built-whole-and-checked.md): `dbt`
 
 ### The two sides and the server

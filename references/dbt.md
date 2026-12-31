@@ -2,7 +2,8 @@
 
 dbt builds the models in ClickHouse, from [bronze](bronze.md) and [the spine](spine.md). The project is in `dbt`. It runs on
 `dbt-oss`, dbt's new engine, whose support for ClickHouse is a beta, so it is on trial
-(decision [48](decisions/048-dbt-oss-on-trial.md)). Nothing on the server runs it yet, and no deploy builds its image.
+(decision [48](decisions/048-dbt-oss-on-trial.md)). From the version after 0.5.0 on, a step of `daily` builds every model
+on the server once a day ([deploying](deploying.md#the-daily-build)), in the image that the deploy publishes as `poros-dbt`.
 
 ## Running it
 
@@ -29,6 +30,15 @@ renames a table, run one of the two first.
 
 ## Writing a model
 
+**Whatever is in `dbt/models` is built on the server every day,** once a version with it is deployed. A model that fails, or whose test
+fails, fails the daily run and [Brian gets an email](observability.md#a-run-failed).
+
+- **Each query has to fit into 10 minutes on the server,** a model's build and a test's alike, and all of them together into 30.
+  ClickHouse ends a query at the first limit, and the build fails with its code 159. The first is `max_execution_time` in
+  `dbt/profiles.yml`, and it [belongs together](deploying.md#the-daily-build) with the step's own two in `airflow/dags/daily.py`.
+  It also holds for `make dbt` and `--full-refresh`. **Both numbers are guesses:** nothing was measured on the server, where
+  bronze has about 217 million bars. On a Mac the first model is [far below them](#how-long-a-build-takes). Measure a model that
+  reads all of them.
 - **One SQL file in `dbt/models`,** with a `.yml` file of the same name for its description and its tests.
 - **Name what it reads** with `source('eodhd_raw', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
 - **The universe's name is the variable `universe`** in `dbt_project.yml`. No model names one.
@@ -73,7 +83,8 @@ So a reader has the old table or the new one, and never an empty or half-built o
 and fills the new one in its place.
 
 **A build that fails its checks has already swapped its table in.** The command ends with 1, and the table with the bad rows
-stays until a build passes. So whoever reads silver has to know that its last build passed.
+stays until a build passes. So whoever reads silver has to know that its last build passed. On the server
+that is the task `build` of `daily`, and a failed one [fails the run](deploying.md#the-daily-build).
 
 ### How long a build takes
 
@@ -125,7 +136,8 @@ LIMIT 5
   [offline check](#what-ci-checks).
 - **On a Mac or in CI's tests** dbt fetches its driver at the first run and keeps it in the user's cache folder.
 - **In the image it is there already.** `dbt system install-drivers` puts it in while the image is built. The command fetches the
-  drivers of all databases, 487 MB, and only ClickHouse's 9 MB goes into the image, which has 352 MB.
+  drivers of all databases, 487 MB, and only ClickHouse's 9 MB goes into the image, which has 379 MB. Logfire's SDK, for the script that reports a build, is
+  27 MB of that. Its version is fixed in `dbt/uv.lock`, and is the one that `core` has.
 
 ## What CI checks
 
@@ -134,7 +146,8 @@ LIMIT 5
 | A price with 18 decimal places, a very large one and a volume with decimals come out as they went in | `core/tests/test_dbt.py`, in `make check` |
 | A day captured twice has one row, only members on their days have any, and a row goes when the register takes it back | The same |
 | Each check fails the build on its bad row | The same |
-| The image builds the model with nothing but ClickHouse in reach | `dbt/tests/offline.sh`, in the job `image` |
+| A build sends one record, also a failed one, and nothing that is secret | The same |
+| The image builds the model with nothing but ClickHouse in reach, also as the daily run starts it | `dbt/tests/offline.sh`, in the job `image` |
 
 ```sh
 podman build --tag localhost/poros-dbt:dev dbt && dbt/tests/offline.sh localhost/poros-dbt:dev
@@ -154,4 +167,5 @@ Seen on `dbt-oss` 2.0.15:
 - **Each run makes and drops two small tables,** `__dbt_exchange_test_…`, to see whether ClickHouse can swap tables. So its user
   has to be allowed to make tables.
 - **`dbt show` runs the model as the next build would,** so an incremental model that is up to date shows no rows.
+- **`run_results.json` calls a failed connection `Compilation Error`.** The real reason is only in what dbt prints.
 - **A failed test ends the command with 1,** and the table stays as it was built. dbt tests after it has written.

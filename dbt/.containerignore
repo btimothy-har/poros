@@ -6,4 +6,5 @@
 !profiles.yml
 !macros
 !models
+!reported_build.py
 **/.env*

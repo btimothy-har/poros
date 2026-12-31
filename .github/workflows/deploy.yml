@@ -19,11 +19,15 @@ permissions: {}
 env:
   VERSION: ${{ inputs.version }}
   IMAGE: ghcr.io/${{ github.repository }}:${{ inputs.version }}
+  DBT_IMAGE: ghcr.io/${{ github.repository }}-dbt:${{ inputs.version }}
 
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
+    outputs:
+      # Empty for a version from before dbt was in the daily run.
+      dbt-image: ${{ steps.images.outputs.dbt-image }}
     permissions:
       contents: read
       packages: write
@@ -44,25 +48,39 @@ jobs:
           TOKEN: ${{ github.token }}
         run: podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
       - name: Build and publish, unless this version is published already
+        id: images
         run: |
-          if skopeo inspect "docker://$IMAGE" >/dev/null 2>&1; then
-            echo "$VERSION is published already, and is used as it is"
-            exit 0
+          publish() {
+            if skopeo inspect "docker://$1" >/dev/null 2>&1; then
+              echo "$1 is published already, and is used as it is"
+              return
+            fi
+            podman build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$1" "$2"
+            podman push "$1"
+          }
+          publish "$IMAGE" version/core
+          if [ -e version/dbt/Containerfile ]; then
+            publish "$DBT_IMAGE" version/dbt
+            echo "dbt-image=$DBT_IMAGE" >>"$GITHUB_OUTPUT"
           fi
-          podman build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag "$IMAGE" version/core
-          podman push "$IMAGE"
-      - name: The server can pull it without a login
+      - name: The server can pull them without a login
+        env:
+          DBT_IMAGE: ${{ steps.images.outputs.dbt-image }}
         run: |
-          if ! skopeo inspect --no-creds "docker://$IMAGE" >/dev/null 2>&1; then
-            echo "::error::The image is published but not public. Make the package public in its settings on GitHub, and run this again."
-            exit 1
-          fi
+          private=no
+          for one in "$IMAGE" ${DBT_IMAGE:+"$DBT_IMAGE"}; do
+            skopeo inspect --no-creds "docker://$one" >/dev/null 2>&1 && continue
+            package=${one##*/}
+            echo "::error::The image ${package%:*} is published but not public. Make the package ${package%:*} public in its settings on GitHub, and run this again."
+            private=yes
+          done
+          [ "$private" = no ]
 
   server:
     needs: image
     runs-on: ubuntu-24.04
     # Room for every limit in switch-version.sh, so that GitHub does not cut a switch off halfway.
-    timeout-minutes: 60
+    timeout-minutes: 75
     environment: production
     permissions:
       contents: read
@@ -88,4 +106,6 @@ jobs:
           DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
           # The path of the env file on the server, and not what is in it
           ENVIRONMENT_CONFIG_FILE: ${{ secrets.ENVIRONMENT_CONFIG_FILE }}
-        run: .github/deploy/send-version.sh "$VERSION" "$IMAGE" version
+          # Empty for a version from before dbt was in the daily run
+          DBT_IMAGE: ${{ needs.image.outputs.dbt-image }}
+        run: .github/deploy/send-version.sh "$VERSION" "$IMAGE" "$DBT_IMAGE" version

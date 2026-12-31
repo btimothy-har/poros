@@ -4,7 +4,7 @@ How Poros is meant to work. Only five things are built: landing daily bars, spli
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
 does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date;
 the universes ([universes](universe.md)), which a command loads from files; and the first model of silver, the members' daily
-prices ([silver](silver.md)), which dbt builds and nothing on the server runs yet. So read the present tense as the design. The rules that
+prices ([silver](silver.md)), which dbt builds in the daily run from the version after 0.5.0 on. So read the present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
 

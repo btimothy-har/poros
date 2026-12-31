@@ -16,10 +16,10 @@ the repository, human or agent, and `references/` has the detail.
 ## Map
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, and the
-stack that runs `core` on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
+stack that runs both on a server, `compose.yml` with `airflow`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, and each day's symbol list, symbol changes and ID mapping. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
-once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse. The register of security IDs is filled by a command, from the landed ID mapping.
+once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and last it builds dbt's models there. The register of security IDs is filled by a command, from the landed ID mapping.
 And it has named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
@@ -34,13 +34,13 @@ And it has named universes, each with the days on which a security is a member, 
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
-| `dbt` | The dbt project, with one model, `market_data.daily_prices`, and an environment and an image of its own. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
-| `airflow` | Airflow's DAGs, and the script that makes its database | Nothing of `poros`: the DAGs start its image |
+| `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that reports a daily build. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
+| `airflow` | Airflow's DAGs, and the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
 **How a session's prices get from the provider to a seat.** It is built as far as silver, which has
-the daily prices alone, and the rest is the design. Nothing on the server builds silver yet:
+the daily prices alone, and the rest is the design. The daily run builds silver from the version after 0.5.0 on:
 
 ```text
 core/poros/warehouse/management   a command starts it
