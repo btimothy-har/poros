@@ -1,7 +1,8 @@
 # Architecture
 
-How Poros is meant to work. Only five things are built: landing daily bars, splits and dividends,
-and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
+How Poros is meant to work. It is to be a fully autonomous trading and investing engine, built in
+[three stages](../docs/roadmap.md#the-three-stages). Only five things are built: landing daily bars, splits and dividends,
+each day's symbol list, symbol changes and ID mapping, and every calendar day's news ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
 does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date;
 the universes ([universes](universe.md)), which a command loads from files; and the first model of silver, the members' daily
 prices ([silver](silver.md)), which a DAG of its own builds after the daily load, from the version after 0.5.0 on. So read the present tense as the design. The rules that
@@ -13,7 +14,7 @@ is still open in the [roadmap](../docs/roadmap.md).
 Airflow's DAG `daily` runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
-1. Capture last session's bars, splits and dividends, and today's symbol list, symbol changes and ID mapping,
+1. Capture last session's bars, splits and dividends, today's symbol list, symbol changes and ID mapping, and the news,
    follow the admitted securities through that mapping, and load into bronze every bar, split and dividend that it lacks
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
@@ -28,23 +29,28 @@ ambiguous (decision [28](decisions/028-daily-bars-are-the-truth.md)).
 
 ## Seats
 
-| Seat | Returns | v1 filler |
+Models set the thesis, the conviction and the entry and exit parameters, and a logic-driven engine follows them inside
+the limits (decision [53](decisions/053-poros-is-to-be-an-autonomous-engine.md)).
+
+| Seat | Returns | In stage 2 |
 | --- | --- | --- |
 | Regime | Trade, reduce or stand down; a risk scale from 0 to 1; a reason | Always trade at full risk |
-| Trader | Entries with security ID, stop, target, time limit in bars, thesis and hypothesis ID; never a size | Seeded random, long only |
+| Trader | Entries with security ID, stop, target, time limit in bars and thesis; never a size | Seeded random, long only |
 | Position manager | Hold, trail with a new stop, or close; a reason | Close at the stop, target or time limit |
+| Researcher | Theses and plans. From stage 3, a trade needs a live thesis | No rule: it is built first, in stage 1 |
 
-Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-each-entry.md).
+Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-each-entry.md). A seat may
+state a conviction, which the sizing code reads.
 
-## v1 scope
+## Stage 2 scope
 
-**In v1:** one universe, the S&P 500 as it stood on one day, 503 tickers (decisions
+**In stage 2:** one universe, the S&P 500 as it stood on one day, 503 tickers (decisions
 [26](decisions/026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md) and
-[44](decisions/044-the-universe-is-a-table-of-named-universes.md)), rules in every seat (the Trader is a seeded
+[44](decisions/044-the-universe-is-a-table-of-named-universes.md)), rules in the seats (the Trader is a seeded
 random one), two baselines (SPY buy-and-hold and always flat), simulated fills in USD, and 20 forward sessions run
 unattended.
 
-**Not in v1:** models in any seat, any agent runtime, hypothesis tracking, a Regime that stands down, shorting, IBKR,
+**Not in stage 2:** a model in any of the three seats that rules fill, a Regime that stands down, shorting, IBKR,
 intraday, fundamentals, SGD conversion, and any use of dividends, which are only captured (decision
 [37](decisions/037-dividends-are-captured-from-now-on.md)).
 
@@ -60,17 +66,19 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 | Silver | ClickHouse, `market_data`, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
-**Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
+**Silver has one table so far,** [the members' daily prices](silver.md). **Gold has none.**
 
-- **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
+- **Capture** is a fixed list of plain requests, two of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
-- **v1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
+- **Of market data, capture fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
   [24](decisions/024-raw-is-wide-and-models-are-narrow.md),
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
   [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits
   and dividends waits until something needs it.
 - **It also lands who is who, every day:** the symbol list, the symbol changes and the ID mapping, for the whole market
   (decision [40](decisions/040-who-is-who-is-captured-every-day.md)). They have no past to fetch, and stop at landing.
+- **And the news of the whole market,** for every calendar day and for today so far, with the full text (decision
+  [54](decisions/054-the-whole-markets-news-is-captured-every-day.md)). It stops at landing too.
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
@@ -81,7 +89,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   security to a new code by its FIGI ([identity](identity.md), decision
   [41](decisions/041-poros-issues-its-own-security-ids.md)).
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
-  in no universe, so no seat may trade it.
+  no member of `sp-500`, so no seat may trade it. It is in the universe `benchmarks`, so that silver has its prices.
 
 ## Stores
 
@@ -95,8 +103,11 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 
 - **Data side, Python and Django, from M1:** capture, the archive, the loaders, security IDs, the dbt models, Airflow,
   and every Postgres table with its migrations.
-- **Trading side, Rust, from M2:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
-  session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule.
+- **Trading side, Rust:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
+  session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule. The rules are built in stage 2.
+
+The thinking side, where the Researcher of stage 1 is, is Python. It and the engine meet only at Django's API.
+The frame that it is to run in is there, [on trial and off](thinking.md).
 
 Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 

@@ -45,7 +45,7 @@ What a seat writes, in `core/poros/trading/plans.py`:
 
 ## The API
 
-`core/poros/trading/api.py`. The engine is its only caller.
+`core/poros/trading/api.py`. The engine is its only caller. The agent submits a plan through [an API of its own](thinking.md#the-gate).
 
 | Request | Does |
 | --- | --- |
@@ -78,7 +78,7 @@ What a seat writes, in `core/poros/trading/plans.py`:
 
 ## In the stack
 
-- **`api`** serves the API from the Poros image, with gunicorn and one worker, and publishes no port. It is under the profile `engine`, and
+- **`api`** serves the API from the Poros image, with gunicorn and one worker, and publishes no port. It is under the profiles `engine` and `thinking`, and
   does not start without a `POROS_API_TOKEN` of 32 characters or more.
 - **`trade`** only names the engine's image, for a build.
 - **The DAG `engine`** starts a container of that image for one plan and one day. It has no schedule. It is never tried again,

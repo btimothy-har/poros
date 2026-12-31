@@ -3,7 +3,7 @@
 A universe is a named set of securities, and each member is in it between two market dates. It answers one question: who is in universe X on day D? The code is in `core/poros/warehouse/universe`. Why it is like this is in decision [44](decisions/044-the-universe-is-a-table-of-named-universes.md).
 
 - **Any number of universes stand side by side,** and a security can be in several. The code knows none of them by name: a file brings its own.
-- **Being in a universe is not being admitted.** The [register](identity.md) gives a security its ID and never learns of a universe. A security can have an ID and be in no universe, as the benchmark fund SPY will.
+- **Being in a universe is not being admitted.** The [register](identity.md) gives a security its ID and never learns of a universe. A security can have an ID and be in no universe.
 - **A member is a security ID, not a code,** so a renamed company stays in.
 
 All codes and IDs in the examples are invented.
@@ -60,7 +60,7 @@ AAA,"Triple A, Inc.",Energy,2010-02-16
 | `source` | Where it is from. Other lines like it may follow |
 | `code` | As the provider writes it in the bars, such as `BBB-B` |
 | `name` | For people. It is not stored |
-| `sector` | As text. The code has no list of sectors, so a misspelt one is a new one |
+| `sector` | As text. The code has no list of sectors, so a misspelt one is a new one. A file of securities that have none, such as funds, leaves the whole column out: `code,name,added` |
 | `added` | The day on which it was added to what the list follows |
 
 **Nothing is loaded** when a part is missing, a code is there twice, nobody is listed, `added` is after `day`, `day` is in the future, or the universe has a file of a later day already.
@@ -68,6 +68,18 @@ AAA,"Triple A, Inc.",Energy,2010-02-16
 ### The first list
 
 `sp-500-2026-12-28.csv` has the 503 names of the S&P 500 as of 28 December 2026. It is from Wikipedia's [List of S&P 500 companies](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies) as read on 30 December 2026, which had the same 503 tickers as the SPY fund's published holdings of 28 December 2026. The file is under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), as its source is, and not under the repository's licence. It holds no FIGI, CIK or other identifier, and none is added.
+
+### Benchmarks
+
+`benchmarks-2026-12-31.csv` puts SPY alone in the universe `benchmarks`, so that [silver](silver.md) has its prices. SPY is never a member of `sp-500`. The file has no sector column, so no sector is written. SPY is `added` on 29 January 1993, the day it first traded, so it is a member on every day that it could have a price.
+
+On a server that runs a version with the file, load it once, after SPY has been admitted:
+
+```sh
+poros universe load benchmarks-2026-12-31
+```
+
+It runs in [the `poros` container](deploying.md#the-stack). The next `daily` copies the member to ClickHouse, and the build after it puts SPY's prices into silver. Until then the table builds as before, without SPY.
 
 ## How the days follow
 

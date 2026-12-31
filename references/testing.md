@@ -30,6 +30,10 @@ needs cargo too. What each check catches is in [the joint](joint.md#what-is-chec
 What keeps it down: the image is built in a job of its own, so nobody waits for it, the crates bring no async runtime, and a build has no debug
 information. **CI caches nothing of it,** as it caches nothing of uv's. A cache could save most of the 38 seconds, if they come to hurt.
 
+## The sandbox
+
+`sandbox/tests/reach.sh` is not in `make check`: it needs the stack's own names and builds three images. CI runs it, and [thinking](thinking.md#what-is-checked-and-where) says what it shows.
+
 ## The stores
 
 - **All working copies on a machine share the two stores,** so don't stop them. `make stores` leaves running ones as

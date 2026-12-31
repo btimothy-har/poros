@@ -12,15 +12,15 @@ from pytest_django.fixtures import Settings
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import captures, load
 from poros.warehouse.management.commands import capture as command
-from tests.conftest import Provider, land_todays_state
+from tests.conftest import Provider, land_news, land_todays_state
 
 pytestmark = pytest.mark.usefixtures("archive")
 
 # Tuesday 12 January in UTC, and still Monday the 11th in New York, where it is 22:00.
 NOW = datetime(2027, 1, 12, 3, 0, tzinfo=UTC)
 
-# The end of a run's last line. Today's state has landed in all of these tests.
-TODAY = ", 0 of symbols, 0 of symbol-changes, 0 of id-mapping"
+# The end of a run's last line. Today's state and the news have landed in all of these tests.
+TODAY = ", 0 of symbols, 0 of symbol-changes, 0 of news, 0 of id-mapping"
 
 
 class Clock(datetime):
@@ -54,6 +54,7 @@ def eodhd(
 ) -> Eodhd:
     """The clock at NOW and a start on Thursday the 7th, so the 7th and the 8th are due."""
     land_todays_state(archive, date(2027, 1, 11))
+    land_news(archive, date(2027, 1, 11))
     monkeypatch.setattr(command, "datetime", Clock)
     settings.CAPTURE_START = date(2027, 1, 7)
     settings.CAPTURE_MAX_REQUESTS = None
@@ -73,7 +74,7 @@ def landed(archive: Path) -> dict[str, bytes]:
     return {
         f"{name} {found.session}": load(found)
         for name, dataset in DATASETS.items()
-        if not dataset.today_only
+        if not (dataset.today_only or dataset.every_day)
         for found in captures(archive, dataset)
     }
 

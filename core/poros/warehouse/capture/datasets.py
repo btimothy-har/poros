@@ -15,22 +15,30 @@ class Dataset:
     params: Mapping[str, str]
     # The provider only ever tells today's state. A day that was not captured stays missing.
     today_only: bool = False
-    # The request names the days from this many before today up to today.
+    # It has a past for every calendar day, weekends too, and today so far is wanted besides.
+    every_day: bool = False
+    # The request names the days from this many before its own day up to that day.
     days_back: int | None = None
     # The answer comes in pages of this many rows, one request for each.
     page_size: int | None = None
+    # What the provider calls a page's size and its offset.
+    page_params: tuple[str, str] = ("page[limit]", "page[offset]")
+    # The provider serves no more pages than this of one answer, and gives no total: each page is a
+    # plain list, and one that is not full is the last. Without it, each page names the total.
+    most_pages: int | None = None
 
     def params_for(self, session: date, offset: int = 0) -> dict[str, str]:
         """The parameters of one request, all but the key."""
         asked: dict[str, str] = {}
-        if not self.today_only:
+        if not self.today_only and self.days_back is None:
             asked["date"] = session.isoformat()
         if self.days_back is not None:
             asked["from"] = (session - timedelta(days=self.days_back)).isoformat()
             asked["to"] = session.isoformat()
         if self.page_size is not None:
-            asked["page[limit]"] = str(self.page_size)
-            asked["page[offset]"] = str(offset)
+            size_name, offset_name = self.page_params
+            asked[size_name] = str(self.page_size)
+            asked[offset_name] = str(offset)
         return {**asked, **self.params}
 
 
@@ -55,6 +63,19 @@ DATASETS = {
             {"fmt": "json"},
             today_only=True,
             days_back=30,
+        ),
+        # The whole market's news of one day, with the full text of each article. The order of entry
+        # puts what arrives while the pages are fetched at the end, so that no page moves.
+        Dataset(
+            "news",
+            "eodhd",
+            "/news",
+            {"direction": "1", "fmt": "json"},
+            every_day=True,
+            days_back=0,
+            page_size=1000,
+            page_params=("limit", "offset"),
+            most_pages=10,
         ),
         # The FIGI, CIK and other identifiers of every US code, live or delisted. It comes last,
         # because it takes more than a hundred requests.

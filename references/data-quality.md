@@ -25,6 +25,7 @@ The samples named below:
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
+- **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
 ## All datasets
@@ -38,7 +39,7 @@ The samples named below:
 ### A whole-market request costs 100 call units
 
 - **Seen:** 28 and 30 Dec 2026, for bars, splits and dividends.
-- **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them.
+- **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them. A request for [news](#news) costs 5.
 - **Means:** filling history spends the allowance by the session, not by the name.
 
 ## Bars
@@ -269,6 +270,56 @@ The samples named below:
 - **Detail:** 13 rows, FB to META among them, effective 2022-06-09.
 - **Means:** nothing about how complete the history is.
 
+## News
+
+### The whole market's news can be asked for without a ticker, by day
+
+- **Seen:** 31 Dec 2026, 12 requests.
+- **Detail:** `/news` answers without a ticker or a tag, also with `from`, `to`, `limit`, `offset` and `direction`. One request was charged 5 units.
+
+  | Day | Articles | Pages of 1,000 |
+  | --- | --- | --- |
+  | Monday, 28 Dec 2026 | 865 | 1 |
+  | Tuesday, 29 Dec 2026 | 1,192 | 2 |
+
+- **Means:** a day is far below the 10,000 articles that the provider's documentation gives as the most of one answer. Both days are between Christmas and New Year, and no other was counted.
+
+### Both orders give the same articles
+
+- **Seen:** 31 Dec 2026, 29 Dec 2026 alone.
+- **Detail:** newest first and in the order of entry (`direction=1`), the day had the same 1,192 articles. The two first pages of 1,000 had 808 in common, which is the fewest that two pages of 1,000 out of 1,192 can have.
+- **Means:** the two orders run opposite ways, as far as one day shows, so in the order of entry the newest comes last. The capture [counts on that](landing.md#news).
+
+### It had what the requests for single tickers had
+
+- **Seen:** 31 Dec 2026, one day of four companies, a very small sample.
+- **Detail:** AAPL's 14 articles and XOM's 4 were all in the whole market's. ZBRA and AOS had none that day. Of the 1,192 articles, 568 name a member of the S&P 500, and 280 of the 503 members are named at least once.
+- **Means:** nothing was seen to be left out. It does not show that the feed is complete.
+
+### The text is long, and there is no ID
+
+- **Seen:** 31 Dec 2026, the articles of 29 Dec 2026.
+- **Detail:** each has `content`, `date`, `link`, `sentiment`, `symbols`, `tags` and `title`. `content` has about 3,500 characters in the middle and up to 59,000. 1,000 articles are about 4.6 MB, and 1.4 MB in gzip.
+- **Means:** a day is about 1.6 MB in landing, and somewhat more with today so far. Two captures of one day can only be compared by what the articles say.
+
+### A day's articles carry times of one day in UTC
+
+- **Seen:** 31 Dec 2026, one day.
+- **Detail:** `date` comes with `+00:00`, and the day's articles ran from 00:00:00 to 23:51.
+- **Means:** `from` and `to` look like days in UTC. **That is not documented and not proven,** and nothing in Poros depends on it.
+
+### A third of the times are to the minute or coarser
+
+- **Seen:** 31 Dec 2026, the articles of 29 Dec 2026.
+- **Detail:** 393 of 1,192 have zero seconds, and one is at midnight exactly.
+- **Means:** `date` alone cannot say whether an article was known at a moment. The moment of the capture can.
+
+### There is news in 2020, and next to none far back
+
+- **Seen:** 31 Dec 2026, one company.
+- **Detail:** AAPL has 3 articles on 30 Dec 2020. Before 2016 it has a single one, of 2012, with a text of 45 characters.
+- **Means:** old days can be empty. Where the news becomes dense was not looked for.
+
 ## What silver takes for granted
 
 The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **What the checks test was seen to hold from 2005 to 2026,** counted by code and not by security ID. When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
@@ -289,3 +340,6 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**
+- **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
+- **How many articles a busy day has,** such as one in the season of quarterly reports.
+- **Which time zone the days of `/news` are in.** What was seen suggests UTC.

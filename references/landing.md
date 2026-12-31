@@ -5,7 +5,7 @@ Landing is where every provider response is kept, unchanged. `poros capture` wri
 ```sh
 uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
 uv run --project core --env-file .env poros capture bars --missing               # the same, for one dataset
-uv run --project core --env-file .env poros capture --missing --last 10          # only the last 10 weekdays
+uv run --project core --env-file .env poros capture --missing --last 10          # only the last 10 weekdays, and 10 days of news
 uv run --project core --env-file .env poros capture bars --missing --before-last 10    # only what is older than those
 uv run --project core --env-file .env poros capture bars --session 2027-01-04    # one session, also when it is here already
 uv run --project core --env-file .env poros capture symbols --session 2027-01-05 # today in New York: the only day this one takes
@@ -13,16 +13,16 @@ uv run --project core --env-file .env poros capture symbols --session 2027-01-05
 
 ## Keeping it up to date
 
-`--missing` fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet, and then [today's state](#todays-state) of the datasets that have no past. Two jobs on the server use it ([deploying](deploying.md#the-dags)): `daily` with `--last 10` for every dataset, and `backfill`, started by hand, with `--before-last 10` for one.
+`--missing` fetches each weekday from `POROS_CAPTURE_START` (2005-01-03 unless set) up to the day before today in New York that has no capture yet, and then [today's state](#todays-state) of the datasets that have no past. [News](#news) goes by calendar days, and is wanted of today too. Two jobs on the server use it ([deploying](deploying.md#the-dags)): `daily` with `--last 10` for every dataset, and `backfill`, started by hand, with `--before-last 10` for one.
 
 - **Landing is the only memory.** Each run works out what is missing from the folders, so a run that stopped halfway is carried on by the next one.
-- **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets). Today's state comes after all sessions.
-- **`POROS_CAPTURE_MAX_REQUESTS` caps the requests of one run,** and each page counts as one. A run that reaches it ends without an error, unless it is inside a capture of many pages: that one fails, after its first page when the rest cannot fit. Unless it is set, there is no limit. The caps of the two jobs are in [their DAGs](deploying.md#the-dags), and are no setting of the server.
-- **A failure ends its part of the run,** and the command fails at its end, with every message. The sessions are one part, and each dataset of today's state is a part of its own. So a failed session stops the other sessions but not today's state, which could not be had tomorrow. What had landed stays.
+- **The newest session comes first,** then backwards. Within a session, the datasets go in the order of [the list](#datasets). Today's state comes after all sessions, with today's news before the ID mapping. The past days of news come last.
+- **`POROS_CAPTURE_MAX_REQUESTS` caps the requests of one run,** and each page counts as one. A run that reaches it ends without an error, unless it is inside a capture of many pages: that one fails, after its first page when the rest cannot fit. [A day of news](#news) is not begun when it might not fit. Unless it is set, there is no limit. The caps of the two jobs are in [their DAGs](deploying.md#the-dags), and are no setting of the server.
+- **A failure ends its part of the run,** and the command fails at its end, with every message. The sessions are one part, each dataset of today's state is a part of its own, and so are today's news and the past days of news. So a failed session stops the other sessions but not today's state, which could not be had tomorrow. What had landed stays.
 - **Holidays are asked for too,** since capture has no calendar. The answer is landed like any other, and so is an empty one.
 - **A session that has a capture is never fetched again by `--missing`,** whatever the answer held. `--session` does fetch it again, and adds another pair.
 
-Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits, 1 of dividends`. With `--last` or `--before-last` it counts only the sessions that they leave.
+Each capture gets a line, and a run that isn't stopped by a failure ends with one like `landed 3, sessions still missing: 0 of bars, 1 of splits, 1 of dividends`. With `--last` or `--before-last` it counts only the sessions that they leave. Days of news count as sessions here.
 
 ### Today's state
 
@@ -33,6 +33,21 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 - **`--missing` asks for them once a day,** when today has no capture yet. A day that was missed stays missing, and nothing asks for it again.
 - **`--before-last` leaves them out,** and so does `backfill`.
 - **`--session` takes only today for them,** and adds another capture. Any other day is refused before a request.
+
+### News
+
+`news` has a past for every calendar day, weekends too, and today so far is wanted besides. Why it is like this: decision [54](decisions/054-the-whole-markets-news-is-captured-every-day.md).
+
+- **Its session is the day that was asked for,** as `from` and `to` alike. `--last 10` means the last 10 calendar days before today in New York, and `--before-last 10` all before them.
+- **Today so far lands once a day,** when today has no capture yet. `--before-last` leaves it out. `--session` with today's date adds another.
+- **A past day is missing until it has a capture that was begun after the day had ended in New York.** So a day has two captures as a rule: one from the morning of the day, and one from the day after. To tell them apart, compare `requested_at` in the manifest with the session. What was known at a moment is in the captures that arrived before it.
+- **Which day an article belongs to is the provider's choice,** and the time zone of its days is not documented. [What was seen](data-quality.md#a-days-articles-carry-times-of-one-day-in-utc) suggests UTC and does not prove it. New York's day ends 4 or 5 hours after UTC's, so a day that is over in New York is over in both.
+- **The pages are asked for in the order in which articles entered the provider's database,** with `direction=1`, one right after the other. An article that enters meanwhile comes last, so it cannot push another one from page to page. It is on the last page, or missing if it entered after that. This rests on the provider's word for that order. An article that is taken out just then would move the later ones up, and one of them could be missed. Nothing would show that.
+- **A page with fewer than 1,000 articles is the last.** There is no total. When the last page is full, an empty one follows it.
+- **A day of 10,000 articles or more fails** with `the day has 10000 rows or more, the provider's limit for one day, so it cannot be had whole`. Nothing of it lands. The other days still do, and the command fails at its end. `--missing` asks for it again each time, for 10 requests.
+- **A day is only begun while the run has 10 requests left,** the most that it can take. So the cap never cuts a day, and a run with a cap below 10 lands no news and ends without an error.
+
+**The articles are the provider's, and its terms forbid passing them on.** No text, title or link of one goes into this repository, a pull request or a ticket.
 
 ## Layout
 
@@ -52,7 +67,7 @@ bars/                                              dataset
 
 ### A capture of many pages
 
-`id-mapping` answers in pages, one request each. All pages of one run are one capture, with one manifest:
+`id-mapping` and `news` answer in pages, one request each. All pages of one run are one capture, with one manifest:
 
 ```text
 id-mapping/
@@ -65,9 +80,10 @@ id-mapping/
 
 - **The shared name is the moment the last page arrived.**
 - **Nothing is written before all pages are there.** They wait in memory, so a capture that fails at a middle page leaves no file, and the next run starts at the first page.
-- **Poros counts the offsets itself** and never follows the answer's link to the next page. The `meta.total` of the newest page says when to stop.
-- **A page fails the capture** when it is no page at all, when it is another page than the one asked for, or when it has not as many rows as its total implies. So a gap cannot count as whole.
-- **The pages are fetched over about a quarter of an hour,** and the provider could change its data in between. Each page holds its own total. A total that changed does not fail the capture.
+- **Poros counts the offsets itself** and never follows an answer's link to the next page. For `id-mapping`, the `meta.total` of the newest page says when to stop. For `news`, [a page that is not full](#news) does.
+- **A page of `news` fails the capture** when it is no JSON list, or has more rows than were asked for.
+- **A page of `id-mapping` fails the capture** when it is no page at all, when it is another page than the one asked for, or when it has not as many rows as its total implies. So a gap cannot count as whole.
+- **The pages of `id-mapping` are fetched over about a quarter of an hour,** and the provider could change its data in between. Each page holds its own total. A total that changed does not fail the capture.
 
 ## What counts as a capture
 
@@ -79,7 +95,7 @@ Only an answer of HTTP 200 is landed. A refused request or a failed connection l
 
 ## Manifest
 
-**Look at `manifest_version` first.** Version 1 is a capture of one response, and version 2 one of many pages. Every dataset but `id-mapping` has version 1.
+**Look at `manifest_version` first.** Version 1 is a capture of one response, and version 2 one of many pages. `id-mapping` and `news` have version 2, and every other dataset has version 1.
 
 ### Version 1, one response
 
@@ -167,6 +183,7 @@ for capture in captures(settings.ARCHIVE_DIR, DATASETS["bars"]):
 
 - `captures` lists a dataset's captures in the order they arrived, oldest first, across all sessions. It reads only folder and file names. Each has a `session`, an `arrived_at`, and the paths `response` and `manifest`.
 - `load` returns the uncompressed bytes of a capture of one response. It raises `LandingError` when they do not match `content_sha256`.
+- `requested_at` returns when a capture's first request was made, from its manifest. For `news` it tells today so far from a whole day.
 - `load_pages` returns a list with the bytes of each page, in order, for a capture of many. It checks each page's hash the same way. Such a capture has no file at `response`, and `load` refuses it.
 
 **For bars, splits and dividends, the session is what was asked for, not what the rows are.** Every weekday is asked for, holidays included, and EODHD can answer a day without trading with another day's rows. So a loader has to check the date in each row, and may find the same rows under two sessions.
@@ -183,6 +200,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `symbols` | EODHD `/exchange-symbol-list/US` with `fmt=json` | [Today's state](#todays-state): every US code that is listed now, about 50,000 rows, [field by field](#who-is-who) below |
 | `symbol-changes` | EODHD `/symbol-change-history` with `from` 30 days before today, `to` today, and `fmt=json` | The codes that were replaced by another in those days. Captures overlap, so that a change the provider adds late is still caught |
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
+| `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
 
 A dataset with a past that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
 
@@ -215,6 +233,19 @@ What real answers held on 30 December 2026. The register of security IDs reads `
 | `symbols` | A JSON list | `Code`, `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin`. All text, and `Isin` is mostly null |
 | `symbol-changes` | A JSON list | `old_symbol`, `new_symbol`, `company_name`, `effective`, `exchange` |
 | `id-mapping` | An object with `meta` (`total`, `limit`, `offset`, all numbers), `data` (the rows) and `links` (`next`, null on the last page) | In a row: `symbol`, which ends in `.US`, `isin`, `figi`, `lei`, `cusip`, `cik`. Each is text or null |
+
+### An article
+
+Each page is a JSON list with one object for each article. Seen on 31 December 2026, in two days of December 2026. Nothing reads it yet.
+
+| Field | Holds |
+| --- | --- |
+| `date` | When it was published, with `+00:00`. [Often only to the minute](data-quality.md#a-third-of-the-times-are-to-the-minute-or-coarser) |
+| `title`, `content`, `link` | Text. `content` is the full article |
+| `symbols`, `tags` | Lists: the provider's codes, with their exchange, and its subjects |
+| `sentiment` | An object with `neg`, `neu`, `pos` and `polarity`, all numbers |
+
+**There is no ID.** So whoever reads two captures of one day has to decide what makes two articles the same.
 
 ## Where it can live
 
