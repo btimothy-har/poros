@@ -17,7 +17,7 @@ from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
 from poros.warehouse.raw import bars, dividends, splits
 from poros.warehouse.raw.loading import Table, UnloadableError
-from poros.warehouse.raw.tables import create_tables
+from poros.warehouse.raw.tables import create_tables, move_old_tables
 
 _TABLES = {"bars": bars.TABLE, "splits": splits.TABLE, "dividends": dividends.TABLE}
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
@@ -60,10 +60,12 @@ class Command(BaseCommand):
                 raise CommandError("; ".join(failures))
 
     def _check(self, names: list[str]) -> None:
-        """Compare each capture's rows in its table with its file. It only reads."""
+        """Compare each capture's rows in its table with its file. No row changes, but
+        tables that still have an old name are renamed first, or there would be nothing to read."""
         more, unchecked = 0, 0
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
+                move_old_tables(client)
                 for name in names:
                     table = _TABLES[name]
                     held = table.rows_held(client)
@@ -88,7 +90,8 @@ class Command(BaseCommand):
                         if count > expected:
                             more += 1
                             self.stderr.write(
-                                f"{which}: {count} rows in {table.name}, {expected} in its file"
+                                f"{which}: {count} rows in bronze.{table.name}, "
+                                f"{expected} in its file"
                             )
                     self.stdout.write(f"checked {len(held)} captures of {name}")
         except ClickHouseError as error:

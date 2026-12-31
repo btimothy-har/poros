@@ -1,9 +1,9 @@
-"""Splits, from landing into `bronze_splits`, with nothing removed and nothing corrected."""
+"""Splits, from landing into `bronze.splits`, with nothing removed and nothing corrected."""
 
 from poros.warehouse.raw.loading import Table, day, text
 
 TABLE = Table(
-    "bronze_splits",
+    "splits",
     {
         "code": text,
         "exchange": text,

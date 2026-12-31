@@ -10,10 +10,12 @@ from django.core.management import CommandError, call_command
 from urllib3 import PoolManager
 from urllib3.exceptions import ProtocolError
 
-from poros.warehouse.raw import tables
+from poros.warehouse.raw.tables import create_tables
+from tests.conftest import BRONZE
 
-from .test_load_splits_dividends import LATER, TUESDAY, body, codes, landed
+from .test_load_splits_dividends import LATER, TABLES, TUESDAY, body, codes, landed
 
+WINDOW = "non_replicated_deduplication_window"
 DATASETS = ("bars", "splits", "dividends")
 BAR = '{"code":"%s","exchange_short_name":"US","date":"2027-01-04","close":1.5}'
 
@@ -57,23 +59,23 @@ def test_an_insert_that_is_sent_again_adds_its_rows_once(
 
 @pytest.mark.usefixtures("archive")
 def test_a_table_with_rows_gets_its_window_without_being_rewritten(clickhouse: Client) -> None:
-    clickhouse.command((Path(tables.__file__).parent / "001_bronze_bars.sql").read_text())
+    table = f"{BRONZE}.daily_prices"
+    create_tables(clickhouse)
+    clickhouse.command(f"ALTER TABLE {table} MODIFY SETTING {WINDOW} = 0")
     clickhouse.command(
-        "INSERT INTO bronze_bars (session, code) VALUES ('2027-01-04', 'OLD')",
+        f"INSERT INTO {table} (session, code) VALUES ('2027-01-04', 'OLD')",
         settings={"async_insert": 0},
     )
     parts = (
-        "SELECT name, modification_time FROM system.parts WHERE table = 'bronze_bars' "
-        "AND database = currentDatabase() AND active"
+        "SELECT name, modification_time FROM system.parts WHERE table = 'daily_prices' "
+        f"AND database = '{BRONZE}' AND active"
     )
     before = clickhouse.query(parts).result_rows
     call_command("load", "bars")
     assert clickhouse.query(parts).result_rows == before
-    mutations = "SELECT count() FROM system.mutations WHERE database = currentDatabase()"
+    mutations = f"SELECT count() FROM system.mutations WHERE database = '{BRONZE}'"
     assert clickhouse.command(mutations) == 0
-    assert "non_replicated_deduplication_window = 100" in str(
-        clickhouse.command("SHOW CREATE TABLE bronze_bars")
-    )
+    assert f"{WINDOW} = 100" in str(clickhouse.command(f"SHOW CREATE TABLE {table}"))
 
 
 @pytest.mark.parametrize("dataset", DATASETS)
@@ -85,8 +87,9 @@ def test_the_check_names_each_capture_with_more_rows_than_its_file_and_adds_none
     call_command("load", dataset)
     call_command("load", dataset, check=True)
     # As a load without a window left it: the first capture's rows a second time.
+    table = f"{BRONZE}.{TABLES[dataset]}"
     clickhouse.command(
-        f"INSERT INTO bronze_{dataset} SELECT * FROM bronze_{dataset} WHERE session = '2027-01-04'",
+        f"INSERT INTO {table} SELECT * FROM {table} WHERE session = '2027-01-04'",
         settings={"async_insert": 0},
     )
     landed(archive, dataset, content(dataset, "NEW"), TUESDAY)
@@ -95,7 +98,7 @@ def test_the_check_names_each_capture_with_more_rows_than_its_file_and_adds_none
         call_command("load", dataset, check=True)
     assert capsys.readouterr().err == (
         f"{dataset} for 2027-01-04, arrived_at 2027-01-06 01:30:00.123457: "
-        f"4 rows in bronze_{dataset}, 2 in its file\n"
+        f"4 rows in bronze.{TABLES[dataset]}, 2 in its file\n"
     )
     assert len(codes(clickhouse, dataset)) == 6
 

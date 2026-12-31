@@ -15,7 +15,10 @@ podman run --detach --name "$name" --network "$name" \
   --env CLICKHOUSE_USER=poros --env CLICKHOUSE_PASSWORD=poros --env CLICKHOUSE_DB=poros \
   "$clickhouse" >/dev/null
 
-query() { podman exec --interactive "$name" clickhouse-client --user poros --password poros --database poros; }
+query() {
+  podman exec --interactive "$name" clickhouse-client --user poros --password poros --database poros \
+    --param_bronze bronze --param_reference reference
+}
 dbt() {
   podman run --rm --network "$name" \
     --env POROS_CLICKHOUSE_URL="http://poros:poros@$name:8123/poros" "$@"
@@ -26,12 +29,14 @@ for _ in $(seq 60); do
   podman exec "$name" wget -q -O /dev/null "http://$name:8123/ping" 2>/dev/null && break
   sleep 1
 done
+query <<<'CREATE DATABASE bronze'
+query <<<'CREATE DATABASE reference'
 for file in core/poros/warehouse/raw/tables/*.sql; do query <"$file"; done
 query <<'SQL'
-INSERT INTO bronze_bars (session, arrived_at, code, date, close)
+INSERT INTO bronze.daily_prices (session, arrived_at, code, date, close)
   VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.34);
-INSERT INTO spine_code VALUES ('AAA', 1, '2026-01-01 00:00:00', '2200-01-01 00:00:00');
-INSERT INTO spine_member VALUES ('sp-500', 1, '1957-03-04', '2200-01-01');
+INSERT INTO reference.security_codes VALUES ('AAA', 1, '2026-01-01 00:00:00', '2200-01-01 00:00:00');
+INSERT INTO reference.universe_members VALUES ('sp-500', 1, '1957-03-04', '2200-01-01');
 SQL
 
 if output=$(dbt --env XDG_CACHE_HOME=/tmp/empty "$image" 2>&1); then
@@ -42,6 +47,6 @@ fi
 grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
 
 dbt "$image"
-rows=$(query <<<'SELECT count() FROM trial_bars')
+rows=$(query <<<'SELECT count() FROM silver.trial_prices')
 [ "$rows" = 1 ] || { echo "FAILED: $rows rows in the model, not 1"; exit 1; }
 echo "ok: the model was built with nothing but ClickHouse in reach"

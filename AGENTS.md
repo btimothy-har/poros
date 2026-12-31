@@ -40,7 +40,7 @@ And it has named universes, each with the days on which a security is a member, 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
 **How a session's prices get from the provider to a seat.** It is built as far as bronze, and the rest is the design.
-`dbt` has only a trial model so far, which is neither silver nor gold:
+`dbt` has only a trial model so far, which stands in the database `silver` until a real one replaces it:
 
 ```text
 core/poros/warehouse/management   a command starts it
@@ -50,8 +50,8 @@ core/poros/warehouse/capture      one plain request, through core/poros/warehous
 landing   files              each response as received, with a manifest, under POROS_ARCHIVE_DIR
   │ core/poros/warehouse/raw
   ▼
-bronze    ClickHouse         the same, typed, nothing removed
-  │ dbt, from a universe's members and their security IDs, which core/poros/warehouse/universe copies to ClickHouse
+bronze    ClickHouse         the same, typed, nothing removed. Each layer from here on is a database
+  │ dbt, from a universe's members and their security IDs, which core/poros/warehouse/universe copies to `reference`
   ▼
 silver    ClickHouse         one clean row for each security and session
   │ dbt
@@ -64,7 +64,9 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`.
 - **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
-  and `references/bronze.md`. A file that has been merged is never edited.
+  and `references/bronze.md`. What a merged file defines is never edited.
+- **Another name for a raw table:** the name in its files, and a line in `_MOVED` beside them, which renames the table that
+  is there. How a table is named is decision [49](references/decisions/049-the-layer-is-the-database.md).
 - **A table in Postgres, or a change to one:** the model in its folder, its name in `core/poros/warehouse/models.py`, and a new
   migration from `poros makemigrations`. A migration that has been merged is never edited.
 - **A dbt model:** `dbt/models`, with its tests and its description beside it, as in `references/dbt.md`.
@@ -86,7 +88,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Rust never opens Postgres** and never gets its password. From M2 it holds the trading rules, reads prices from the
   dbt models in ClickHouse with a read-only user, reads and writes state through Django's API, and has its types
   generated from that API.
-- **ClickHouse never goes through Django's ORM.** Numbered SQL files define the raw tables and the spine's, and dbt defines the models.
+- **ClickHouse never goes through Django's ORM.** Numbered SQL files define the tables of `bronze` and `reference`, and dbt defines the models.
 - **Airflow has its own database and its own user** on the same Postgres server, and never opens Poros's.
   The scheduler's container does hold the address of Poros's database, password included, to hand it on. Of a
   DAG's tasks, only `observe` and `copy` open that database, each in a container of its own that runs `poros`.

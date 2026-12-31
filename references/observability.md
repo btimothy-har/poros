@@ -66,7 +66,7 @@ They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags
 | Field | Holds |
 | --- | --- |
 | `job` | `daily`, or `by hand` for a run that no DAG started |
-| `rows` | How many rows each table has now, as in `{"spine_code": 1, "spine_member": 1, "spine_sector": 1}`. Not there on a failure |
+| `rows` | How many rows each table has now, as in `{"security_codes": 1, "universe_members": 1, "security_sectors": 1}`. Not there on a failure |
 | `seconds`, `result` | As for capture |
 | `error` | Only on a failure: the store and the kind of error, as in `not copied: Postgres failed (OperationalError)`. For ClickHouse with its own code when it gave one, as for load |
 

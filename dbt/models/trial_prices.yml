@@ -1,9 +1,9 @@
 models:
-  - name: trial_bars
+  - name: trial_prices
     description: >
-      For the trial of dbt only, and to be replaced: nothing may read it. Each bar of a member of
-      the universe, as bronze has it, with its security ID. A session that was captured twice is
-      here twice.
+      For the trial of dbt only, and to be replaced: nothing may read it. The daily prices of each
+      member of the universe, as bronze has them, with its security ID. A session
+      that was captured twice is here twice.
     data_tests:
       # At most one row for each security and session in a capture.
       - unique:
