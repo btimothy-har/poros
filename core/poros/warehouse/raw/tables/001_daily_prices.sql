@@ -1,5 +1,5 @@
 -- One row for each row of each landed capture of daily prices. `references/bronze.md` describes it.
-CREATE TABLE IF NOT EXISTS {bronze:Identifier}.daily_prices
+CREATE TABLE IF NOT EXISTS {eodhd_raw:Identifier}.daily_prices
 (
     -- The capture: the session that was asked for, and when the answer arrived.
     session Date,

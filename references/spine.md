@@ -8,11 +8,11 @@ The [register](identity.md) and the [universes](universe.md) live in Postgres, w
 
 ## The query
 
-Each member's daily prices in the universe `sp-500`, by security. dbt's trial model is [this query as a table](dbt.md#the-trial-model):
+Each member's daily prices in the universe `sp-500`, by security. [`market_data.daily_prices`](silver.md) is made by this query, with the newest capture of each day:
 
 ```sql
 SELECT price.date, code.security_id, price.close
-FROM bronze.daily_prices AS price
+FROM eodhd_raw.daily_prices AS price
 JOIN reference.security_codes AS code
   ON code.code = price.code
   AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until
@@ -39,7 +39,7 @@ The sector is a `LEFT JOIN`, because there is none for the days before the first
 
 ```sql
 SELECT price.date, code.security_id, sector.sector
-FROM bronze.daily_prices AS price
+FROM eodhd_raw.daily_prices AS price
 JOIN reference.security_codes AS code
   ON code.code = price.code
   AND code.arrived_since <= price.arrived_at AND price.arrived_at < code.arrived_until

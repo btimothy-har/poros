@@ -1,7 +1,7 @@
 ---
 status: active
 areas: [dbt]
-amended_by: [50]
+amended_by: [50, 51]
 ---
 
 ## 48. dbt-oss builds the models, on trial

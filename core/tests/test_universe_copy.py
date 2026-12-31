@@ -27,14 +27,14 @@ from poros.warehouse.identity.register import (
 from poros.warehouse.raw.tables import create_tables
 from poros.warehouse.universe import copying
 from poros.warehouse.universe.models import Member, Sector, Universe
-from tests.conftest import BRONZE, REFERENCE, Logfire
+from tests.conftest import EODHD_RAW, REFERENCE, Logfire
 from tests.test_identity import HOUR, day, see
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("archive")]
 
 SPINE = Path(__file__).parents[2] / "references" / "spine.md"
 MEMBERS, SECTORS = (
-    query.replace("bronze.", f"{BRONZE}.").replace("reference.", f"{REFERENCE}.")
+    query.replace("eodhd_raw.", f"{EODHD_RAW}.").replace("reference.", f"{REFERENCE}.")
     for query in re.findall(r"```sql\n(.+?)```", SPINE.read_text(), re.DOTALL)
 )
 TABLES = ("security_codes", "universe_members", "security_sectors")
@@ -52,7 +52,7 @@ def add_bars(client: Client, *bars: tuple[str, date, datetime]) -> None:
     """Each is a code, the row's date and its arrival. The session is another day than the date."""
     create_tables(client)
     client.insert(
-        f"{BRONZE}.daily_prices",
+        f"{EODHD_RAW}.daily_prices",
         [(date(2026, 3, 1), arrived, code, "US", on) for code, on, arrived in bars],
         column_names=("session", "arrived_at", "code", "exchange_short_name", "date"),
     )

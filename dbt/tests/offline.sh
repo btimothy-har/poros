@@ -17,7 +17,7 @@ podman run --detach --name "$name" --network "$name" \
 
 query() {
   podman exec --interactive "$name" clickhouse-client --user poros --password poros --database poros \
-    --param_bronze bronze --param_reference reference
+    --param_eodhd_raw eodhd_raw --param_reference reference
 }
 dbt() {
   podman run --rm --network "$name" \
@@ -29,12 +29,12 @@ for _ in $(seq 60); do
   podman exec "$name" wget -q -O /dev/null "http://$name:8123/ping" 2>/dev/null && break
   sleep 1
 done
-query <<<'CREATE DATABASE bronze'
+query <<<'CREATE DATABASE eodhd_raw'
 query <<<'CREATE DATABASE reference'
 for file in core/poros/warehouse/raw/tables/*.sql; do query <"$file"; done
 query <<'SQL'
-INSERT INTO bronze.daily_prices (session, arrived_at, code, date, close)
-  VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.34);
+INSERT INTO eodhd_raw.daily_prices (session, arrived_at, code, date, open, high, low, close, volume)
+  VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.3, 12.5, 12.25, 12.34, 100);
 INSERT INTO reference.security_codes VALUES ('AAA', 1, '2026-01-01 00:00:00', '2200-01-01 00:00:00');
 INSERT INTO reference.universe_members VALUES ('sp-500', 1, '1957-03-04', '2200-01-01');
 SQL
@@ -47,7 +47,7 @@ fi
 grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
 
 dbt "$image"
-rows=$(query <<<'SELECT count() FROM silver.trial_prices')
+rows=$(query <<<'SELECT count() FROM market_data.daily_prices')
 [ "$rows" = 1 ] || { echo "FAILED: $rows rows in the model, not 1"; exit 1; }
 # As the daily run starts it, without a token: the same, and it ends as dbt does.
 dbt --entrypoint python "$image" /opt/reported_build.py daily

@@ -10,7 +10,7 @@ from clickhouse_connect.driver.httpclient import HttpClient
 from django.conf import settings
 from django.core.management import CommandError, call_command
 
-from tests.conftest import BRONZE, REFERENCE
+from tests.conftest import EODHD_RAW, REFERENCE
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("archive")]
 
@@ -40,22 +40,22 @@ OLD = {
         ENGINE = MergeTree ORDER BY (security_id, day_since) SETTINGS {_WINDOW}""",
 }
 NEW = {
-    "bronze_bars": f"{BRONZE}.daily_prices",
-    "bronze_splits": f"{BRONZE}.splits",
-    "bronze_dividends": f"{BRONZE}.dividends",
+    "bronze_bars": f"{EODHD_RAW}.daily_prices",
+    "bronze_splits": f"{EODHD_RAW}.splits",
+    "bronze_dividends": f"{EODHD_RAW}.dividends",
     "spine_code": f"{REFERENCE}.security_codes",
     "spine_member": f"{REFERENCE}.universe_members",
     "spine_sector": f"{REFERENCE}.security_sectors",
 }
 MONDAY, ARRIVED = date(2027, 1, 4), datetime(2027, 1, 5, 1, 30, tzinfo=UTC)
-IN_BRONZE = ("bronze_bars", "bronze_splits", "bronze_dividends")
+RAW = ("bronze_bars", "bronze_splits", "bronze_dividends")
 
 
 def make_old_tables(client: Client) -> None:
-    """The six tables. Each one that is bronze has one part, with two rows."""
+    """The six tables. Each raw one has one part, with two rows."""
     for name, definition in OLD.items():
         client.command(f"CREATE TABLE {name} ({definition}")
-    for name in IN_BRONZE:
+    for name in RAW:
         client.command(f"ALTER TABLE {name} MODIFY SETTING {_WINDOW}")
         client.insert(
             name,
@@ -102,12 +102,12 @@ def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_pa
 ) -> None:
     make_old_tables(clickhouse)
     stopped_copy(clickhouse)
-    old_rows = {name: rows(clickhouse, name) for name in IN_BRONZE}
+    old_rows = {name: rows(clickhouse, name) for name in RAW}
     old_parts = parts(clickhouse)
     assert [found[1] for found in old_parts] == [2, 2, 2]
     daily()
     assert tables(clickhouse) == set(NEW.values())
-    assert {name: rows(clickhouse, NEW[name]) for name in IN_BRONZE} == old_rows
+    assert {name: rows(clickhouse, NEW[name]) for name in RAW} == old_rows
     assert parts(clickhouse) == old_parts
     for _ in range(2):
         daily()
@@ -163,7 +163,7 @@ def test_the_check_of_a_store_without_tables_fails_and_makes_none(clickhouse: Cl
     with pytest.raises(CommandError, match="not checked: ClickHouse failed"):
         call_command("load", check=True)
     assert tables(clickhouse) == set()
-    assert clickhouse.command(f"EXISTS DATABASE {BRONZE}") == 0
+    assert clickhouse.command(f"EXISTS DATABASE {EODHD_RAW}") == 0
 
 
 def test_an_old_table_beside_its_new_one_is_left_with_its_rows(clickhouse: Client) -> None:

@@ -77,9 +77,9 @@ The daily run's `dbt build` ([deploying](deploying.md#the-daily-build)) sends on
 | Field | Holds |
 | --- | --- |
 | `job` | `daily`, or `by hand` when the script is started without a name. `make dbt` and a `dbt` that is started by hand send nothing |
-| `good` | How many models were built and how many tests passed, as in `{"model": 1, "test": 2}` |
+| `good` | How many models were built and how many tests passed, as in `{"model": 1, "test": 12}` |
 | `seconds`, `result` | As for capture. `failed` also when only a test of dbt's failed |
-| `error` | Only on a failure: how dbt ended, and which models and tests failed, as in `dbt build ended with 1: unique_trial_prices__session_arrived_at_security_id_ (fail)`. Ten are named, and the others counted. When ClickHouse gave a code it is there with its name, as in `trial_prices (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)` for a query that ran into [its limit](deploying.md#the-daily-build). The rest of ClickHouse's message can hold a row, so it is only in the task's log |
+| `error` | Only on a failure: how dbt ended, and which models and tests failed, as in `dbt build ended with 1: one_row_for_each_security_and_day (fail)`. Ten are named, and the others counted. When ClickHouse gave a code it is there with its name, as in `daily_prices (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)` for a query that ran into [its limit](deploying.md#the-daily-build). The rest of ClickHouse's message can hold a row, so it is only in the task's log |
 
 **What was skipped is not named:** dbt leaves out what builds on a model that failed.
 

@@ -1,4 +1,4 @@
-"""Dividends, from landing into `bronze.dividends`, with nothing removed and nothing corrected."""
+"""Dividends, from landing into `eodhd_raw.dividends`, nothing removed and nothing corrected."""
 
 from poros.warehouse.raw.loading import (
     Table,

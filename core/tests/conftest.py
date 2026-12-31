@@ -27,9 +27,9 @@ from poros.warehouse.capture.landing import land
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
 
 KEY = "invented-key-0123"
-# This working copy's own databases for the layers, which are `bronze` and so on in the pages.
-BRONZE, REFERENCE, SILVER = (
-    f"{settings.TEST_DATABASE}_{layer}" for layer in ("bronze", "reference", "silver")
+# This working copy's own databases, which are `eodhd_raw` and so on in the pages.
+EODHD_RAW, REFERENCE, MARKET_DATA = (
+    f"{settings.TEST_DATABASE}_{name}" for name in ("eodhd_raw", "reference", "market_data")
 )
 OBSERVABILITY = Path(__file__).parents[2] / "references" / "observability.md"
 
@@ -113,16 +113,16 @@ def pytest_sessionstart() -> None:
 @pytest.fixture
 def clickhouse() -> Iterator[Client]:
     """A client on this working copy's own ClickHouse test database, empty for each test. The
-    databases of the layers are not there yet: whoever fills them makes them."""
+    other databases are not there yet: whoever fills them makes them."""
     with clickhouse_connect.get_client(**{**settings.CLICKHOUSE, "database": "default"}) as server:
-        for name in (settings.TEST_DATABASE, BRONZE, REFERENCE, SILVER):
+        for name in (settings.TEST_DATABASE, EODHD_RAW, REFERENCE, MARKET_DATA):
             server.command(f"DROP DATABASE IF EXISTS {name} SYNC")
         server.command(f"CREATE DATABASE {settings.TEST_DATABASE}")
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
                 yield client
         finally:
-            for name in (settings.TEST_DATABASE, BRONZE, REFERENCE, SILVER):
+            for name in (settings.TEST_DATABASE, EODHD_RAW, REFERENCE, MARKET_DATA):
                 server.command(f"DROP DATABASE IF EXISTS {name} SYNC")
 
 

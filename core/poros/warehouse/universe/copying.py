@@ -1,5 +1,5 @@
 """Copying the codes, members and sectors to ClickHouse, into the database `reference`, where a
-model can join them to bronze.
+model can join them to the prices.
 
 `references/spine.md` describes the tables there, and the query that reads them.
 """
@@ -9,7 +9,7 @@ from typing import Any
 from clickhouse_connect.driver.client import Client
 from django.db import connection, transaction
 
-from poros.warehouse.raw.tables import create_tables, full_name
+from poros.warehouse.raw.tables import REFERENCE, create_tables, full_name
 
 # Any number that no other lock of Poros's has.
 _LOCK = 20261230
@@ -72,8 +72,8 @@ def copy(client: Client) -> dict[str, int]:
 
 
 def _write_beside(client: Client, table: str, rows: list[tuple[Any, ...]]) -> None:
-    beside = full_name(client, "reference", f"{table}_new")
-    client.command(f"CREATE OR REPLACE TABLE {beside} AS {full_name(client, 'reference', table)}")
+    beside = full_name(client, REFERENCE, f"{table}_new")
+    client.command(f"CREATE OR REPLACE TABLE {beside} AS {full_name(client, REFERENCE, table)}")
     if rows:
         client.insert(beside, rows, settings={"async_insert": 0})
 
@@ -83,9 +83,9 @@ def _replace(client: Client, table: str) -> None:
 
     Sent twice, it changes nothing, while a second EXCHANGE TABLES would put the old rows back.
     """
-    beside = full_name(client, "reference", f"{table}_new")
+    beside = full_name(client, REFERENCE, f"{table}_new")
     client.command(
-        f"ALTER TABLE {full_name(client, 'reference', table)}"
+        f"ALTER TABLE {full_name(client, REFERENCE, table)}"
         f" REPLACE PARTITION tuple() FROM {beside}",
         # Without it, ClickHouse refuses to empty a table this way.
         settings={"allow_replace_partition_from_empty_source": 1},

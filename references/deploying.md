@@ -276,7 +276,8 @@ script in that image, [`dbt/reported_build.py`](../dbt/reported_build.py), start
 - **The wait is longer than a query's limit on purpose.** ClickHouse goes on with a query whose client is gone, as seen with an
   insert on ClickHouse 26.8. A build beside it could add the same rows again.
 - **A retry repeats every model and every test.**
-- **Not measured:** how long a build takes on the server.
+- **Not measured:** how long a build takes on the server. [On a Mac](dbt.md#how-long-a-build-takes) it was seconds, and the same page has
+  the query to run after the first real build.
 
 ### The first load
 
@@ -303,7 +304,7 @@ Measured on a Mac on 30 December 2026, with invented rows:
 
 ### Going back to 0.5.0
 
-From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-the-layer-is-the-database.md). The first `copy` of
+From 0.6.0 on, the tables in ClickHouse have [new names](decisions/049-a-database-is-named-for-what-it-holds.md). The first `copy` of
 `daily` renames them, or whichever command comes first. **0.5.0 knows only the old names.** When it is deployed again:
 
 - **Its first `daily` makes empty tables under the old names,** in the database `poros`, copies the codes and members, and

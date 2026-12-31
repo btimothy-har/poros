@@ -27,10 +27,11 @@
 | Landing | The first layer: each response as received, in compressed files. Once written, a file never changes |
 | Archive | The folder that landing is in, `POROS_ARCHIVE_DIR` |
 | Manifest | The small file of each capture that says what it is. Without one, a landed response does not count |
-| Bronze | The second layer: what landing holds, typed, with nothing removed |
+| Bronze | The second layer: what landing holds, typed, with nothing removed. The database `eodhd_raw` |
 | Reference | The database in ClickHouse for what models join to and no provider sends: the copy of codes, members and sectors |
-| Raw tables | The tables in the database `bronze` that the loaders fill, as against the dbt models built from them |
-| Silver | The third layer: one clean row for each security and session, for the universe's members and SPY |
+| Raw tables | The tables in the database `eodhd_raw` that the loaders fill, as against the dbt models built from them |
+| Silver | The third layer, in the database `market_data`: one clean row for each security and session, for the universe's members and SPY. So far it has [the members' daily prices](silver.md) |
+| Clean | Checked, and not repaired: a row that cannot be right fails the build |
 | Gold | The fourth layer: only what a seat or the scorecard reads |
 | Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
 | Universe | A named set of securities that Poros may trade, each with the days on which it is in: [universes](universe.md). The first is a snapshot of the S&P 500 |

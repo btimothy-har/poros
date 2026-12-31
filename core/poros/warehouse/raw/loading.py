@@ -14,7 +14,7 @@ from typing import Any
 from clickhouse_connect.driver.client import Client
 
 from poros.warehouse.capture.landing import Capture, LandingError, load
-from poros.warehouse.raw.tables import full_name
+from poros.warehouse.raw.tables import EODHD_RAW, full_name
 
 # A number's type is Decimal(38, 18). ClickHouse and its client both cut off further decimals
 # without a word, so a number is tried here first, where losing a digit is an error.
@@ -38,7 +38,7 @@ class UnloadableError(Exception):
 
 @dataclass(frozen=True)
 class Table:
-    """A table in bronze. After the capture's two columns it has one for each field, in order."""
+    """A raw table. After the capture's two columns it has one for each field, in this order."""
 
     name: str
     fields: Mapping[str, Rule]
@@ -89,7 +89,7 @@ class Table:
         )
 
     def _in(self, client: Client) -> str:
-        return full_name(client, "bronze", self.name)
+        return full_name(client, EODHD_RAW, self.name)
 
     def _values(self, number: int, pairs: Any) -> Row:
         if not isinstance(pairs, tuple):

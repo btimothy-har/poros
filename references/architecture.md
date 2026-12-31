@@ -1,10 +1,10 @@
 # Architecture
 
-How Poros is meant to work. Only four things are built: landing daily bars, splits and dividends,
+How Poros is meant to work. Only five things are built: landing daily bars, splits and dividends,
 and each day's symbol list, symbol changes and ID mapping ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
-does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date; and
-the universes ([universes](universe.md)), which a command loads from files. So read the
-present tense as the design. The rules that
+does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date;
+the universes ([universes](universe.md)), which a command loads from files; and the first model of silver, the members' daily
+prices ([silver](silver.md)), which dbt builds in the daily run from the version after 0.5.0 on. So read the present tense as the design. The rules that
 hold while building it are in [AGENTS.md](../AGENTS.md), the reasons in [the decisions](decisions/README.md), and what
 is still open in the [roadmap](../docs/roadmap.md).
 
@@ -51,14 +51,16 @@ intraday, fundamentals, SGD conversion, and any use of dividends, which are only
 ## The warehouse
 
 Four layers, each made from the one before (decision [21](decisions/021-the-warehouse-has-four-layers.md)). In ClickHouse each
-layer is a database of its name (decision [49](decisions/049-the-layer-is-the-database.md)):
+layer has a database that is named for what it holds (decision [49](decisions/049-a-database-is-named-for-what-it-holds.md)):
 
 | Layer | Where | Holds | Which securities |
 | --- | --- | --- | --- |
 | Landing | Compressed files, each with a manifest | Each response as received | The whole market |
-| Bronze | ClickHouse, loaded from the files by Python | The same, typed, nothing removed | The whole market |
-| Silver | ClickHouse, by dbt | One clean row for each security and session | The universe's members, and SPY |
+| Bronze | ClickHouse, `eodhd_raw`, loaded from the files by Python | The same, typed, nothing removed | The whole market |
+| Silver | ClickHouse, `market_data`, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
+
+**Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
 
 - **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).

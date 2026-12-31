@@ -21,22 +21,22 @@ The tests of the models run dbt from an environment of its own, which uv makes t
 
 ### The databases in ClickHouse
 
-**The database in `POROS_CLICKHOUSE_URL` decides what the layers' databases are called,** for `poros`, for the numbered SQL files
+**The database in `POROS_CLICKHOUSE_URL` decides what the other databases are called,** for `poros`, for the numbered SQL files
 and for dbt alike:
 
-| The address names | The layers are |
+| The address names | The databases are |
 | --- | --- |
-| `poros`, as on the server | `bronze`, `reference`, `silver` |
-| Any other, such as a copy's `test_poros_0123456789ab` | `test_poros_0123456789ab_bronze`, `…_reference`, `…_silver` |
+| `poros`, as on the server | `eodhd_raw`, `reference`, `market_data` |
+| Any other, such as a copy's `test_poros_0123456789ab` | `test_poros_0123456789ab_eodhd_raw`, `…_reference`, `…_market_data` |
 
-So a test can only reach its own copy's tables. In a test, take the names from `BRONZE`, `REFERENCE` and `SILVER` in
+So a test can only reach its own copy's tables. In a test, take the names from `EODHD_RAW`, `REFERENCE` and `MARKET_DATA` in
 `core/tests/conftest.py`. For a try by hand, name a database of your own in the address, make it first, and drop all four
 afterwards.
 
 | A test that needs | Uses |
 | --- | --- |
 | Postgres | `@pytest.mark.django_db` |
-| ClickHouse | The `clickhouse` fixture: a client on an empty database of this copy's own, without the layers' databases until something makes them |
+| ClickHouse | The `clickhouse` fixture: a client on an empty database of this copy's own, without the other databases until something makes them |
 
 **A test cannot use `transaction=True`.** It truncates every table when it ends, and the database refuses that for the
 register of security IDs. The plain mark rolls everything back instead. For an empty database halfway through a test, go
