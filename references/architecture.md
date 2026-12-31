@@ -60,7 +60,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 | Silver | ClickHouse, `market_data`, by dbt | One clean row for each security and session | The universe's members, and SPY |
 | Gold | ClickHouse, by dbt | Only what a seat or the scorecard reads | The universe's members, and SPY |
 
-**Silver has one table so far,** [the members' daily prices](silver.md), without SPY's. **Gold has none.**
+**Silver has one table so far,** [the members' daily prices](silver.md). **Gold has none.**
 
 - **Capture** is a fixed list of plain requests, one of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
@@ -81,7 +81,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   security to a new code by its FIGI ([identity](identity.md), decision
   [41](decisions/041-poros-issues-its-own-security-ids.md)).
 - **SPY is the benchmark.** The scorecard and a baseline need its bars, so it is admitted as a security with an ID. It is
-  in no universe, so no seat may trade it.
+  no member of `sp-500`, so no seat may trade it. It is in the universe `benchmarks`, so that silver has its prices.
 
 ## Stores
 

@@ -323,6 +323,15 @@ def test_the_database_refuses_to_lose_a_row(load: Load, table: str, statement: s
         cursor.execute(statement.format(table))
 
 
+def test_the_benchmarks_file_lists_spy_alone_and_loads_without_a_sector(archive: Path) -> None:  # noqa: ARG001
+    admit("SPY", figi="FIGI-SPY", cik=None, at=ADMITTED)
+    assert universe_command("codes", "benchmarks-2026-12-31") == "SPY\n"
+    assert "failed" not in universe_command("load", "benchmarks-2026-12-31")
+    assert members("benchmarks", date(1993, 1, 28)) == set()
+    assert members("benchmarks", date(1993, 1, 29)) == {1}
+    assert not Sector.objects.exists()
+
+
 def test_the_first_list_reads_whole() -> None:
     file = read(LISTS / "sp-500-2026-12-28.csv")
     assert (file.universe, file.day) == ("sp-500", date(2026, 12, 28))
