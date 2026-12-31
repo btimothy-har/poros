@@ -9,7 +9,7 @@ Built so far: the Python package, the test stores, the check command, and `poros
 
 ## The three stages
 
-After M0 and M1 comes the engine, built up gradually. No dates are set. Stage 1 is the one being built.
+After M0 and M1 comes the engine, built up gradually. No dates are set. Stage 1 comes next.
 
 | Stage | What it is |
 | --- | --- |
@@ -59,7 +59,7 @@ that needs it, and a settled one becomes a [decision](../references/decisions/RE
 | Topic | Question | Starting point |
 | --- | --- | --- |
 | Models | Which model for each seat, and what monthly OpenRouter cap in SGD? | None yet |
-| Discovery | What may the model explore? | Daily bars of US common stock |
+| Discovery | What may the model explore? | None yet |
 | Researcher | How does it run, and how does it write? | None yet |
 
 ### No stage named yet

@@ -12,7 +12,7 @@ This file gives the direction, the map and the rules for whoever changes the rep
 - **Models set, code executes.** A model gives a thesis, a conviction that code turns into a size, and the entry and exit
   parameters. A logic-driven engine follows them inside the limits. No seat states a size.
 - **It is built up in three stages** ([roadmap](docs/roadmap.md#the-three-stages)): the frame with rules in the seats,
-  then a Researcher alone, which trades nothing, then theses that drive trades. Stage 1 is the one being built.
+  then a Researcher alone, which trades nothing, then theses that drive trades. Stage 1 comes next.
 - **The honest score against SPY is what makes the results believable.** “No edge” is a valid result.
 - **Only forward results count.** Backtests and replays prove mechanics, never edge.
 - **Data stays thin.** Earlier attempts failed on scope creep and on too much data, so nothing is modelled until a seat
