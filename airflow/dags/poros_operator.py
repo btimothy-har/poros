@@ -1,4 +1,4 @@
-"""What the DAGs' tasks share: how one runs a `poros` command or builds the models, and which job
+"""What the DAGs' tasks share: how one runs a `poros` command or builds a model, and which job
 has which days."""
 
 import os
@@ -82,13 +82,13 @@ class PorosOperator(DockerOperator):
 
 
 class BuildOperator(PorosOperator):
-    """Build dbt's models and test them, in dbt's own image, and report it as `poros` does."""
+    """Build one dbt model and check it, in dbt's own image, and report it as `poros` does."""
 
-    def __init__(self, *, job: str, **options: Any) -> None:
+    def __init__(self, *, model: str, job: str, **options: Any) -> None:
         super().__init__(
             image="POROS_DBT_IMAGE",
             entrypoint=["python", "/opt/reported_build.py"],
-            command=[job],
+            command=[model, job],
             passed_on=TO_BUILD,
             archive=False,
             # dbt reports each run to its makers without it. The image has it too.

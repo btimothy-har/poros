@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture`, `poros load`, `poros identity observe`, `poros universe copy` and the daily build of the models send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture`, `poros load`, `poros identity observe`, `poros universe copy` and the builds of the models send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -72,16 +72,18 @@ They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags
 
 ### By build
 
-The daily run's `dbt build` ([deploying](deploying.md#the-daily-build)) sends one record for each try, `build run`. dbt has no way to do so, and its image has no Poros in it, so [`dbt/reported_build.py`](../dbt/reported_build.py) starts dbt and sends it:
+A build of a model by its DAG ([deploying](deploying.md#the-models-dags)) sends one record for each try, `build run`. dbt has no way to do so, and its image has no Poros in it, so [`dbt/reported_build.py`](../dbt/reported_build.py) starts dbt and sends it:
 
 | Field | Holds |
 | --- | --- |
-| `job` | `daily`, or `by hand` when the script is started without a name. `make dbt` and a `dbt` that is started by hand send nothing |
-| `good` | How many models were built and how many tests passed, as in `{"model": 1, "test": 12}` |
+| `job` | The DAG, such as `market_data.daily_prices`, also when somebody started it by hand. `by hand` when the script itself is started without a DAG's name. `make dbt` and a `dbt` that is started by hand send nothing |
+| `model` | The model's name in the project, such as `daily_prices` |
+| `models` | How many models the whole project has, which [the second alert](#no-good-daily-run-in-26-hours) reads. Not there when dbt failed before it had read them |
+| `good` | Whether the model was built, and how many of its tests passed, as in `{"model": 1, "test": 12}` |
 | `seconds`, `result` | As for capture. `failed` also when only a test of dbt's failed |
-| `error` | Only on a failure: how dbt ended, and which models and tests failed, as in `dbt build ended with 1: one_row_for_each_security_and_day (fail)`. Ten are named, and the others counted. When ClickHouse gave a code it is there with its name, as in `daily_prices (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)` for a query that ran into [its limit](deploying.md#the-daily-build). The rest of ClickHouse's message can hold a row, so it is only in the task's log |
+| `error` | Only on a failure: how dbt ended, and whether the model or which of its tests failed, as in `dbt build ended with 1: one_row_for_each_security_and_day (fail)`. Ten are named, and the others counted. When ClickHouse gave a code it is there with its name, as in `daily_prices (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)` for a query that ran into [its limit](deploying.md#the-models-dags). The rest of ClickHouse's message can hold a row, so it is only in the task's log |
 
-**What was skipped is not named:** dbt leaves out what builds on a model that failed.
+**A build of a model that dbt does not know is a failed one,** with `dbt built no model of this name`. dbt itself would end well.
 
 ### With every record
 
@@ -113,7 +115,8 @@ They run over Logfire's `records` table. The tests run these queries as they sta
 | Notify | On every check with rows |
 
 ```sql
-SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job, attributes->>'error' AS error
+SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job,
+  attributes->>'model' AS model, attributes->>'error' AS error
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
@@ -121,7 +124,7 @@ WHERE service_name = 'poros'
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `error` names the models and tests that failed. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
+The captures of both jobs count here, the observe runs, the copies, the loads and the builds. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)).
 
 ### No good daily run in 26 hours
 
@@ -132,23 +135,32 @@ The captures of both jobs count here, the observe runs, the copies, the loads an
 | Notify | On every check with rows |
 
 ```sql
-SELECT count(DISTINCT span_name) AS good_kinds
+SELECT count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) AS good_steps,
+  count(DISTINCT attributes->>'model') AS good_models,
+  max((attributes->>'models')::int) AS models
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run')
-  AND attributes->>'job' = 'daily'
+  AND (
+    (span_name IN ('capture run', 'observe run', 'copy run', 'load run') AND attributes->>'job' = 'daily')
+    OR (span_name = 'build run' AND attributes->>'job' != 'by hand')
+  )
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT span_name) < 5
+HAVING count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) < 4
+  OR count(DISTINCT attributes->>'model') < coalesce(max((attributes->>'models')::int), 1)
 ```
 
-It gives one row unless there is a good capture, a good observe run, a good copy, a good load and a good build, also when nothing arrived at all, and no row when there are all five.
+It gives no row when `daily` had a good capture, a good observe run, a good copy and a good load, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 4, or `good_models` less than `models`.
 
-- **It asks for five kinds of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md) and [50](decisions/050-the-build-reports-from-inside-dbts-image.md)). An observe run, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
+- **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So the alert finds a new model whose DAG never ran, as soon as another one was built.
+- **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
+- **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
+- **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md) and [52](decisions/052-each-model-has-a-dag-of-its-own.md)). An observe run, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
 - **While no security is admitted,** the observe run, the copy and the build still send their records and end well, so this alert stays quiet.
-- **The five good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
-- **Only `daily` counts.** A backfill that ends well says nothing about the newest sessions.
+- **The good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
+- **Of the first four only those of `daily` count.** A backfill that ends well says nothing about the newest sessions. Of the builds those of the models' DAGs count, whoever started them.
+- **A model's DAG that is switched off** is found this way too, and what to do then is in [deploying](deploying.md#the-models-dags).
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
 - **The server has to run `daily` every day,** weekends too. After a day without a run, it fires.
@@ -191,9 +203,9 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 
 | The alert has the queries of | Paste in |
 | --- | --- |
-| 0.5.0, without `build run` | The first two |
+| 0.5.0, without `build run` | The first two. A model that is added later needs nothing more |
 | Older, without `observe run` and `copy run` | All three |
 
-Change the second one only after the first `daily` of the version that brings the tasks has ended well: before that it would fire, because the records it asks for are not there yet.
+Change the second one only after the first `daily` of the version that brings the tasks has ended well, and the models have been built after it: before that it would fire, because the records it asks for are not there yet.
 
 **To see that they work:** before the server's first good run, the second alert has to fire at its first check. After one it reads OK.

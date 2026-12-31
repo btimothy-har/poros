@@ -1,13 +1,14 @@
 """The scheduled DAG. It captures what is missing of the last sessions, and today's state of the
 datasets that have no past, follows the admitted securities through each new ID mapping, copies them
-and the universes to ClickHouse, loads every landed capture that ClickHouse does not hold, and then
-builds the models from what is there.
+and the universes to ClickHouse, and loads every landed capture that ClickHouse does not hold.
+
+It ends there. A load that ended well gives a signal, and it is not said here who listens to it.
 """
 
 from datetime import timedelta
 
 from airflow.providers.standard.operators.empty import EmptyOperator
-from airflow.sdk import DAG
+from airflow.sdk import DAG, Asset
 from airflow.timetables.trigger import CronTriggerTimetable
 from poros_operator import (
     LAST_WEEKDAYS,
@@ -15,7 +16,6 @@ from poros_operator import (
     TO_COPY,
     TO_LOAD,
     TO_OBSERVE,
-    BuildOperator,
     PorosOperator,
 )
 
@@ -31,14 +31,6 @@ MAX_REQUESTS = "200"
 OBSERVE_LIMIT = timedelta(minutes=10)
 # For one try too. A copy takes seconds, but a store that does not answer can hold it up.
 COPY_LIMIT = timedelta(minutes=10)
-# For one try too, all models and tests together. On a Mac, with invented rows, the whole command
-# took under 2 seconds, but nothing was built at the size of the whole history or measured on the
-# server. ClickHouse ends each query sooner, after `max_execution_time` in dbt/profiles.yml, which
-# is 10 minutes. Change these three together.
-BUILD_LIMIT = timedelta(minutes=30)
-# Longer than those 10 minutes: ClickHouse goes on with a query whose build was stopped, and a build
-# that started beside it could add the same rows again.
-BUILD_RETRY_DELAY = timedelta(minutes=11)
 
 with DAG(
     "daily",
@@ -51,8 +43,8 @@ with DAG(
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
     is_paused_upon_creation=False,
     # A retry asks only for what has not landed, observes and loads only what is new, and copies
-    # all again, which is small. A build repeats every model and test. The most that a retry spends
-    # again at the provider is the whole ID mapping.
+    # all again, which is small. The most that a retry spends again at the provider is the whole ID
+    # mapping.
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
 ):
     capture = PorosOperator(
@@ -91,19 +83,14 @@ with DAG(
         command=["load", "--job", "daily"],
         passed_on=TO_LOAD,
         trigger_rule="all_done",
-    )
-    # Also when a task before it failed: it builds from what ClickHouse holds.
-    build = BuildOperator(
-        task_id="build",
-        container_name="poros-build",
-        job="daily",
-        trigger_rule="all_done",
-        execution_timeout=BUILD_LIMIT,
-        retry_delay=BUILD_RETRY_DELAY,
+        # The signal that the raw prices are up to date, also when there was nothing new to load.
+        # Airflow gives it only when the task ended well. The tables that `copy` fills have none of
+        # their own: this one comes after them.
+        outlets=[Asset("eodhd_raw.daily_prices")],
     )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
-    # the build, a run in which another task failed would count as a success.
+    # the load, a run in which another task failed would count as a success.
     all_ended_well = EmptyOperator(task_id="all_ended_well")
     # One after another, because podman on a Mac cannot always start two containers together.
-    capture >> observe >> copy >> load >> build
-    [capture, observe, copy, load, build] >> all_ended_well
+    capture >> observe >> copy >> load
+    [capture, observe, copy, load] >> all_ended_well
