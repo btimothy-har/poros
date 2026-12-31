@@ -29,7 +29,8 @@ mkdir -p /tmp/gate
     echo "http_port 8080 accel defaultsite=api.anthropic.com name=with_login"
     echo "acl with_login myportname with_login"
     echo "acl a_model_call all-of with_login !CONNECT"
-    echo "cache_peer api.anthropic.com parent 443 0 no-query no-digest originserver name=model tls tls-cafile=/etc/ssl/certs/ca-certificates.crt"
+    # The program names the gate as its Host, and the model's host refuses any name but its own.
+    echo "cache_peer api.anthropic.com parent 443 0 no-query no-digest originserver name=model forceddomain=api.anthropic.com tls tls-cafile=/etc/ssl/certs/ca-certificates.crt"
     echo "cache_peer_access model allow with_login"
     echo "cache_peer_access model deny all"
     echo "never_direct allow with_login"
