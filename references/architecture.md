@@ -1,6 +1,7 @@
 # Architecture
 
-How Poros is meant to work. Only five things are built: landing daily bars, splits and dividends,
+How Poros is meant to work. It is to be a fully autonomous trading and investing engine, built in
+[three stages](../docs/roadmap.md#the-three-stages). Only five things are built: landing daily bars, splits and dividends,
 each day's symbol list, symbol changes and ID mapping, and every calendar day's news ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
 does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date;
 the universes ([universes](universe.md)), which a command loads from files; and the first model of silver, the members' daily
@@ -28,23 +29,28 @@ ambiguous (decision [28](decisions/028-daily-bars-are-the-truth.md)).
 
 ## Seats
 
-| Seat | Returns | v1 filler |
+Models set the thesis, the conviction and the entry and exit parameters, and a logic-driven engine follows them inside
+the limits (decision [53](decisions/053-poros-is-to-be-an-autonomous-engine.md)).
+
+| Seat | Returns | In stage 2 |
 | --- | --- | --- |
 | Regime | Trade, reduce or stand down; a risk scale from 0 to 1; a reason | Always trade at full risk |
-| Trader | Entries with security ID, stop, target, time limit in bars, thesis and hypothesis ID; never a size | Seeded random, long only |
+| Trader | Entries with security ID, stop, target, time limit in bars and thesis; never a size | Seeded random, long only |
 | Position manager | Hold, trail with a new stop, or close; a reason | Close at the stop, target or time limit |
+| Researcher | Theses and plans. From stage 3, a trade needs a live thesis | No rule: it is built first, in stage 1 |
 
-Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-each-entry.md).
+Code sizes each entry, by the formula in decision [2](decisions/002-code-sizes-each-entry.md). A seat may
+state a conviction, which the sizing code reads.
 
-## v1 scope
+## Stage 2 scope
 
-**In v1:** one universe, the S&P 500 as it stood on one day, 503 tickers (decisions
+**In stage 2:** one universe, the S&P 500 as it stood on one day, 503 tickers (decisions
 [26](decisions/026-the-v1-universe-is-a-frozen-snapshot-of-the-sp-500.md) and
-[44](decisions/044-the-universe-is-a-table-of-named-universes.md)), rules in every seat (the Trader is a seeded
+[44](decisions/044-the-universe-is-a-table-of-named-universes.md)), rules in the seats (the Trader is a seeded
 random one), two baselines (SPY buy-and-hold and always flat), simulated fills in USD, and 20 forward sessions run
 unattended.
 
-**Not in v1:** models in any seat, any agent runtime, hypothesis tracking, a Regime that stands down, shorting, IBKR,
+**Not in stage 2:** a model in any of the three seats that rules fill, a Regime that stands down, shorting, IBKR,
 intraday, fundamentals, SGD conversion, and any use of dividends, which are only captured (decision
 [37](decisions/037-dividends-are-captured-from-now-on.md)).
 
@@ -64,7 +70,7 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 
 - **Capture** is a fixed list of plain requests, two of them in pages. One that fails fails the run (decisions
   [23](decisions/023-capture-is-a-fixed-list-of-requests.md) and [40](decisions/040-who-is-who-is-captured-every-day.md)).
-- **v1 fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
+- **Of market data, capture fetches these:** daily bars, splits and dividends for the whole market, and the trading calendar (decisions
   [24](decisions/024-raw-is-wide-and-models-are-narrow.md),
   [30](decisions/030-data-starts-around-2005-and-a-dataset-keeps-one-endpoint.md) and
   [37](decisions/037-dividends-are-captured-from-now-on.md)). Bars are wanted from about 2005 on. The history of splits
@@ -97,8 +103,10 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 
 - **Data side, Python and Django, from M1:** capture, the archive, the loaders, security IDs, the dbt models, Airflow,
   and every Postgres table with its migrations.
-- **Trading side, Rust, from M2:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
-  session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule.
+- **Trading side, Rust:** one binary, `poros-trade`, holds every trading rule. Airflow starts it once per
+  session. It is in `trade/`, and so far has [its joint with Django](joint.md) and no rule. The rules are built in stage 2.
+
+The thinking side, where the Researcher of stage 1 is, is Python. It and the engine meet only at Django's API.
 
 Which side may open which store is in [AGENTS.md](../AGENTS.md#structure).
 

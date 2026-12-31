@@ -64,6 +64,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 20. [Poros is built in public](020-poros-is-built-in-public.md)
 - 29. [A slice of work ships as a minor version](029-a-slice-ships-as-a-minor-version.md)
 - 35. [A program is named for its job, and a tool's set-up for the tool](035-a-program-is-named-for-its-job.md)
+- 53. [Poros is to be a fully autonomous engine, built in three stages](053-poros-is-to-be-an-autonomous-engine.md)
 
 ### The data side
 

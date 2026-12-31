@@ -1,7 +1,7 @@
 [project]
 name = "poros"
 version = "0.6.0"
-description = "A paper-trading AI harness"
+description = "An autonomous trading and investing engine, on paper"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
 requires-python = ">=3.13,<3.14"
