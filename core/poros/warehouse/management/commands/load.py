@@ -51,6 +51,7 @@ class Command(BaseCommand):
                 job=options["job"],
                 captures=dict.fromkeys(names, 0),
                 rows=dict.fromkeys(names, 0),
+                untyped=dict.fromkeys(names, 0),
             ) as run,
             _only_load(settings.ARCHIVE_DIR),
         ):
@@ -121,16 +122,19 @@ class Command(BaseCommand):
                 ]
                 for capture in missing:
                     try:
-                        count = _load(client, table, capture)
+                        count, untyped = _load(client, table, capture)
                     except UnloadableError as error:
                         refused.append(capture)
                         self.stderr.write(f"{capture.response}: {error}")
                         continue
                     run["captures"][name] += count > 0
                     run["rows"][name] += count
-                    self.stdout.write(f"{name} for {capture.session}: {count} rows")
+                    run["untyped"][name] += untyped
+                    odd = f", {untyped} values not typed" if untyped else ""
+                    self.stdout.write(f"{name} for {capture.session}: {count} rows{odd}")
             self.stdout.write(
-                f"loaded {run['captures'][name]} captures of {name} with {run['rows'][name]} rows, "
+                f"loaded {run['captures'][name]} captures of {name} with {run['rows'][name]} rows "
+                f"and {run['untyped'][name]} values not typed, "
                 f"{len(landed) - len(missing)} of {len(landed)} in {settings.ARCHIVE_DIR} "
                 "were there"
             )
@@ -166,9 +170,10 @@ def _only_load(archive_dir: Path) -> Iterator[None]:
         os.close(folder)
 
 
-def _load(client: Client, table: Table, capture: Capture) -> int:
-    """Return how many rows it had. They are let go of here, before the next capture is read."""
+def _load(client: Client, table: Table, capture: Capture) -> tuple[int, int]:
+    """Return how many rows it had, and how many of their values were not typed. The rows are let
+    go of here, before the next capture is read."""
     rows = table.read(capture)
     if rows:
         table.insert(client, rows)
-    return len(rows)
+    return len(rows), table.untyped_in(rows)

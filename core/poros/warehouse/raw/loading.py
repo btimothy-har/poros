@@ -1,6 +1,7 @@
 """What every raw table's load shares: from a capture's bytes to its rows, and into ClickHouse.
 
-A dataset is a `Table`: its name, and for each of the provider's fields the rule that reads it.
+A dataset is a `Table`: its name, for each of the provider's fields the rule that reads it, and
+whether a row with a value that no rule takes is kept or keeps out its capture.
 """
 
 import json
@@ -27,6 +28,9 @@ _PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 _FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(2149, 6, 6)
 
 type Row = tuple[Any, ...]
+# What a column holds for a value that could not be typed, when it is not null. `code` is in every
+# table's sorting key, which cannot take null.
+_NOTHING = {"code": ""}
 # Takes the row's number, the field's name and its value, None when it is missing, and returns
 # what the column takes, or raises UnloadableError.
 type Rule = Callable[[int, str, Any], Any]
@@ -38,10 +42,15 @@ class UnloadableError(Exception):
 
 @dataclass(frozen=True)
 class Table:
-    """A raw table. After the capture's two columns it has one for each field, in this order."""
+    """A raw table. After the capture's two columns it has one for each field, in this order.
+
+    With `keeps_untyped`, a value that its rule refuses is left out of its column, and a last
+    column, `untyped`, names the field and what was written.
+    """
 
     name: str
     fields: Mapping[str, Rule]
+    keeps_untyped: bool = False
 
     def held(self, client: Client) -> set[tuple[date, datetime]]:
         """The session and arrival of every capture in the table, the only record of them."""
@@ -81,12 +90,17 @@ class Table:
         the first one went in. The table's deduplication window keeps the second one out.
         """
         # By default the server collects small inserts and writes them later, together.
+        extra = ("untyped",) if self.keeps_untyped else ()
         client.insert(
             self._in(client),
             rows,
-            column_names=("session", "arrived_at", *self.fields),
+            column_names=("session", "arrived_at", *self.fields, *extra),
             settings={"async_insert": 0},
         )
+
+    def untyped_in(self, rows: list[Row]) -> int:
+        """How many values of the rows that `read` returned could not be typed."""
+        return sum(len(row[-1]) for row in rows) if self.keeps_untyped else 0
 
     def _in(self, client: Client) -> str:
         return full_name(client, EODHD_RAW, self.name)
@@ -99,7 +113,16 @@ class Table:
             raise UnloadableError(f"row {number} has a field twice")
         if unknown := sorted(row.keys() - self.fields.keys()):
             raise UnloadableError(f"row {number} has unknown fields: {', '.join(unknown)}")
-        return tuple(rule(number, name, row.get(name)) for name, rule in self.fields.items())
+        if not self.keeps_untyped:
+            return tuple(rule(number, name, row.get(name)) for name, rule in self.fields.items())
+        values, untyped = [], {}
+        for name, rule in self.fields.items():
+            try:
+                values.append(rule(number, name, row.get(name)))
+            except UnloadableError:
+                values.append(_NOTHING.get(name))
+                untyped[name] = _written(row[name]) if name in row else ""
+        return (*values, untyped)
 
 
 def text(number: int, name: str, value: Any) -> str:
@@ -150,6 +173,16 @@ def decimal_text(number: int, name: str, value: Any) -> Decimal:
     if not (isinstance(value, str) and _PLAIN_DECIMAL.fullmatch(value)):
         raise UnloadableError(f"row {number}: {name} is not a text with a plain decimal")
     return _exact(number, name, Decimal(value))
+
+
+def _written(value: Any) -> str:
+    """A value as JSON, for `untyped`. A number keeps its value, not always its spelling."""
+    if isinstance(value, Decimal):
+        return str(value)
+    if isinstance(value, list | tuple):
+        return "a list or an object, which only landing has"
+    # All in ASCII, so half of a surrogate pair is kept as its escape and can be sent.
+    return json.dumps(value)
 
 
 def _answer(capture: Capture) -> list[Any]:
