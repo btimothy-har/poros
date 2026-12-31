@@ -1,0 +1,15 @@
+models:
+  - name: trial_bars
+    description: >
+      For the trial of dbt only, and to be replaced: nothing may read it. Each bar of a member of
+      the universe, as bronze has it, with its security ID. A session that was captured twice is
+      here twice.
+    data_tests:
+      # At most one row for each security and session in a capture.
+      - unique:
+          arguments:
+            column_name: "(session, arrived_at, security_id)"
+    columns:
+      - name: security_id
+        data_tests:
+          - not_null

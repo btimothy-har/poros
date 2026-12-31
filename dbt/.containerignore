@@ -1,0 +1,8 @@
+# Nothing enters the image's build but what is named here, so no env file can.
+*
+!pyproject.toml
+!uv.lock
+!dbt_project.yml
+!profiles.yml
+!models
+**/.env*

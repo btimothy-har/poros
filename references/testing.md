@@ -5,6 +5,8 @@ a target of its own: `make format`, `lint`, `imports`, `types`, `django-check` a
 `uv run ruff format` and `uv run ruff check --fix`, run in `core/`, change files. For one test, run
 `uv run pytest tests/<file> -k <name>` there.
 
+The tests of the models run dbt from an environment of its own, which uv makes the first time ([dbt](dbt.md)).
+
 ## The stores
 
 - **All working copies on a machine share the two stores,** so don't stop them. `make stores` leaves running ones as

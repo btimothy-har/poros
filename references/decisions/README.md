@@ -11,7 +11,7 @@ Not a decision, and where it goes instead:
 - **What a word or a name means:** in the [glossary](../glossary.md).
 - **What is not settled:** in no file here. It is an open question in the [roadmap](../../docs/roadmap.md).
 
-Brian, the project's owner, made all of these. They were settled between 16 and 30 December 2026 and written down
+Brian, the project's owner, made all of these. They were settled between 16 and 31 December 2026 and written down
 afterwards, from a list that often gave no reason. **Where a record has no reason, alternative or cost, none was written
 down.** Ask Brian, and do not guess one.
 
@@ -88,6 +88,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 45. [The daily run follows the admitted securities, before the load](045-daily-follows-the-admitted-securities.md): `airflow`, `core/poros/warehouse/management`
 - 46. [Bronze drops an insert that comes twice](046-bronze-drops-an-insert-that-comes-twice.md): `core/poros/warehouse/raw`
 - 47. [The spine is copied into ClickHouse every day](047-the-spine-is-copied-into-clickhouse.md): `airflow`, `core/poros/warehouse/universe`, `core/poros/warehouse/raw`
+- 48. [dbt-oss builds the models, on trial](048-dbt-oss-on-trial.md): `dbt`
 
 ### The two sides and the server
 

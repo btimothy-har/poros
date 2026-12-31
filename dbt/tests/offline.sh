@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Shows that the dbt image builds the models with nothing but ClickHouse in reach:
+#   offline.sh <image>
+# It runs the image on a network without a way out, beside a ClickHouse of its own that is gone
+# afterwards. Without its driver the same run has to fail, or the network was not cut off.
+set -euo pipefail
+image=$1
+cd "$(dirname "$0")/../.."
+name=poros-dbt-offline-$$
+clickhouse=$(sed -n 's/^ *image: \(.*clickhouse-server.*\)/\1/p' compose.stores.yml)
+
+trap 'podman rm --force --volumes "$name" >/dev/null; podman network rm --force "$name" >/dev/null' EXIT
+podman network create --internal "$name" >/dev/null
+podman run --detach --name "$name" --network "$name" \
+  --env CLICKHOUSE_USER=poros --env CLICKHOUSE_PASSWORD=poros --env CLICKHOUSE_DB=poros \
+  "$clickhouse" >/dev/null
+
+query() { podman exec --interactive "$name" clickhouse-client --user poros --password poros --database poros; }
+dbt() {
+  podman run --rm --network "$name" \
+    --env POROS_CLICKHOUSE_URL="http://poros:poros@$name:8123/poros" "$@"
+}
+
+# Over TCP: while it initialises, ClickHouse answers on its own address only and then restarts.
+for _ in $(seq 60); do
+  podman exec "$name" wget -q -O /dev/null "http://$name:8123/ping" 2>/dev/null && break
+  sleep 1
+done
+for file in core/poros/warehouse/raw/tables/*.sql; do query <"$file"; done
+query <<'SQL'
+INSERT INTO bronze_bars (session, arrived_at, code, date, close)
+  VALUES ('2026-03-02', '2026-03-03 01:30:00', 'AAA', '2026-03-02', 12.34);
+INSERT INTO spine_code VALUES ('AAA', 1, '2026-01-01 00:00:00', '2200-01-01 00:00:00');
+INSERT INTO spine_member VALUES ('sp-500', 1, '1957-03-04', '2200-01-01');
+SQL
+
+if output=$(dbt --env XDG_CACHE_HOME=/tmp/empty "$image" 2>&1); then
+  echo "FAILED: without its driver dbt should not run, so it fetched one"
+  exit 1
+fi
+# So a failed download reads, however the network is missing. ClickHouse's errors read otherwise.
+grep -q 'HTTP error: io: ' <<<"$output" || { echo "FAILED, for another reason: $output"; exit 1; }
+
+dbt "$image"
+rows=$(query <<<'SELECT count() FROM trial_bars')
+[ "$rows" = 1 ] || { echo "FAILED: $rows rows in the model, not 1"; exit 1; }
+echo "ok: the model was built with nothing but ClickHouse in reach"
