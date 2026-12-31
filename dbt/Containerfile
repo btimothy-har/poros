@@ -1,0 +1,30 @@
+# The dbt image: dbt, its ClickHouse driver and the models. All of it is fetched here, and nothing
+# when it runs. It holds no address and no secret, and .containerignore lets only the files that are
+# copied here into the build.
+FROM docker.io/library/python:3.13-slim-trixie AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.13 /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy UV_PYTHON_DOWNLOADS=never DO_NOT_TRACK=1
+WORKDIR /build
+COPY pyproject.toml uv.lock ./
+RUN UV_PROJECT_ENVIRONMENT=/opt/dbt uv sync --frozen
+# dbt has the checksum of each driver, and can only fetch the drivers of every store at once. So the
+# one that is needed is put aside, and the build fails when it is not there.
+RUN XDG_CACHE_HOME=/build/cache /opt/dbt/bin/dbt system install-drivers \
+    && cd cache && mkdir /opt/cache \
+    && find . -name 'libadbc_driver_clickhouse-*.so' -exec cp --parents {} /opt/cache/ \; \
+    && test -n "$(find /opt/cache -name '*.so')"
+
+FROM docker.io/library/python:3.13-slim-trixie
+RUN useradd --uid 1000 --create-home dbt
+COPY --from=build /opt/dbt /opt/dbt
+COPY --from=build /opt/cache /opt/cache
+COPY dbt_project.yml profiles.yml /models/
+COPY models /models/models
+# dbt looks for its driver in the cache folder. What it writes goes where any user may write.
+ENV PATH=/opt/dbt/bin:$PATH XDG_CACHE_HOME=/opt/cache \
+    DO_NOT_TRACK=1 DBT_ENGINE_SEND_ANONYMOUS_USAGE_STATS=false \
+    DBT_TARGET_PATH=/tmp/target DBT_LOG_PATH=/tmp/logs
+USER dbt
+WORKDIR /models
+ENTRYPOINT ["dbt"]
+CMD ["build"]

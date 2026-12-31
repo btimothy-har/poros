@@ -1,0 +1,7 @@
+# dbt's project: the models that ClickHouse builds from bronze. references/dbt.md says how.
+name: poros
+profile: poros
+
+vars:
+  # The universe whose members the models are about. A misspelt one gives no rows, and no error.
+  universe: sp-500

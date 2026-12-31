@@ -54,7 +54,8 @@ jobs:
       - run: uv sync --frozen --project core
       - run: make check
 
-  # Only shows that the image builds and starts. Nothing is published.
+  # Only shows that the images build and start, and that dbt's needs no network but ClickHouse's.
+  # Nothing is published.
   image:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -64,3 +65,5 @@ jobs:
           persist-credentials: false
       - run: podman build --tag localhost/poros:ci core
       - run: podman run --rm localhost/poros:ci check
+      - run: podman build --tag localhost/poros-dbt:ci dbt
+      - run: dbt/tests/offline.sh localhost/poros-dbt:ci

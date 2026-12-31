@@ -1,0 +1,16 @@
+# Where ClickHouse is: the same address that `poros` gets, taken apart. It is written as
+# http://user:password@host:port/database, and each part has to be there. `profiles.yml` knows no
+# way to decode a `%40`, so a password must not need one.
+poros:
+  target: store
+  outputs:
+    store:
+      type: clickhouse
+      driver: http
+      secure: "{{ (env_var('POROS_CLICKHOUSE_URL') | split('://') | first) == 'https' }}"
+      user: "{{ env_var('POROS_CLICKHOUSE_URL') | split('://') | last | split(':') | first }}"
+      password: "{{ env_var('POROS_CLICKHOUSE_URL') | split('@') | first | split(':') | last }}"
+      host: "{{ env_var('POROS_CLICKHOUSE_URL') | split('@') | last | split(':') | first }}"
+      port: "{{ env_var('POROS_CLICKHOUSE_URL') | split(':') | last | split('/') | first | as_number }}"
+      schema: "{{ env_var('POROS_CLICKHOUSE_URL') | split('/') | last }}"
+      threads: 1

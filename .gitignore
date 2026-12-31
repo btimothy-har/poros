@@ -32,3 +32,8 @@ dist/
 
 # macOS
 .DS_Store
+
+# What dbt writes: the SQL that it ran, its logs, and an ID that it gives each user
+/dbt/target/
+/dbt/logs/
+/dbt/.user.yml

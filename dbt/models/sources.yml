@@ -1,0 +1,8 @@
+# What the models read and dbt does not make: references/bronze.md and references/spine.md.
+sources:
+  - name: warehouse
+    schema: "{{ target.schema }}"
+    tables:
+      - name: bronze_bars
+      - name: spine_code
+      - name: spine_member
