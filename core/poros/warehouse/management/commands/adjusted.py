@@ -105,7 +105,7 @@ class Command(BaseCommand):
             settings={"async_insert": 0},
         )
         self.stdout.write(
-            f"{which} is settled for {answer.rows} days that were fetched on it:"
+            f"{which} is settled for {answer.rows} days that were fetched soon after:"
             f" {answer.held} were seen to hold it"
         )
 
@@ -136,14 +136,14 @@ def _with_an_event(client: Client, since: date) -> list[int]:
 def _prices(client: Client, security_id: int) -> list[Price]:
     found = client.query(
         "SELECT date, close, adjusted_close, provider_adjusted_close, adjusted_from = 'close',"
-        f" arrived_at FROM {_ours(client)}"  # noqa: S608
+        f" arrived_at, event_factor FROM {_ours(client)}"  # noqa: S608
         " WHERE security_id = {security_id:Int64} AND close > 0 AND adjusted_close IS NOT NULL"
         " ORDER BY date",
         parameters={"security_id": security_id},
     )
     return [
-        Price(day, close, adjusted, provider, bool(from_close), arrived_at.replace(tzinfo=UTC))
-        for day, close, adjusted, provider, from_close, arrived_at in found.result_rows
+        Price(day, close, adjusted, provider, bool(own), arrived_at.replace(tzinfo=UTC), event)
+        for day, close, adjusted, provider, own, arrived_at, event in found.result_rows
     ]
 
 

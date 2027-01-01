@@ -901,14 +901,13 @@ MORNING, EVENING = (datetime(2027, 1, 5, hour, tzinfo=UTC) for hour in (13, 22))
 
 
 @pytest.mark.parametrize("arrived", [MORNING, EVENING])
-def test_an_event_of_the_day_on_which_history_was_fetched_goes_by_the_hour_until_it_is_settled(
+def test_an_event_from_before_history_was_fetched_goes_by_the_hour_until_it_is_settled(
     store: Client, tmp_path: Path, arrived: datetime
 ) -> None:
-    """The dividend on Tuesday is in doubt. That of Monday is surely in the provider's value, and
-    the split on Wednesday is surely not."""
+    """The dividend on Tuesday is in doubt, and the split on Wednesday is surely not in the
+    provider's value."""
     add_bars(store, HISTORY, ("AAA", 90, 90, 90, 90, 80, 0), arrived=arrived)
     closes(store, (MONDAY, 100), (TUESDAY, 100), (WEDNESDAY, 50))
-    add_dividend(store, MONDAY, "1")
     add_dividend(store, TUESDAY, "10")
     add_split(store, WEDNESDAY, "2.000000/1.000000")
     build(tmp_path)
@@ -925,6 +924,30 @@ def test_an_event_of_the_day_on_which_history_was_fetched_goes_by_the_hour_until
     store.insert(f"{REFERENCE}.provider_adjustments", answers)
     build(tmp_path)
     assert prices(store, columns)[0] == (*settled, "provider")
+
+
+def test_an_older_event_can_be_missing_while_a_newer_one_is_held(
+    store: Client, tmp_path: Path
+) -> None:
+    """Both are of days before the fetch, and in doubt until each has an answer."""
+    thursday, friday = date(2027, 1, 7), datetime(2027, 1, 8, 13, tzinfo=UTC)
+    add_bars(store, HISTORY, ("AAA", 90, 90, 90, 90, 80, 0), arrived=friday)
+    closes(store, (MONDAY, 100), (TUESDAY, 90), (WEDNESDAY, 90), (thursday, 45))
+    add_dividend(store, TUESDAY, "10")
+    add_split(store, thursday, "2.000000/1.000000")
+    build(tmp_path)
+    columns = "date, adjusted_close, events_since, adjusted_from"
+    assert prices(store, columns)[0] == (HISTORY, 80, 0, "provider_in_doubt")
+    later = friday + timedelta(microseconds=1)
+    for day, since, source in (
+        (TUESDAY, later, "provider_in_doubt"),
+        (thursday, friday, "provider"),
+    ):
+        answer = (1, day, since, NEWER)
+        store.insert(f"{REFERENCE}.provider_adjustments", [answer])
+        build(tmp_path)
+        assert prices(store, columns)[0] == (HISTORY, 72, 1, source)
+    assert [row[0] for row in prices(store, "event_factor")] == [1, 1, Decimal("0.9"), 1, 0.5]
 
 
 def test_a_day_fetched_again_much_later_still_starts_from_its_own_close(

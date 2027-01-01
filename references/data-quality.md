@@ -131,7 +131,7 @@ The samples named below:
   - **A day whose splits or dividends were never captured,** as after more than 10 weekdays without a daily run. Nothing in ClickHouse tells such a day from one without an event.
   - **What is neither a split nor a dividend,** such as a spin-off. Whether the provider sends one as either is not known.
 
-### On the morning of an ex-day the provider has applied some dividends and not others
+### The provider applies some dividends days after their ex-day
 
 - **Seen:** 1 Jan 2027, on the server, counts only: members with an ex-day in the last days of December 2026. A very small sample.
 - **Detail:** whether the provider's `adjusted_close` of a session before the ex-day was adjusted for that dividend:
@@ -143,7 +143,9 @@ The samples named below:
   | Two days before the ex-day | 08:00 on the day before it | 0 of 18 |
   | Before the ex-day | 22:18 on the ex-day | 2 of 2 |
 
-- **Means:** the moment of a fetch does not say what the value holds, for an event of that very day. So a fresh row of ours starts from its own close, and for the history [the event is in doubt](silver.md#an-event-in-doubt). No member had a split in these days, so how the provider times one was not seen.
+- **Later the same day,** in the whole table of prices: of 17 members with an ex-day from 23 to 29 Dec, the provider's value of 21 Dec, fetched by 30 Dec, held the dividend for 16. For one, with its ex-day on 24 Dec, it did not, six days after. Whether the provider has taken it up since is not known.
+- **Ours and the provider's reckon alike:** for 501 of 504 members, the adjusted close over the close of 21 Dec, from the provider's value, and of 22 Dec, from the close, agree to better than 1 in 100,000. Of the three others, one is the dividend above, one a dividend of the day of the fetch, and one has its ex-day on 22 Dec, where the two have to differ.
+- **Means:** the moment of a fetch does not say what the value holds, for an event of that day or of some days before. So a fresh row of ours starts from its own close, and for the history [each such event is in doubt](silver.md#an-event-in-doubt) until it is settled. No member had a split in these days, so how the provider times one was not seen.
 
 ### A holiday is not empty, but had no row of a member
 
@@ -471,6 +473,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether the provider's own adjustment of the history is right.** Ours starts from it.
 - **Whether a dividend on the day of a split is paid on a new share or an old one.** [Ours](silver.md#the-adjusted-close) takes it as paid on a new one.
 - **How late the provider adds a split or a dividend to a day.**
+- **How long the provider takes at most to apply a dividend,** and whether its own series ever leaves out one that its list has. [Silver](silver.md#an-event-in-doubt) takes one from more than 14 days before a fetch as applied.
 - **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
 - **Whether the provider counts a request for fundamentals that failed,** such as one for a code that it does not know. Poros counts it.

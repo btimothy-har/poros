@@ -1,6 +1,6 @@
 -- From which moment on the provider's adjusted close of a security held the split or dividend of a
--- day, as `poros adjusted` found it out. It is asked about the day on which old prices were fetched,
--- when the provider had applied some events and not others. `references/spine.md` describes it.
+-- day, as `poros adjusted` found it out. It is asked about the days before old prices were fetched: the
+-- provider had applied some of their events and not others. `references/spine.md` describes it.
 CREATE TABLE IF NOT EXISTS {reference:Identifier}.provider_adjustments
 (
     security_id Int64,

@@ -87,8 +87,12 @@ models:
       - name: adjusted_from
         description: >
           The base of adjusted_close: `close`, the row's own, or `provider`, the provider's adjusted close.
-          `provider_in_doubt` when it is not known whether that one held an event of the day it was fetched.
+          `provider_in_doubt` when it is not known whether that one held an event of the 14 days up to its fetch.
       - name: events_since
         description: How many splits and dividends adjusted_close has on top of its base.
+      - name: event_factor
+        description: >
+          What a split or dividend with this ex-day multiplies the prices before it by. 1 on a day without one,
+          and on a day too long before the first prices were fetched, whose events are not looked at.
       - name: arrived_at
         description: When the capture arrived that the row is from. No model filters by it yet.

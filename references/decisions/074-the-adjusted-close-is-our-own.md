@@ -17,7 +17,8 @@ names and what follows. How it works is in [silver](../silver.md#the-adjusted-cl
   its day. Nothing of the provider's adjustment is in it.
 - **An older row starts from the provider's value,** and gets what came after its fetch. We hold no splits from before the last days of December
   2026, so nothing else can be had for it.
-- **Each row says which base it has,** and when an event of the day of its fetch is in doubt.
+- **Each row says which base it has.** An old row is in doubt while there is an event of the 14 days up to its fetch of which nobody has
+  found out whether the provider's value held it.
 - **An event that cannot be used fails the build.** It is not skipped.
 - **A command that somebody runs compares ours with the provider's own series of a security,** and settles the events in doubt. Its
   answer is a row in ClickHouse, which the model reads, and says since when the provider's value held the event.
@@ -32,10 +33,19 @@ therefore tells the two apart, with no date in the code, and it will still be so
 10 weekdays with room to spare: a daily run that fails for most of a week makes no history, and on the night when the history was fetched,
 the days that count as fresh are all ones whose later events we have.
 
+**Why 14 days of doubt.** The first rule took every event from before the day of the fetch as held. On real rows that was wrong for one
+member of 17: six days after its ex-day, the dividend was not in the provider's value, and the whole history of that member lacked it
+without saying so. How long the provider can take is not known. 14 days are as far as the daily run looks back, so they
+are also the days whose splits, dividends and bars we have together.
+
 **Weighed, and why not:**
 
+- **Telling from our own fresh rows whether the provider had taken an event up,** and trusting that. They were fetched at another moment than
+  the old rows, so it would be one more guess. The provider's own series answers it.
+- **Doubt for every event that we ever held.** A dividend of 2010 is not late any more, and nobody would look at a mark that is on every row.
+
 - **The provider's value as the base of every row.** On the morning of an ex-day it has applied some dividends and not others
-  ([data quality](../data-quality.md#on-the-morning-of-an-ex-day-the-provider-has-applied-some-dividends-and-not-others)),
+  ([data quality](../data-quality.md#the-provider-applies-some-dividends-days-after-their-ex-day)),
   so every ex-day of a member would leave a row in doubt, for good.
 - **A date in the code from which rows are fresh.** It would be wrong after the next backfill, and nobody would see it.
 - **Looking in bronze for the days whose events we hold.** A day without a split leaves no row there, so it looks like a day that was
@@ -49,7 +59,10 @@ the days that count as fresh are all ones whose later events we have.
 
 **Cost:**
 
-- **The history is as right as the provider's adjustment of it.**
+- **The history is as right as the provider's adjustment of it,** and an event that it took up later than 14 days after its ex-day is missing
+  without a word.
+- **Where the provider's own series never takes up an event that its list has,** nothing settles it. The command reports the difference
+  and a person decides.
 - **An event that the provider posts late is missing** until its day is captured again.
 - **An outage of more than 10 weekdays** leaves days whose splits and dividends somebody has to capture by hand.
 - **One odd split of one member fails the build of all prices,** until the row is put right or the rule is.

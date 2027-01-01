@@ -72,13 +72,13 @@ Where there is none, `sector` is an empty text, or null when the setting `join_u
 ### `provider_adjustments`
 
 From which moment on the provider's adjusted close of a security held the split or dividend of a day. Only
-[`market_data.daily_prices`](silver.md#an-event-in-doubt) reads it, for events of the day on which old prices were fetched.
+[`market_data.daily_prices`](silver.md#an-event-in-doubt) reads it, for events of the 14 days before old prices were fetched.
 
 | Column | Type | Holds |
 | --- | --- | --- |
 | `security_id` | `Int64` | The security |
 | `ex_day` | `Date` | The day of the split or dividend |
-| `held_since` | `DateTime64(6, 'UTC')` | A price that arrived at this moment or later holds it, and an earlier one does not. It is a moment of `ex_day` in New York |
+| `held_since` | `DateTime64(6, 'UTC')` | A price that arrived at this moment or later holds it, and an earlier one does not. |
 | `settled_at` | `DateTime64(6, 'UTC')` | When the answer was written. Of two answers the newer counts |
 
 **It is not in Postgres, and `copy` does not touch it.** It is an answer about the provider's data and not about who a

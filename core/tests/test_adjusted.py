@@ -2,7 +2,7 @@
 
 import json
 from collections.abc import Mapping
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import httpx
@@ -141,6 +141,54 @@ def test_an_event_in_doubt_is_settled_by_the_series_and_the_next_build_takes_the
     assert "security 1: agrees on 4 days" in capsys.readouterr().out
     build(tmp_path)
     assert prices(members, columns)[:2] == [(value, "provider") for value in after]
+
+
+def two_old_events(client: Client, folder: Path) -> None:
+    """A dividend of a tenth on Tuesday and a split on Wednesday, and an old day, 36 with both taken
+    off, that was fetched on Friday with the split alone."""
+    friday = datetime(2027, 1, 8, 13, tzinfo=UTC)
+    add_bars(client, HISTORY, ("AAA", 95, 95, 95, 95, 40, 0), arrived=friday)
+    closes(client, (MONDAY, 100), (TUESDAY, 90), (WEDNESDAY, 45))
+    add_dividend(client, TUESDAY, "10")
+    add_split(client, WEDNESDAY, "2.000000/1.000000")
+    build(folder)
+    assert prices(client, "adjusted_close, adjusted_from")[0] == (40, "provider_in_doubt")
+
+
+def test_an_older_event_is_settled_as_missing_beside_a_newer_one_that_is_held(
+    members: Client, provider: Provider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    two_old_events(members, tmp_path)
+    days = {HISTORY: (95, 36), MONDAY: (100, 45), TUESDAY: (90, 45), WEDNESDAY: (45, 45)}
+    serve(provider, AAA=days)
+    call_command("adjusted", since=MONDAY)
+    said = "is settled for 1 days that were fetched soon after"
+    assert capsys.readouterr().out.splitlines() == [
+        f"security 1: the event of {TUESDAY} {said}: 0 were seen to hold it",
+        f"security 1: the event of {WEDNESDAY} {said}: 1 were seen to hold it",
+        "security 1: agrees on 4 days",
+        "0 of 1 securities differ, 0 not compared",
+    ]
+    build(tmp_path)
+    assert prices(members, "adjusted_close, adjusted_from")[0] == (36, "provider")
+
+
+def test_an_event_that_the_providers_own_series_lacks_is_reported_and_not_settled(
+    members: Client, provider: Provider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """The old day fits the series as it stands, because neither has the dividend."""
+    two_old_events(members, tmp_path)
+    days = {HISTORY: (95, 40), MONDAY: (100, 50), TUESDAY: (90, 45), WEDNESDAY: (45, 45)}
+    serve(provider, AAA=days)
+    with pytest.raises(CommandError, match="1 of 1 securities differ"):
+        call_command("adjusted", since=MONDAY)
+    printed = capsys.readouterr().out
+    assert (
+        f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series does not have"
+        " it, so a person has to decide" in printed
+    )
+    assert f"differs on 1 of 4 days, from {MONDAY} to {MONDAY}, by 10.0000%" in printed
+    assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
 
 
 def test_more_securities_than_at_most_are_refused_before_any_request(

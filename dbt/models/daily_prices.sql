@@ -7,6 +7,10 @@
     splits and dividends of every day after it. So we hold them all, and its own close is the base.
     It has to stay below the 10 weekdays that the daily run looks back. -#}
 {%- set days_until_history = 7 %}
+{#- The provider can take up a split or dividend days after its day, so an older price may lack one of the
+    days before it was fetched. These are as many as the daily run looks back. PRICES_IN_DOUBT in
+    core/poros/warehouse/management/comparing.py is the same number. -#}
+{%- set days_in_doubt = 14 %}
 {%- set new_york = "'America/New_York'" %}
 
 -- Also the days on which the security was no member: a dividend is set against the close before it.
@@ -35,11 +39,11 @@ WITH picked AS (
     QUALIFY price.arrived_at = max(price.arrived_at) OVER (PARTITION BY code.security_id, price.date)
 ),
 
--- No event before the first prices that we fetched can be missing in any of them.
+-- An event from before this is taken to be in every value of the provider's.
 event AS (
     SELECT * FROM ({{ price_events() }})
     WHERE ex_day >= (
-        SELECT toDate(min(arrived_at), {{ new_york }}) - {{ days_until_history }}
+        SELECT toDate(min(arrived_at), {{ new_york }}) - {{ days_in_doubt }}
         FROM {{ source('eodhd_raw', 'daily_prices') }}
     )
 ),
@@ -64,7 +68,8 @@ factors AS (
             toDecimal256(0, 36)
         ) AS factor,
         answer.answers > 0 AS settled,
-        -- From when on the provider's own value held it. Without an answer, from that day's close.
+        -- From when on the provider's own value held it. Without an answer that is a guess: from that
+        -- day's close.
         if(
             settled,
             answer.held_since,
@@ -77,8 +82,8 @@ factors AS (
     LEFT JOIN answer ON answer.security_id = event.security_id AND answer.ex_day = event.ex_day
 ),
 
--- Newest event first. What a price's base does not hold is always the newest of its security's events,
--- because each was taken up on its own day. So the products are made once here, and not for each price.
+-- Newest event first. What came after a price's base is always the newest of its security's events, so
+-- those products are made once here, and not for each price.
 of_security AS (
     SELECT
         security_id,
@@ -97,18 +102,29 @@ of_security AS (
     GROUP BY security_id
 ),
 
--- Each price with how many events its base does not hold.
+-- Each price with the events that its base does not hold: those after the base, and of the days before an
+-- old price was fetched those that the provider had not taken up. An older one can be missing while a
+-- newer one is held, so these are multiplied for each price. Nearly every price has none.
 based AS (
     SELECT
         picked.*,
-        arrayCount(
-            one -> if(picked.from_close, one.1 > picked.date, one.2 > picked.arrived_at), of_security.list
-        ) AS missing,
-        arrayExists(
-            one -> NOT one.3 AND one.1 = toDate(picked.arrived_at, {{ new_york }}), of_security.list
-        ) AS in_doubt,
-        if(missing = 0, toDecimal256(1, 36), of_security.products[missing + 1]) AS factor,
-        if(missing = 0, 0, of_security.counts[missing + 1]) AS events_since
+        if(picked.from_close, picked.date, toDate(picked.arrived_at, {{ new_york }})) AS base_day,
+        arrayCount(one -> one.1 > base_day, of_security.list) AS later,
+        arrayFilter(
+            one -> NOT picked.from_close AND one.1 > picked.date
+                AND one.1 <= base_day AND one.1 >= base_day - {{ days_in_doubt }},
+            of_security.list
+        ) AS recent,
+        arrayFilter(one -> one.2 > picked.arrived_at, recent) AS not_held,
+        arrayExists(one -> NOT one.3, recent) AS in_doubt,
+        arrayFold(
+            (product, one) -> multiplyDecimal(product, one.5, 36),
+            not_held,
+            if(later = 0, toDecimal256(1, 36), of_security.products[later + 1])
+        ) AS factor,
+        if(later = 0, 0, of_security.counts[later + 1]) + arraySum(one -> one.4, not_held) AS events_since,
+        arrayFirstIndex(one -> one.1 = picked.date, of_security.list) AS own_event,
+        if(own_event = 0, toDecimal256(1, 36), of_security.list[own_event].5) AS event_factor
     FROM picked
     LEFT JOIN of_security ON of_security.security_id = picked.security_id
 )
@@ -136,6 +152,7 @@ SELECT
         'LowCardinality(String)'
     ) AS adjusted_from,
     toUInt32(based.events_since) AS events_since,
+    CAST(round(based.event_factor, 18) AS Decimal(38, 18)) AS event_factor,
     based.arrived_at AS arrived_at
 FROM based
 JOIN {{ source('reference', 'universe_members') }} AS member
