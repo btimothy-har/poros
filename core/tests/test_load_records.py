@@ -36,6 +36,7 @@ NONE = {
     "symbol-changes": 0,
     "news": 0,
     "earnings-calendar": 0,
+    "economic-events": 0,
     "exchange-details": 0,
 }
 
@@ -196,7 +197,7 @@ def daily(
         "copy": ["universe", "copy"],
         "load": ["load", "bars", "splits", "dividends"],
         "load_symbols": ["load", "symbols"],
-        "load_news": ["load", "symbol-changes", "earnings-calendar", "news"],
+        "load_news": ["load", "symbol-changes", "earnings-calendar", "economic-events", "news"],
         "load_calendar": ["load", "exchange-details"],
     }
     clickhouse = settings.CLICKHOUSE
@@ -216,6 +217,7 @@ def daily(
         "news",
         "earnings_reports",
         "trading_days",
+        "economic_releases",
         "price_gaps",
     )
     for model in models if built else ():
@@ -232,18 +234,18 @@ def daily(
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(5, 6, 6)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(5, 6, 6)], id="only the observe failed"),
-        pytest.param(["admit"], "daily", "prod", 1, [(5, 6, 6)], id="only the admission failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(5, 6, 6)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(5, 6, 6)], id="only the load failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(5, 7, 7)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(5, 7, 7)], id="only the observe failed"),
+        pytest.param(["admit"], "daily", "prod", 1, [(5, 7, 7)], id="only the admission failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(5, 7, 7)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(5, 7, 7)], id="only the load failed"),
         pytest.param(
-            ["load_symbols"], "daily", "prod", 1, [(5, 6, 6)], id="only the lists' load failed"
+            ["load_symbols"], "daily", "prod", 1, [(5, 7, 7)], id="only the lists' load failed"
         ),
         pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
         pytest.param(["load_calendar"], "daily", "prod", 1, [], id="only the calendar's failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(6, 4, 6)], id="only one build failed"),
-        pytest.param([], "backfill", "prod", 1, [(0, 6, 6)], id="another job"),
+        pytest.param(["build"], "daily", "prod", 1, [(6, 5, 7)], id="only one build failed"),
+        pytest.param([], "backfill", "prod", 1, [(0, 7, 7)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
 )
@@ -280,7 +282,7 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
 @pytest.mark.parametrize(
     ("built", "found"),
     [
-        pytest.param([], [(6, 6, 7)], id="its DAG never ran"),
+        pytest.param([], [(6, 7, 8)], id="its DAG never ran"),
         pytest.param(["added"], [], id="both were built"),
     ],
 )
@@ -305,6 +307,7 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
         "news",
         "earnings_reports",
         "trading_days",
+        "economic_releases",
         "price_gaps",
     ]
     for model in [*models, *built]:

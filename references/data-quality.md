@@ -30,6 +30,20 @@ The samples named below:
 - **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
+## Flaws that the owner accepted
+
+The owner decided on 1 Jan 2027 to live with these. They are about the past, and only forward results count: a backtest or
+a replay proves mechanics, never edge. No one-off comparison with a second source is made.
+
+| Flaw | Why it can be lived with |
+| --- | --- |
+| An old `close` under today's ticker [may be adjusted for a later spin-off](#close-is-not-always-the-traded-close) | It touches old days. A score starts from prices taken as the days pass |
+| Old rows are [tied to a security by today's ticker](#a-renamed-company-is-under-todays-code-in-old-days-and-can-be-there-twice), so an old day can hold another company, or [one that did not exist yet](#a-row-can-stand-for-a-security-that-did-not-exist-that-day) | A new day is captured as it happens, under the code of that day |
+| Only today's 500 members of the S&P 500 have history, so companies that left are missing | It flatters a replay, which is never read as edge |
+| `volume` is [adjusted for later splits](#prices-are-json-numbers-and-volume-is-adjusted-for-later-splits) and has decimals | An old volume is not what was traded that day. It is read as a size, not as an exact count |
+| No price was compared with a second source | Silver's checks catch a price that is plainly broken. A wrong one that looks right is the accepted risk |
+| Splits have no history: the server had [10 captures of them](#a-few-rows-lack-a-currency-or-have-a-date-before-1970) after the first load of the whole history | A split from now on is captured on its day |
+
 ## All datasets
 
 ### The whole-market files reach back to 2005
@@ -284,13 +298,42 @@ The samples named below:
 
 - **Seen:** 1 Jan 2027, one request.
 - **Detail:** one JSON object with `type`, `description`, `from`, `to` and `earnings`, without pages: 23,603 rows, 4.3 MB, 160 KB in gzip. 2,971 rows have a code that ends in `.US`.
-- **Means:** nothing shows that this was all of the window. The [capture](landing.md#the-earnings-calendar) asks for 150 days, which was not tried.
+- **Means:** nothing shows that this was all of the window. The [capture](landing.md#the-earnings-calendar) asks for 150 days, [which came whole](#the-window-of-150-days-came-whole).
+
+### The window of 150 days came whole
+
+- **Seen:** 1 Jan 2027, the answer to the server's own capture, its shape and counts alone.
+- **Detail:** one object with `type`, `description`, `from`, `to` and `earnings`, from 2026-12-02 to 2027-05-01, 188 KB in gzip: 26,865 rows, 3,370 of them with a code that ends in `.US`, each with exactly nine keys. `actual`, `estimate`, `difference` and `percent` are JSON numbers or null, and `actual` is there in 690 rows, `estimate` in 16,781. `before_after_market` is `BeforeMarket`, `AfterMarket` or null, the last in 1,296. `currency` is null in all but 148 rows.
+- **Means:** the window that the capture asks for is answered in one.
 
 ### A row often has no estimate and no time of day
 
 - **Seen:** 1 Jan 2027, the same answer.
 - **Detail:** `before_after_market` and `estimate` are missing on many rows. The provider's page says that `difference` is 0 when the estimate is missing, and names no field for a confirmed day.
 - **Means:** a `difference` of 0 does not show that the estimate was met, and a report day may still move.
+
+## Economic events
+
+Seen in two real answers for the United States, 1 Jan 2027, with `limit=1000`. Both answered with a plain list of objects,
+about 240 KB and 200 KB. Only their shape and counts were looked at.
+
+### A month has a few hundred releases, most without an estimate
+
+- **Seen:** 1 Jan 2027, December 2026.
+- **Detail:** 636 rows of 288 different names, much of it small, such as weekly export sales and bill auctions. `actual` was there in 620, `estimate` in 133. Numbers are JSON numbers, whole or with a point, or null.
+- **Means:** a release without an estimate is the usual one, and the name alone does not say what matters.
+
+### The schedule ends about six weeks ahead
+
+- **Seen:** 1 Jan 2027, a year ahead asked for.
+- **Detail:** 534 rows for January 2027, 5 for February, and none later.
+- **Means:** what is due is known about a month ahead. A date that is further off is not in the calendar yet, which does not say that nothing is due.
+
+### A release's date names no time zone
+
+- **Seen:** 1 Jan 2027, the same answers.
+- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`.
+- **Means:** which moment it is has to be assumed. Compare a release whose hour is public, such as the consumer price index, which comes out at 08:30 in New York.
 
 ## Exchange details
 
@@ -299,6 +342,12 @@ The samples named below:
 - **Seen:** 1 Jan 2027, five requests with windows of up to 12 years.
 - **Detail:** holidays from 2005 to at least 2035, 9 to 12 rows a year, one-off closures among them, and some rows on a weekend beside the row of the day observed. Early closes only for 2026 to 2028, five rows. Without a window the answer has about six months each way. The hours in UTC are fixed, and so wrong in summer.
 - **Means:** when a session before 2026 closed early is not known. [`market_data.trading_days`](silver.md#market_datatrading_days) says so in `close_known`, and works the UTC close out itself.
+
+### The whole span comes in one answer
+
+- **Seen:** 1 Jan 2027, one request for 2005-01-01 to 2035-12-31, its shape and counts alone.
+- **Detail:** HTTP 200, 25 KB. `ExchangeHolidays` is an object of 315 rows keyed `0` to `314` in order, 9 to 12 in each of the 31 years, and no year has fewer than 8 on a weekday. `ExchangeEarlyCloseDays` has 5 rows: 2 in 2026, 1 in 2027, 2 in 2028. `EarlyClose` is a text of hours and minutes, without seconds. Every `Type` is `official`, and every `Date` is year-month-day.
+- **Means:** the [capture](landing.md#the-exchange-details) gets its 31 years in one request, no real year is below the 7 weekday holidays that the model asks for, and the model reads `EarlyClose`.
 
 ## News
 
@@ -403,12 +452,13 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether small companies' old splits and dividends are as complete as the big names'.**
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
-- **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
-- **Whether the calendar agrees with SPY's prices.** [The check](silver.md#what-is-checked-4) has run on invented rows only.
-- **Whether one request of the exchange details may span 31 years,** as the [capture](landing.md#the-exchange-details) asks. 12 years worked. What form `EarlyClose` has, and whether past years keep their early closes, were not looked at.
+- **Economic events:** the time zone of `date`; the values of `importance`, `status`, `category`, `unit` and `scale`, and
+  whether the last two are texts; the unit of `updated_at`; how far back the provider goes; whether a release keeps its `id`
+  when it is moved or renamed; whether an answer of more than 1,000 rows is continued by `offset` as the provider's page
+  says, and in what order; what a request costs.
+- **Whether the calendar agrees with SPY's prices over the whole history.** [The check](silver.md#what-is-checked-4) has run on invented rows only. The first build on the server shows it.
 - **How soon after the close a session's file is complete.**
-- **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
-- **How often `close` under today's code is adjusted.**
+- **Whether splits and dividends agree with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). That no price was is [accepted](#flaws-that-the-owner-accepted).
 - **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
 - **Whether the provider counts a request for fundamentals that failed,** such as one for a code that it does not know. Poros counts it.

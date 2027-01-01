@@ -227,7 +227,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays, and of the last 10 calendar days for news. After a longer outage, the older sessions are a backfill's. What today's news were on the morning of a missed day can't be had again either. The symbol
-  list, the symbol changes, the earnings calendar, the exchange details and the ID mapping of a missed day stay missing: the provider only tells today's.
+  list, the symbol changes, the earnings calendar, the economic events, the exchange details and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe and an admission only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
@@ -339,13 +339,13 @@ holds back no price.
 
 ### The daily news
 
-The task `load_news` runs `poros load symbol-changes earnings-calendar news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
-`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news or an earnings calendar that the loader refuses holds back
-no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news`, `eodhd_raw.symbol_changes` and
-`eodhd_raw.earnings_calendar`.
+The task `load_news` runs `poros load symbol-changes earnings-calendar economic-events news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
+`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news or a calendar that the loader refuses holds back
+no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news`, `eodhd_raw.symbol_changes`,
+`eodhd_raw.earnings_calendar` and `eodhd_raw.economic_events`.
 
 - **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
-  `market_data.news` and `market_data.earnings_reports` are still built, from those. `load_news` and `all_ended_well` are red, and
+  `market_data.news`, `market_data.earnings_reports` and `market_data.economic_releases` are still built, from those. `load_news` and `all_ended_well` are red, and
   [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
 - **The first run after the deploy loads every landed day of news,** which `daily` has no time limit for. The
   [times and sizes](dbt.md#market_datanews) were measured on a Mac. **Look at the server's free disk before that run,** since
@@ -367,7 +367,7 @@ gives the signals `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_cl
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are six, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports`, `market_data.trading_days` and `market_data.price_gaps`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are seven, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports`, `market_data.economic_releases`, `market_data.trading_days` and `market_data.price_gaps`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -376,7 +376,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes`, `eodhd_raw.earnings_calendar`, `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes`, `eodhd_raw.earnings_calendar`, `eodhd_raw.economic_events`, `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:
@@ -459,11 +459,12 @@ The cap counts requests, and they do not cost the same:
 | --- | --- | --- |
 | Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
 | The symbol list, the symbol changes, the earnings calendar and the exchange details | 4 | About 1 each. The provider's page says 1 for the earnings calendar, and no counter was read |
+| The economic events | 1 or 2 pages | Taken as 1 each. No counter was read |
 | News of today so far | 1 or 2, and 10 at most | 5 each: 5 to 10, and 50 at most |
-| The ID mapping | 111 pages on 30 December 2026. 156 are left for it when the others take all of theirs | About 1 each |
+| The ID mapping | 111 pages on 30 December 2026. 154 are left for it when the others take all of theirs | About 1 each |
 | News of past days | 1 or 2 for yesterday. About 10 to 20 at a first start, for 10 days | 5 each: 5 to 10, and 50 to 100 at a first start |
-| **One usual run** | **About 122** | **About 432** |
-| **The run of a first start** | **About 167** | **About 3,221** |
+| **One usual run** | **About 124** | **About 434** |
+| **The run of a first start** | **About 169** | **About 3,223** |
 | **Any run** | **200 at most** | **About 3,400 at most, with a mapping of 111 pages** |
 
 - **When the mapping outgrows the cap,** it fails after its first page and says so, and the others still land.

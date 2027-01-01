@@ -26,7 +26,7 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 ### Today's state
 
-`symbols`, `symbol-changes`, `earnings-calendar`, `exchange-details` and `id-mapping` have no past: the provider only says how things are now.
+`symbols`, `symbol-changes`, `earnings-calendar`, `economic-events`, `exchange-details` and `id-mapping` have no past: the provider only says how things are now.
 
 - **Their session is the day in New York on which the run began,** weekends included. A run that passes midnight keeps the day it began with.
 - **That day is not a trading day whose data they hold.** `bars` of a session are fetched the day after it or later, and today's state on the day itself. The manifest says when it was known.
@@ -83,7 +83,7 @@ bars/                                              dataset
 
 ### A capture of many pages
 
-`id-mapping` and `news` answer in pages, one request each. All pages of one run are one capture, with one manifest:
+`id-mapping`, `news` and `economic-events` answer in pages, one request each. All pages of one run are one capture, with one manifest:
 
 ```text
 id-mapping/
@@ -96,8 +96,8 @@ id-mapping/
 
 - **The shared name is the moment the last page arrived.**
 - **Nothing is written before all pages are there.** They wait in memory, so a capture that fails at a middle page leaves no file, and the next run starts at the first page.
-- **Poros counts the offsets itself** and never follows an answer's link to the next page. For `id-mapping`, the `meta.total` of the newest page says when to stop. For `news`, [a page that is not full](#news) does.
-- **A page of `news` fails the capture** when it is no JSON list, or has more rows than were asked for.
+- **Poros counts the offsets itself** and never follows an answer's link to the next page. For `id-mapping`, the `meta.total` of the newest page says when to stop. For `news`, [a page that is not full](#news) does, and so for `economic-events`.
+- **A page of `news` or `economic-events` fails the capture** when it is no JSON list, or has more rows than were asked for.
 - **A page of `id-mapping` fails the capture** when it is no page at all, when it is another page than the one asked for, or when it has not as many rows as its total implies. So a gap cannot count as whole.
 - **The pages of `id-mapping` are fetched over about a quarter of an hour,** and the provider could change its data in between. Each page holds its own total. A total that changed does not fail the capture.
 
@@ -221,6 +221,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `symbols` | EODHD `/exchange-symbol-list/US` with `fmt=json` | [Today's state](#todays-state): every US code that is listed now, about 50,000 rows, [field by field](#who-is-who) below |
 | `symbol-changes` | EODHD `/symbol-change-history` with `from` 30 days before today, `to` today, and `fmt=json` | The codes that were replaced by another in those days. Captures overlap, so that a change the provider adds late is still caught |
 | `earnings-calendar` | EODHD `/calendar/earnings` with `from` 30 days before today, `to` 120 days after it, `fmt=json`, and no `symbols` | [Today's state](#todays-state): the report days of every market's companies in those days, [as below](#the-earnings-calendar) |
+| `economic-events` | EODHD `/economic-events` with `country=US`, `from` 30 days before today, `to` 60 days after it, `limit=1000`, `offset` and `fmt=json` | [Today's state](#todays-state): the economic releases of the United States in those days, [as below](#economic-events) |
 | `exchange-details` | EODHD `/exchange-details/US` with `from` 2005-01-01, `to` 31 December of the eighth year after today's, and `fmt=json` | [Today's state](#todays-state): the exchange's holidays and early closes as the provider has them today, [as below](#the-exchange-details) |
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
@@ -257,11 +258,34 @@ The answer is one object with `type`, `description`, `from`, `to` and `earnings`
 - **An answer that is no object with a list of rows under `earnings` is not landed.** The capture fails with `the answer is not a list of rows`.
 - **An answer that was cut short cannot be told from a whole one.** It gives no total and no pages, and it is [not known](data-quality.md#not-checked-yet) whether the provider cuts a long one.
 
+### Economic events
+
+The releases of figures for the United States, such as prices or payrolls: what is scheduled and what came out. In a row:
+`id`, `type` (the release's name), `category`, `importance`, `status`, `country`, `date`, `period`, `comparison`,
+`actual`, `estimate`, `previous`, `previous_revised_from`, `change`, `change_percentage`, `unit`, `scale` and
+`updated_at`. The numbers are JSON numbers. [What was seen](data-quality.md#economic-events) of them. It is
+[loaded into ClickHouse](bronze.md#eodhd_raweconomic_events), and
+[a model](silver.md#market_dataeconomic_releases) says what is released when.
+
+**The window is 30 days back and 60 ahead.**
+
+- **Back,** because a figure can be corrected after it came out, and a day whose run failed has to be had later. The
+  earnings calendar and the symbol changes go back as far.
+- **Ahead,** because the provider's schedule ended about six weeks on when a year was asked for. 60 days leaves room for a
+  longer one, and days that have no release yet add no rows.
+- **Not longer,** because one answer holds 2,000 rows at most. A month had 636 releases, so the window should hold 1,200 to
+  1,400. It is an estimate from two calls.
+
+**The answer comes in [pages](#a-capture-of-many-pages) of 1,000,** a plain list without a total, and the provider's page
+gives `offset` as 1,000 at most. So a second page is asked for when the first is full, and no third. **When both are full**
+the capture fails with `the answer has 2000 rows or more, …` and lands nothing, and the other datasets still do. Then the
+window has to be cut.
+
 ### The exchange details
 
 One request gives the whole calendar, from 2005 to some years ahead. The provider only tells how it stands now: a closure that is decided late, as a day of mourning, is there from the day the provider adds it. It is [loaded into ClickHouse](bronze.md#eodhd_rawexchange_holidays-and-eodhd_rawexchange_early_closes), and [`market_data.trading_days`](silver.md#market_datatrading_days) is built from it.
 
-- **The request spans 31 years, and that was never tried.** 12 years were the widest. A provider that refuses it fails the capture, which holds back nothing else. One that cuts the answer short cannot be told from a whole one here, and the [model's checks](silver.md#market_datatrading_days) say so.
+- **The request spans 31 years,** which one real request of 1 Jan 2027 [got in one answer](data-quality.md#the-whole-span-comes-in-one-answer). A provider that refuses it fails the capture, which holds back nothing else. One that cuts the answer short cannot be told from a whole one here, and the [model's checks](silver.md#market_datatrading_days) say so.
 - **The width is one line** of `datasets.py`: `since` and `years_ahead`.
 - **The answer is landed without a look at it,** like the others.
 
@@ -270,7 +294,7 @@ One object, as five real calls showed on 1 January 2027:
 | Field | Holds |
 | --- | --- |
 | `ExchangeHolidays` | An object keyed `"0"`, `"1"`, … of `{Date, Holiday, Type}`, all texts. `Type` was always `official`. It reached back to 2005 and ahead to 2035 at least, with 9 to 12 rows a year, one-off closures among them. Some rows fall on a weekend, beside a second row for the day observed |
-| `ExchangeEarlyCloseDays` | The same, with `EarlyClose`, a text whose form was not looked at. Five rows in all, for 2026 to 2028, and none for an earlier year |
+| `ExchangeEarlyCloseDays` | The same, with `EarlyClose`, a text of hours and minutes, without seconds. Five rows in all, for 2026 to 2028, and none for an earlier year |
 | `TradingHours` | `Open`, `Close`, `WorkingDays`, and `OpenUTC` and `CloseUTC`, which are fixed, and so wrong in summer |
 | `Timezone` | `America/New_York` |
 | `Code`, `Name`, `Country`, `Currency`, `OperatingMIC`, `isOpen`, `ActiveTickers`, `UpdatedTickers`, `PreviousDayUpdatedTickers` | Not read |

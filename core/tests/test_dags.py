@@ -131,6 +131,7 @@ def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its
         "eodhd_raw.news",
         "eodhd_raw.symbol_changes",
         "eodhd_raw.earnings_calendar",
+        "eodhd_raw.economic_events",
         "eodhd_raw.exchange_holidays",
         "eodhd_raw.exchange_early_closes",
     ]
@@ -157,6 +158,8 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
     assert dags["market_data.earnings_reports"].options["schedule"] == [
         "eodhd_raw.earnings_calendar"
     ]
+    releases = dags["market_data.economic_releases"].options["schedule"]
+    assert releases == ["eodhd_raw.economic_events"]
 
 
 def test_news_that_is_refused_holds_back_nothing_and_its_model_is_still_built(
@@ -167,7 +170,7 @@ def test_news_that_is_refused_holds_back_nothing_and_its_model_is_still_built(
     # No other load reads news, and no signal of the others waits for this one.
     assert news.after == ["load_symbols"]
     assert news.options["trigger_rule"] == "all_done"
-    loaded = ["symbol-changes", "earnings-calendar", "news"]
+    loaded = ["symbol-changes", "earnings-calendar", "economic-events", "news"]
     assert news.options["command"] == ["load", *loaded, "--job", "daily-news"]
     assert "outlets" not in news.options
     assert done.after == ["load_news"]
