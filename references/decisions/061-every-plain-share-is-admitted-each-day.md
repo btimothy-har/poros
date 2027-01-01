@@ -38,5 +38,7 @@ The agent who built it settled the rest:
 
 **Cost:** until the first wide run by hand, `daily` ends as failed each day, although all but `admit` do their work. When a company gets a new
 ticker and a new FIGI at once, the rule flags the old security, and the new code is admitted as another one the same day. So
-joining the two is more work for a person than before. And a flag on a security that is in no universe can stand for long, because nobody is
+joining the two is more work for a person than before. A company whose FIGI is gone keeps its ticker in the register until a person closes it, which
+now holds for the whole market. Until then, a member that is renamed to such a ticker is flagged and not followed, which alerts a person, and a new listing under it gets
+no ID, which is only counted. And a flag on a security that is in no universe can stand for long, because nobody is
 called.

@@ -162,6 +162,8 @@ Following is the only thing that the rule does by itself. Two securities can swa
 
 **A reused ticker** comes out right without a rule of its own. When `OLDX` shows `FIGI-B` and `FIGI-A` is on `OLDX_old`, security 7 is followed there, and `FIGI-B` can be admitted under `OLDX` from that moment. When `FIGI-A` is nowhere, security 7 is flagged and keeps `OLDX` until a person closes it, and only then can `FIGI-B` be admitted there.
 
+**A flag on a security in no universe can hold up another one.** As long as security 7 keeps `OLDX`, a member that is renamed to `OLDX` is not followed there. It is flagged with `code_held_by_another`, which does alert. And a new listing under `OLDX` is refused each day, as `code_of_another_security` in the run's counts. Closing `OLDX` of security 7 settles both.
+
 **The rule does not look for a FIGI that a security used to have.** That FIGI stays the security's, so no other can be admitted with it.
 
 ### Flags
