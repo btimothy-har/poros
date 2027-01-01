@@ -7,6 +7,7 @@ writes.
 
 import json
 import re
+import time
 import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -23,13 +24,24 @@ from django.db import connection, transaction
 
 from poros.thinking.models import Conversation, Message, Turn, Update, Version
 from poros.thinking.notes import told
-from poros.thinking.seats import Definition, DefinitionError, names, read, version_of
+from poros.thinking.seats import (
+    CLAIM,
+    DAY,
+    Definition,
+    DefinitionError,
+    names,
+    read,
+    version_of,
+)
+from poros.thinking.wakes import Prices, PricesError, for_claim, for_day
 from poros.warehouse.management.records import recorded
 
 # How long a turn has to end by itself after it was asked to, in seconds.
 GRACE = 10
 # How often the waker looks for an update while there is none, in seconds.
 PAUSE = 2
+# How long what was read of the prices is taken for true, in seconds.
+PRICES_FOR = 60
 # Any number that no other lock in this database has.
 _LOCK = 48_048_048
 # The most bytes of one update.
@@ -100,6 +112,7 @@ class Waker:
         seats: Path,
         secrets: list[str],
         say: Callable[[str], None],
+        prices: Callable[[], Prices | None],
     ) -> None:
         self.program = program
         self.caps = caps
@@ -108,6 +121,11 @@ class Waker:
         self.say = say
         # The seats whose file cannot be used, and why, so that each is said once.
         self.waiting: dict[str, str] = {}
+        self.read_prices = prices
+        # What was read last, when, and why it could not be.
+        self.prices: Prices | None = None
+        self.prices_read: float | None = None
+        self.blind: str | None = None
 
     def run(self, pause: Callable[[float], object]) -> None:
         """Take updates until something ends the process."""
@@ -115,11 +133,14 @@ class Waker:
             self._close_what_was_left()
             capped = False
             while True:
-                if self._turns_today() >= self.caps.turns_a_day:
+                left = (
+                    self.caps.turns_a_day - Turn.objects.filter(started_at__gte=_midnight()).count()
+                )
+                if left <= 0:
                     if not capped:
                         self.say("the day's turns are used up, so updates wait until midnight UTC")
                     capped = True
-                elif found := self._next_update():
+                elif found := self._next_update() or self._next_wake(left):
                     capped = False
                     self._take(*found)
                     continue
@@ -131,30 +152,71 @@ class Waker:
             with self._reported(turn):
                 self._finish(turn, "the waker ended before the turn did", None)
 
-    def _turns_today(self) -> int:
-        midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
-        return Turn.objects.filter(started_at__gte=midnight).count()
-
     def _next_update(self) -> tuple[Update, Definition] | None:
-        """The oldest one whose seat can be used. Those of a seat that waits hold up nobody else."""
+        """The oldest one that waits and whose seat can be used. Those of a seat that waits hold up
+        nobody else."""
         oldest = Update.objects.filter(turn=None).order_by("seat", "id").distinct("seat")
         for update in sorted(oldest, key=lambda update: update.id):
-            seat = update.seat
-            try:
-                definition = read(self.seats, seat)
-            except DefinitionError as error:
-                if self.waiting.get(seat) != str(error):
-                    self.say(f"seat {seat} waits: {error}")
-                self.waiting[seat] = str(error)
-                continue
-            if self.waiting.pop(seat, None):
-                self.say(f"seat {seat} goes on")
-            return update, definition
+            if definition := self._definition(update.seat):
+                return update, definition
         return None
+
+    def _next_wake(self, left: int) -> tuple[Update, Definition] | None:
+        """What wakes a seat by its own file: the day first, then the claim that is due longest."""
+        seats = {seat: found for seat in names(self.seats) if (found := self._definition(seat))}
+        prices = self._newest_prices()
+        if prices is None:
+            return None
+        by_day = [seat for seat, definition in seats.items() if DAY in definition.wakes_on]
+        for seat in by_day:
+            if update := for_day(seat, prices):
+                return update, seats[seat]
+        # The cap starts again in New York's evening. Claims that wait would use the new turns up
+        # before the morning, so one is kept for each seat that is still to have its day.
+        had = Update.objects.filter(
+            seat__in=by_day, claim=None, woken_on__isnull=False, turn__started_at__gte=_midnight()
+        )
+        if left <= len(by_day) - had.values("seat").distinct().count():
+            return None
+        by_claim = [seat for seat, definition in seats.items() if CLAIM in definition.wakes_on]
+        update = for_claim(by_claim, prices)
+        return (update, seats[update.seat]) if update else None
+
+    def _definition(self, seat: str) -> Definition | None:
+        """What its file says, or nothing while it cannot be used, which is said once."""
+        try:
+            definition = read(self.seats, seat)
+        except DefinitionError as error:
+            if self.waiting.get(seat) != str(error):
+                self.say(f"seat {seat} waits: {error}")
+            self.waiting[seat] = str(error)
+            return None
+        if self.waiting.pop(seat, None):
+            self.say(f"seat {seat} goes on")
+        return definition
+
+    def _newest_prices(self) -> Prices | None:
+        now = time.monotonic()
+        if self.prices_read is not None and now - self.prices_read < PRICES_FOR:
+            return self.prices
+        self.prices_read, self.prices = now, None
+        try:
+            self.prices = self.read_prices()
+        except PricesError as error:
+            if self.blind != str(error):
+                self.say(f"no seat is woken by its file: {error}")
+            self.blind = str(error)
+        else:
+            if self.blind:
+                self.say("the prices can be read again")
+            self.blind = None
+        return self.prices
 
     def _take(self, update: Update, definition: Definition) -> None:
         api_pass = token_hex(32)
         with transaction.atomic():
+            # One that wakes a seat is not stored yet.
+            update.save()
             version = version_of(update.seat, definition)
             conversation, begun = _conversation(version)
             text = _text(update, version, begun=begun)
@@ -263,6 +325,11 @@ class Waker:
         turn.state = Turn.State.ENDED if reason is None else Turn.State.FAILED
         turn.reason, turn.steps, turn.ended_at = reason, steps, datetime.now(UTC)
         turn.save()
+
+
+def _midnight() -> datetime:
+    """When the day of the cap began, which is UTC's."""
+    return datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
 
 
 def _text(update: Update, version: Version, *, begun: bool) -> str:
