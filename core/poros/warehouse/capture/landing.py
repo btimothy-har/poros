@@ -204,6 +204,12 @@ def load(capture: Capture | SecurityCapture) -> bytes:
     return _load_checked(capture.response, manifest["content_sha256"])
 
 
+def page_files(capture: Capture) -> list[Path]:
+    """Return the file of each page of a capture of many, in order, as its manifest names them."""
+    manifest = json.loads(capture.manifest.read_bytes())
+    return [capture.manifest.with_name(page["response"]) for page in manifest["pages"]]
+
+
 def load_pages(capture: Capture) -> list[bytes]:
     """Return the bytes of each page in order, after checking them against their hashes."""
     manifest = json.loads(capture.manifest.read_bytes())

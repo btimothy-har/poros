@@ -10,6 +10,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Context, Decimal, Inexact, InvalidOperation
+from pathlib import Path
 from typing import Any
 
 from clickhouse_connect.driver.client import Client
@@ -19,6 +20,7 @@ from poros.warehouse.capture.landing import (
     LandingError,
     load,
     load_pages,
+    page_files,
     requested_at,
 )
 from poros.warehouse.raw.tables import EODHD_RAW, full_name
@@ -54,7 +56,12 @@ type Rule = Callable[[int, str, Any], Any]
 
 
 class UnloadableError(Exception):
-    """A capture cannot be loaded as it stands. The message says why."""
+    """A capture cannot be loaded as it stands. The message says why, and `file` is the one at
+    fault, when it is one response of the capture."""
+
+    def __init__(self, reason: str, file: Path | None = None) -> None:
+        super().__init__(reason)
+        self.file = file
 
 
 @dataclass(frozen=True)
@@ -93,13 +100,19 @@ class Table:
 
     def rows_landed(self, capture: Capture) -> int:
         """How many rows a capture's file has, or raise UnloadableError."""
-        return len(_answer(capture, paged=self.paged))
+        return sum(len(rows) for _, rows in _answer(capture, paged=self.paged))
 
     def read(self, capture: Capture) -> list[Row]:
         """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
         answer = _answer(capture, paged=self.paged)
         first = (capture.session, capture.arrived_at, *self._requested(capture))
-        return [(*first, *self._values(number, pairs)) for number, pairs in enumerate(answer, 1)]
+        rows = []
+        for file, sent in answer:
+            try:
+                rows += [(*first, *self._values(number, row)) for number, row in enumerate(sent, 1)]
+            except UnloadableError as error:
+                raise UnloadableError(str(error), file) from error
+        return rows
 
     def insert(self, client: Client, rows: list[Row]) -> None:
         """Write one capture's rows in one insert, so that all of them are in the table or none.
@@ -259,16 +272,25 @@ def _written(value: Any) -> str:
     return json.dumps(value)
 
 
-def _answer(capture: Capture, *, paged: bool) -> list[Any]:
-    """The capture's list, with each JSON number as a Decimal and each object as its pairs. Of a
-    capture of many pages it is the rows of all of them, and one bad page refuses them all."""
+def _answer(capture: Capture, *, paged: bool) -> list[tuple[Path, list[Any]]]:
+    """The file and the list of each of the capture's responses, with each JSON number as a Decimal
+    and each object as its pairs. One bad page of many refuses the whole capture."""
     try:
-        pages = load_pages(capture) if paged else [load(capture)]
+        if paged:
+            responses = list(zip(page_files(capture), load_pages(capture), strict=True))
+        else:
+            responses = [(capture.response, load(capture))]
     except LandingError as error:
         raise UnloadableError(str(error)) from error
     except (OSError, ValueError, KeyError, TypeError) as error:
         raise _unreadable(error) from error
-    return [row for content in pages for row in _rows(content)]
+    answer = []
+    for file, content in responses:
+        try:
+            answer.append((file, _rows(content)))
+        except UnloadableError as error:
+            raise UnloadableError(str(error), file) from error
+    return answer
 
 
 def _unreadable(error: Exception) -> UnloadableError:

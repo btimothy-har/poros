@@ -131,8 +131,12 @@ class Command(BaseCommand):
                     try:
                         count, untyped = _load(client, table, capture)
                     except UnloadableError as error:
-                        refused.append(capture)
-                        self.stderr.write(f"{capture.response}: {error}")
+                        # Of many pages there is no file at `response`: the bad page is named,
+                        # or the manifest when no one page is at fault.
+                        whole = capture.manifest if table.paged else capture.response
+                        file = error.file or whole
+                        refused.append((capture, file))
+                        self.stderr.write(f"{file}: {error}")
                         continue
                     run["captures"][name] += count > 0
                     run["rows"][name] += count
@@ -148,9 +152,7 @@ class Command(BaseCommand):
         except ClickHouseError as error:
             failures.append(f"{name} not loaded: {clickhouse_failed(error)}")
         if refused:
-            files = [
-                f"{name}/{capture.session}/{capture.response.name}" for capture in refused[:_NAMED]
-            ]
+            files = [f"{name}/{capture.session}/{file.name}" for capture, file in refused[:_NAMED]]
             more = [f"and {len(refused) - _NAMED} more"] if len(refused) > _NAMED else []
             failures.append(f"{len(refused)} captures not loaded: {', '.join([*files, *more])}")
         return failures

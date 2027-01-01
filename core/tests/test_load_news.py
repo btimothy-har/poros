@@ -97,15 +97,55 @@ def test_today_so_far_and_the_whole_day_are_both_loaded_and_can_be_told_apart(
     ) == [("One", False), ("One", True), ("Two", True)]
 
 
-def test_a_page_that_is_refused_keeps_out_its_capture_and_no_other(
+@pytest.mark.parametrize(
+    ("page", "reason"),
+    [
+        pytest.param(
+            [article("Two", surprise=1)], "row 1 has unknown fields: surprise", id="a new field"
+        ),
+        pytest.param([1], "row 1 is not an object", id="no object"),
+        pytest.param("not JSON", "the body is not JSON", id="no JSON"),
+        pytest.param('{"title": "Two"}', "the body is not a list of rows", id="no list"),
+        pytest.param("", "the body is empty", id="empty"),
+    ],
+)
+def test_a_page_that_is_refused_is_named_and_keeps_out_its_capture_and_no_other(
+    archive: Path,
+    clickhouse: Client,
+    capsys: pytest.CaptureFixture[str],
+    page: list[Any] | str,
+    reason: str,
+) -> None:
+    bad = landed(archive, MORNING, [article("One")], page)
+    landed(archive, NEXT_DAY, [article("Three")])
+    second = bad.manifest.with_name(
+        bad.manifest.name.replace(".manifest.json", ".0002.response.gz")
+    )
+    assert second.exists()
+    with pytest.raises(CommandError, match=f"news/2027-01-04/{second.name}"):
+        call_command("load", "news")
+    assert f"{second}: {reason}" in capsys.readouterr().err
+    assert rows(clickhouse, "title") == [("Three",)]
+
+
+def test_a_page_that_is_damaged_or_gone_is_named(
     archive: Path, clickhouse: Client, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    bad = landed(archive, MORNING, [article("One")], [article("Two", surprise=1)])
-    landed(archive, NEXT_DAY, [article("Three")])
-    with pytest.raises(CommandError, match=bad.response.name):
+    damaged = landed(archive, MORNING, [article("One")], [article("Two")])
+    gone = landed(archive, NEXT_DAY, [article("Three")])
+    name = damaged.manifest.name.replace(".manifest.json", ".0002.response.gz")
+    damaged.manifest.with_name(name).write_bytes(b"not gzip")
+    missing = gone.manifest.name.replace(".manifest.json", ".0001.response.gz")
+    gone.manifest.with_name(missing).unlink()
+    with pytest.raises(CommandError) as failure:
         call_command("load", "news")
-    assert "row 2 has unknown fields: surprise" in capsys.readouterr().err
-    assert rows(clickhouse, "title") == [("Three",)]
+    # No page is known to be at fault from outside, so the record has the manifest, which is there.
+    assert damaged.manifest.name in str(failure.value)
+    assert gone.manifest.name in str(failure.value)
+    errors = capsys.readouterr().err
+    assert name in errors
+    assert missing in errors
+    assert rows(clickhouse, "title") == []
 
 
 def test_a_value_that_cannot_be_typed_is_left_out_of_its_row_and_named(
