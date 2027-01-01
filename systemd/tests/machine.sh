@@ -17,8 +17,8 @@ clean() {
 trap clean EXIT
 
 "${podman[@]}" build --quiet --tag localhost/$name systemd/tests
-# The volume, because podman's own layers cannot lie on another podman's.
-"${podman[@]}" run --detach --name $name --privileged --systemd=always --pids-limit=-1 \
+# A limit of processes, so that podman inside can set its own. The volume, because podman's own layers cannot lie on another podman's.
+"${podman[@]}" run --detach --name $name --privileged --systemd=always --pids-limit=20000 \
   --volume $name:/home --volume "$PWD:/repository:ro" --volume "$old:/old:ro" localhost/$name >/dev/null
 "${podman[@]}" exec $name sh -c 'for _ in $(seq 30); do systemctl is-active --quiet systemd-logind && exit; sleep 1; done
   echo "FAILED: the machine has no login service"; journalctl --no-pager -n 40; exit 1'
