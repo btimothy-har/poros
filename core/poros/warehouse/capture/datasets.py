@@ -149,3 +149,9 @@ class SecurityDataset:
 FUNDAMENTALS = SecurityDataset(
     "fundamentals", "eodhd", "/fundamentals/{code}.US", {"fmt": "json"}, units=10
 )
+
+# The daily prices of one security since our first session, with the provider's adjusted close of
+# each day as it stands today. `poros adjusted` holds ours against it.
+PRICE_SERIES = SecurityDataset(
+    "price-series", "eodhd", "/eod/{code}.US", {"from": "2005-01-01", "fmt": "json"}, units=1
+)

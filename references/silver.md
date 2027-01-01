@@ -88,6 +88,33 @@ ORDER BY security_id;
 On 1 January 2027 four members had a dividend with its ex-day on 29 or 30 December 2026, when the history was fetched. For
 each the doubt is that one dividend, on the rows that were fetched on its ex-day, and no later event adds to it.
 
+### The comparison with the provider's own series
+
+```sh
+uv run --project core --env-file .env poros adjusted --since 2026-12-29                 # 50 securities at most
+uv run --project core --env-file .env poros adjusted --since 2026-12-29 --at-most 200
+```
+
+It takes each security of this table that had a split or dividend on that day or later, asks the provider for the
+security's own series, files the answer in [landing](landing.md#the-price-series-of-one-security), and holds ours against it. **Each
+security is a real request, at 1 call unit,** and with more securities than `--at-most` nothing is asked for. Nothing
+runs it on a schedule. It needs both stores, the archive and the provider's key.
+
+| It prints | Means |
+| --- | --- |
+| `security 1: agrees on 5530 days` | On every day that both have |
+| `security 2: differs on 12 of 5530 days, from … to …, by 0.9100% at most, on …` | By more than the rounding of the provider's four decimals |
+| `security 3: the event of 2026-12-30 is settled for 5454 days that were fetched on it: 0 were seen to hold it` | The answer is in `reference.provider_adjustments`. What it prints next of this security counts the answer already. **The table of prices takes it at its next build** |
+| `security 3: the event of 2026-12-30 stays in doubt on 5454 days: 2 of them fit neither with it nor without it` | No answer was written, and the hour still decides |
+| `security 4: not compared, HTTP 404` | The request failed, the answer is no series, or the security has no sure code now. The others go on |
+
+- **It ends with an error when one differs or was not compared,** and its last line counts them.
+- **The two are compared on one footing.** The series is adjusted up to the provider's moment, and ours up to our newest day, so
+  each is first divided by what it has on the last day that both have. An event after that day makes no difference.
+- **An answer says since when that day the provider's value held the event,** since it can be taken up while the history is
+  fetched. Rows that fit both ways, as with a tiny dividend on a low price, count for neither.
+- **An agreement says that we and the provider reckon alike,** and not that either is right.
+
 ### Which rows are in it
 
 - **The members of every universe that the variable `universes` in `dbt_project.yml` names,** on the days they are members.

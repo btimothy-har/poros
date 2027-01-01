@@ -19,6 +19,8 @@ names and what follows. How it works is in [silver](../silver.md#the-adjusted-cl
   2026, so nothing else can be had for it.
 - **Each row says which base it has,** and when an event of the day of its fetch is in doubt.
 - **An event that cannot be used fails the build.** It is not skipped.
+- **A command that somebody runs compares ours with the provider's own series of a security,** and settles the events in doubt. Its
+  answer is a row in ClickHouse, which the model reads, and says since when the provider's value held the event.
 
 **What this changes in decision [51](051-silver-is-built-whole-and-checked.md):** one price in silver is now computed. The
 others are still the provider's, and the rest of that decision holds.

@@ -82,7 +82,7 @@ From which moment on the provider's adjusted close of a security held the split 
 | `settled_at` | `DateTime64(6, 'UTC')` | When the answer was written. Of two answers the newer counts |
 
 **It is not in Postgres, and `copy` does not touch it.** It is an answer about the provider's data and not about who a
-security is, and it can be found out again.
+security is. [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series) alone writes it, and can find it out again.
 
 All five are defined by the numbered files 007 to 009, 013 and 020 in `core/poros/warehouse/raw/tables`, [as the bronze tables are](bronze.md#how-the-tables-are-defined).
 

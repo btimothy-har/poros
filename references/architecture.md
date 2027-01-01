@@ -51,8 +51,8 @@ random one), two baselines (SPY buy-and-hold and always flat), simulated fills i
 unattended.
 
 **Not in stage 2:** a model in any of the three seats that rules fill, a Regime that stands down, shorting, IBKR,
-intraday, fundamentals, SGD conversion, and any use of dividends, which are only captured (decision
-[37](decisions/037-dividends-are-captured-from-now-on.md)).
+intraday, fundamentals, SGD conversion, and any use of dividends by the engine. So far only
+[our adjusted close](silver.md#the-adjusted-close) uses them.
 
 ## The warehouse
 

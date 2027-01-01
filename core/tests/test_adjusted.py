@@ -1,0 +1,157 @@
+"""`poros adjusted`: our adjusted close, as dbt built it, against an invented series."""
+
+import json
+from collections.abc import Mapping
+from datetime import date, timedelta
+from pathlib import Path
+
+import httpx
+import pytest
+from clickhouse_connect.driver.client import Client
+from django.core.management import CommandError, call_command
+
+from poros.warehouse.capture.datasets import PRICE_SERIES
+from poros.warehouse.capture.landing import load, security_captures
+from poros.warehouse.identity.register import admit
+from tests.conftest import KEY, REFERENCE, Provider
+from tests.test_dbt import (
+    HISTORY,
+    LONG_AGO,
+    MONDAY,
+    MORNING,
+    TUESDAY,
+    WEDNESDAY,
+    add_bars,
+    add_dividend,
+    add_split,
+    build,
+    closes,
+    prices,
+    store,  # noqa: F401
+)
+
+pytestmark = pytest.mark.django_db
+THURSDAY = date(2027, 1, 7)
+OLDER = HISTORY - timedelta(days=1)
+
+type Days = Mapping[date, tuple[float, float]]
+
+
+@pytest.fixture
+def members(store: Client, archive: Path) -> Client:  # noqa: ARG001, F811
+    """AAA is security 1 and BBB is 2, as in the table of prices."""
+    for code in ("AAA", "BBB"):
+        admit(code, figi=f"FIGI-{code}", cik=None, at=LONG_AGO)
+    return store
+
+
+def serve(provider: Provider, **series: Days) -> list[httpx.Request]:
+    """Answer with each code's close and adjusted close by day, and keep the requests."""
+    asked = []
+
+    def answer(request: httpx.Request) -> httpx.Response:
+        asked.append(request)
+        code = request.url.path.split("/")[-1].removesuffix(".US")
+        rows = [
+            {"date": day.isoformat(), "close": close, "adjusted_close": adjusted, "volume": 1}
+            for day, (close, adjusted) in series[code].items()
+        ]
+        return httpx.Response(200, content=json.dumps(rows))
+
+    provider(answer)
+    return asked
+
+
+def test_a_security_that_agrees_and_one_that_differs_are_told_apart_and_both_answers_filed(
+    members: Client,
+    provider: Provider,
+    archive: Path,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """Both split on Tuesday and pay 1 on Wednesday. The provider is a day ahead, with another split
+    of AAA on Thursday, and it does not have the split of BBB."""
+    for code in ("AAA", "BBB"):
+        closes(members, (MONDAY, 150), (TUESDAY, 70), (WEDNESDAY, 69), code=code)
+        add_split(members, TUESDAY, "2.000000/1.000000", code=code)
+        add_dividend(members, WEDNESDAY, "1", code=code)
+    build(tmp_path)
+    halved = {MONDAY: (150, 36.9643), TUESDAY: (70, 34.5), WEDNESDAY: (69, 34.5)}
+    unsplit = {MONDAY: (150, 147.8571), TUESDAY: (70, 69), WEDNESDAY: (69, 69)}
+    asked = serve(provider, AAA={**halved, THURSDAY: (35, 35)}, BBB=unsplit)
+
+    with pytest.raises(CommandError, match="1 of 2 securities differ, 0 not compared"):
+        call_command("adjusted", since=MONDAY)
+    printed = capsys.readouterr()
+    assert printed.out.splitlines() == [
+        "security 1: agrees on 3 days",
+        "security 2: differs on 1 of 3 days, from 2027-01-04 to 2027-01-04, by 50.0000% at most,"
+        " on 2027-01-04",
+    ]
+    assert [request.url.path for request in asked] == ["/api/eod/AAA.US", "/api/eod/BBB.US"]
+    for security_id in (1, 2):
+        [capture] = security_captures(archive, PRICE_SERIES, security_id)
+        assert len(json.loads(load(capture))) == (4 if security_id == 1 else 3)
+    assert KEY not in printed.out + printed.err
+    files = [file for file in archive.rglob("*") if file.is_file()]
+    assert files
+    assert not any(KEY.encode() in file.read_bytes() for file in files)
+
+
+@pytest.mark.parametrize(
+    ("fetched", "after"),
+    [
+        pytest.param((72, 81), [72, 81], id="held"),
+        pytest.param((80, 90), [72, 81], id="not held"),
+        pytest.param((80, 81), [72, 81], id="taken up between the two fetches"),
+        pytest.param((75, 81), None, id="neither"),
+    ],
+)
+def test_an_event_in_doubt_is_settled_by_the_series_and_the_next_build_takes_the_answer(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    fetched: tuple[int, int],
+    after: list[int] | None,
+) -> None:
+    """The dividend of Tuesday takes a tenth. Two old days were fetched that morning, an hour apart,
+    and are 72 and 81 once it is taken off."""
+    for hour, (day, adjusted) in enumerate(zip((OLDER, HISTORY), fetched, strict=True)):
+        arrived = MORNING + timedelta(hours=hour)
+        add_bars(members, day, ("AAA", 95, 95, 95, 95, adjusted, 0), arrived=arrived)
+    closes(members, (MONDAY, 100), (TUESDAY, 100))
+    add_dividend(members, TUESDAY, "10")
+    build(tmp_path)
+    columns = "adjusted_close, adjusted_from"
+    before = prices(members, columns)
+    assert [row[1] for row in before[:2]] == ["provider_in_doubt"] * 2
+    days = {OLDER: (95, 72), HISTORY: (95, 81), MONDAY: (100, 90), TUESDAY: (100, 100)}
+    serve(provider, AAA=days)
+
+    answers = f"SELECT count() FROM {REFERENCE}.provider_adjustments"
+    if after is None:
+        with pytest.raises(CommandError, match="1 of 1 securities differ"):
+            call_command("adjusted", since=MONDAY)
+        said = "stays in doubt on 2 days: 1 of them fit neither with it nor without it"
+        assert f"security 1: the event of {TUESDAY} {said}" in capsys.readouterr().out
+        assert members.command(answers) == 0
+        return
+    call_command("adjusted", since=MONDAY)
+    assert "security 1: agrees on 4 days" in capsys.readouterr().out
+    build(tmp_path)
+    assert prices(members, columns)[:2] == [(value, "provider") for value in after]
+
+
+def test_more_securities_than_at_most_are_refused_before_any_request(
+    members: Client, provider: Provider, archive: Path, tmp_path: Path
+) -> None:
+    for code in ("AAA", "BBB"):
+        closes(members, (MONDAY, 100), (TUESDAY, 100), code=code)
+        add_dividend(members, TUESDAY, "1", code=code)
+    build(tmp_path)
+    asked = serve(provider)
+    with pytest.raises(CommandError, match="2 securities had an event since 2027-01-05, more than"):
+        call_command("adjusted", since=TUESDAY, at_most=1)
+    assert asked == []
+    assert security_captures(archive, PRICE_SERIES, 1) == []
