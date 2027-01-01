@@ -14,7 +14,7 @@ from django.conf import settings
 from django.db.models import Count, Max, Q
 
 from poros.thinking import theses
-from poros.thinking.models import Claim, Update
+from poros.thinking.models import Claim, Turn, Update
 from poros.thinking.theses import ClaimToJudge, can_be_ruled_on, day_of, without_verdict
 from poros.warehouse.raw.tables import full_name
 
@@ -99,6 +99,13 @@ def for_claim(seats: Iterable[str], prices: Prices) -> Update | None:
         if seat := next((judge for judge in judges if judge != claim.thesis.seat), None):
             return Update(seat=seat, woken_on=today, claim=claim, text=_about(claim))
     return None
+
+
+def state_of(turns: list[Turn]) -> str:
+    """Of a claim without a verdict, by the turns that it had, oldest first."""
+    if turns and turns[-1].state == Turn.State.RUNNING:
+        return "has a turn now"
+    return "given up" if len(turns) >= MOST_TURNS else "waits"
 
 
 def _about(claim: Claim) -> str:

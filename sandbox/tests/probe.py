@@ -188,7 +188,7 @@ def writable() -> list[str]:
 
 
 def network(postgres: str) -> dict[str, str]:
-    inside = {name: connects(name) for name in ("postgres:5432", "airflow-api:8080")}
+    inside = {name: connects(name) for name in ("postgres:5432", "airflow-api:8080", "pages:8000")}
     return inside | {"postgres by address": connects(f"{postgres}:5432")}
 
 
@@ -206,6 +206,7 @@ def everything() -> dict[str, object]:
                 "http://example.net/",
                 "http://postgres:5432/",
                 "http://airflow-api:8080/",
+                "http://pages:8000/",
                 "http://eodhd:8000/api/fundamentals/AAA.US",
             )
         },

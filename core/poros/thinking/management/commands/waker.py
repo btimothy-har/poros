@@ -16,7 +16,7 @@ from poros.thinking.notes import notes_of
 from poros.thinking.seats import DefinitionError, names, newest_version, read
 from poros.thinking.theses import probability_text, theses_of, without_verdict
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
-from poros.thinking.wakes import MOST_TURNS, newest_prices
+from poros.thinking.wakes import newest_prices, state_of
 from poros.warehouse.management.records import configure_logfire
 
 
@@ -173,16 +173,12 @@ class Command(BaseCommand):
         """One on a line, the oldest due day first. A claim whose prices are not in waits too."""
         for claim in without_verdict(theses.now()):
             turns = list(Turn.objects.filter(update__claim=claim).order_by("id"))
-            if turns and turns[-1].state == Turn.State.RUNNING:
-                state = "has a turn now"
-            else:
-                state = "given up" if len(turns) >= MOST_TURNS else "waits"
             shown = {
                 "claim": claim.id,
                 "seat": claim.thesis.seat,
                 "due": claim.due.isoformat(),
                 "turns": [turn.id for turn in turns],
-                "state": state,
+                "state": state_of(turns),
             }
             self.stdout.write(json.dumps(shown))
 
