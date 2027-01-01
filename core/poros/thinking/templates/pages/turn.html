@@ -9,6 +9,7 @@
   {% if turn.ended_at %}<dt>Ended</dt><dd>{{ turn.ended_at|date:"Y-m-d H:i:s" }} UTC</dd>{% endif %}
   {% if turn.steps is not None %}<dt>Steps</dt><dd>{{ turn.steps }}</dd>{% endif %}
   <dt>Update</dt><dd>{{ turn.update_id }}</dd>
+  <dt>Woken by</dt><dd>{% with update=turn.update %}{% if update.claim %}claim {{ update.claim_id }} of <a href="{% url 'thesis' update.claim.thesis_id %}">thesis {{ update.claim.thesis_id }}</a>{% elif update.woken_on %}the day's prices{% else %}a person{% endif %}{% endwith %}</dd>
   <dt>Conversation</dt><dd>{{ turn.conversation_id }}</dd>
 </dl>
 <h2>What it was given</h2>

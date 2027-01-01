@@ -9,6 +9,7 @@ import uuid
 from collections.abc import Iterator
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
+from importlib import reload
 
 import pytest
 from django.contrib.auth.models import User
@@ -29,6 +30,7 @@ from poros.thinking.models import (
     Version,
 )
 from poros.thinking.pages.messages import SHOWN_CHARACTERS
+from poros.thinking.wakes import MOST_TURNS
 from poros.trading.models import Plan
 from poros.warehouse.identity.models import Code, Security
 
@@ -259,6 +261,50 @@ def test_the_claims_that_wait(reader: Client, rows: dict[str, int]) -> None:
     assert f'href="/theses/{rows["thesis"]}/"' in html
 
 
+@pytest.mark.usefixtures("rows")
+def test_a_claim_that_waits_shows_its_turns_and_when_it_is_given_up(reader: Client) -> None:
+    claim = Claim.objects.get(statement="An older claim that waits")
+    assert "No turn yet." in page(reader, "/waiting/")
+    numbers = []
+    for day in range(1, MOST_TURNS + 1):
+        turn = turn_of("judge")
+        turn.update.claim = claim
+        turn.update.woken_on = date(2027, 1, day)
+        turn.update.save()
+        numbers.append(turn.id)
+        html = page(reader, "/waiting/")
+        card = html.split("An older claim that waits")[1].split('<div class="card">')[0]
+        assert ("Given up." in card) is (day == MOST_TURNS)
+        assert ("Waits." in card) is (day < MOST_TURNS)
+    assert all(f'href="/turns/{number}/"' in card for number in numbers)
+
+
+def test_a_seats_version_shows_what_wakes_it_and_a_turn_what_woke_it(
+    reader: Client, rows: dict[str, int]
+) -> None:
+    claim = Claim.objects.get(statement="An older claim that waits")
+    turn = turn_of("judge", number=2)
+    assert "<dt>Wakes on</dt><dd>a person alone</dd>" in page(reader, "/")
+    assert "<dt>Woken by</dt><dd>a person</dd>" in page(reader, f"/turns/{turn.id}/")
+    turn.update.woken_on = date(2027, 1, 1)
+    turn.update.save()
+    assert "<dt>Woken by</dt><dd>the day's prices</dd>" in page(reader, f"/turns/{turn.id}/")
+    turn.update.claim = claim
+    turn.update.save()
+    html = page(reader, f"/turns/{turn.id}/")
+    assert f'claim {claim.id} of <a href="/theses/{rows["thesis"]}/">' in html
+    Version.objects.create(
+        seat="woken",
+        number=1,
+        model="m",
+        effort="low",
+        resume=False,
+        prompt="p",
+        wakes_on=["day", "claim"],
+    )
+    assert "<dt>Wakes on</dt><dd>day, claim</dd>" in page(reader, "/")
+
+
 def test_a_turns_page(reader: Client, rows: dict[str, int]) -> None:
     turn = Turn.objects.get(id=rows["writing"])
     long = "\n".join(f"line {number} of an invented result" for number in range(200))
@@ -377,6 +423,44 @@ def test_no_page_may_load_from_another_host(reader: Client) -> None:
     assert answer.headers["Cache-Control"] == "no-store"
     assert reader.get("/style.css").headers["Content-Type"].startswith("text/css")
     assert Client().get("/style.css").status_code == 200
+
+
+@pytest.fixture
+def named(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """The settings as `POROS_PAGES_ORIGIN` makes them."""
+    monkeypatch.setenv("POROS_PAGES_ORIGIN", "https://Pages.invalid:8443")
+    reload(pages_settings)
+    with override_settings(
+        ALLOWED_HOSTS=pages_settings.ALLOWED_HOSTS,
+        CSRF_TRUSTED_ORIGINS=pages_settings.CSRF_TRUSTED_ORIGINS,
+    ):
+        yield
+    monkeypatch.delenv("POROS_PAGES_ORIGIN")
+    reload(pages_settings)
+
+
+@pytest.mark.usefixtures("named")
+def test_the_pages_answer_for_the_one_other_origin_that_is_set() -> None:
+    User.objects.create_user("reader", password=PASSWORD)
+    client = Client(enforce_csrf_checks=True, headers={"Host": "pages.invalid:8443"})
+    page(client, "/login/")
+    form = {
+        "username": "reader",
+        "password": PASSWORD,
+        "csrfmiddlewaretoken": client.cookies[pages_settings.CSRF_COOKIE_NAME].value,
+    }
+    other = client.post("/login/", form, headers={"Origin": "https://other.invalid:8443"})
+    assert other.status_code == 403
+    # Over plain HTTP, as it comes from what ends TLS in front.
+    answer = client.post("/login/", form, headers={"Origin": "https://pages.invalid:8443"})
+    assert answer.status_code == 302
+    page(client, "/theses/")
+    assert client.get("/theses/", headers={"Host": "other.invalid"}).status_code == 400
+
+
+def test_without_that_setting_the_other_host_is_refused() -> None:
+    with override_settings(ALLOWED_HOSTS=pages_settings.ALLOWED_HOSTS):
+        assert Client().get("/login/", headers={"Host": "pages.invalid"}).status_code == 400
 
 
 def test_the_service_does_not_start_without_a_signing_key_of_its_own() -> None:

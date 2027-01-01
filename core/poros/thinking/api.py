@@ -20,10 +20,11 @@ from poros.thinking.lookups import Answer, LookupRefusedError, look_up
 from poros.thinking.models import Claim, Note, Submission, Thesis, Turn, Verdict
 from poros.thinking.notes import NoteError, notes_of, strike, write
 from poros.thinking.theses import (
+    ClaimToJudge,
     NewThesis,
+    Ruled,
     ThesisError,
     claim_of,
-    day_of,
     hand_in,
     probability_text,
     rule,
@@ -187,14 +188,6 @@ class Ruling(Schema):
     evidence: str
 
 
-class Ruled(Schema):
-    seat: str
-    turn_id: int
-    ruled_at: datetime
-    outcome: str
-    evidence: str
-
-
 class OwnClaim(Schema):
     id: int
     statement: str
@@ -223,26 +216,6 @@ class OwnThesis(Schema):
     def resolve_replaced_by(thesis: Thesis) -> int | None:
         later = getattr(thesis, "replaced_by", None)
         return later.id if later else None
-
-
-class ClaimToJudge(Schema):
-    """Without probability and view: a judge is not to be led by what the writer expected."""
-
-    id: int
-    statement: str
-    security: int
-    written_on: date
-    due: date
-    # Left out of what Django gives while there is none.
-    verdict: Ruled | None = None
-
-    @staticmethod
-    def resolve_security(claim: Claim) -> int:
-        return claim.thesis.security_id
-
-    @staticmethod
-    def resolve_written_on(claim: Claim) -> date:
-        return day_of(claim.thesis.written_at)
 
 
 @seats.post("/theses", response={201: OwnThesis, 422: Refused})

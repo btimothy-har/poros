@@ -135,7 +135,7 @@ socket on itself, and lets the containers start again after a reboot.
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
 | `POROS_SEATS_DIR` | Nowhere: [the seats' files](#the-seats-files) come with the version, and a deploy ignores it |
 | `POROS_LOOKUP_UNITS_A_DAY` | Nowhere yet, and nothing needs it until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
-| `POROS_PAGES_SECRET_KEY`, `POROS_PAGES_PORT` (8090 when left out) | Nowhere yet, and nothing needs them until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
+| `POROS_PAGES_SECRET_KEY`, `POROS_PAGES_PORT` (8090 when left out), `POROS_PAGES_ORIGIN` (may be left out) | Nowhere yet, and nothing needs them until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
@@ -179,6 +179,10 @@ triggerer.
 
 [The pages](thinking.md#the-pages) on which a person reads what the seats did come with the profile `thinking`, as the service `pages`, **on `127.0.0.1` at `POROS_PAGES_PORT`, 8090 when left out.** No deploy
 starts it. Nothing opens it to a network: how it is reached over the tailnet is settled when the thinking side is switched on.
+
+**The loopback port stays the only one that is published.** Something on the machine can serve it under another name, as drydock is to do on the tailnet, on a second port of the machine's name, with TLS ended there.
+The pages then get a request for another host, with an `Origin` of `https://<name>:<port>`, over plain HTTP, and refuse it. `POROS_PAGES_ORIGIN`, set to that address as the browser has it, adds the host to those
+that they answer to, and the origin to those that the login's form takes. Without a port it is `https://<name>`. Left empty, which it is by default, nothing changes. Another form of value stops the service.
 
 It needs `POROS_PAGES_SECRET_KEY` in the env file, which `openssl rand -hex 32` makes, and the tables that `poros migrate` makes. **The first user is made by a command,** which asks for a name and a password:
 

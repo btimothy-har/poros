@@ -134,6 +134,7 @@ layers = [
     "poros.thinking.parts",
     "poros.thinking.sandbox",
     "poros.thinking.turns",
+    "poros.thinking.wakes",
     "poros.thinking.seats | poros.thinking.notes | poros.thinking.theses",
     "poros.thinking.texts",
     "poros.thinking.models",

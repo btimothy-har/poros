@@ -4,6 +4,7 @@ The service is given the database's address and its own signing key, and no othe
 """
 
 import os
+from urllib.parse import urlsplit
 
 from django.utils.csp import CSP
 
@@ -15,6 +16,15 @@ DEBUG = False
 ROOT_URLCONF = "poros.project.pages_urls"
 # The port is published on the machine's loopback address, and nowhere else.
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
+CSRF_TRUSTED_ORIGINS: list[str] = []
+# Something in front of the port can serve it under another name, and end TLS there. Pages then
+# get that host, and an https `Origin`, over plain HTTP. This is the address as a browser has it.
+if _origin := os.environ.get("POROS_PAGES_ORIGIN", "").lower():
+    _parts = urlsplit(_origin)
+    if not _parts.hostname or _origin != f"https://{_parts.netloc}" or "@" in _parts.netloc:
+        raise ValueError("POROS_PAGES_ORIGIN must be as https://name or https://name:port")
+    ALLOWED_HOSTS = [*ALLOWED_HOSTS, _parts.hostname]
+    CSRF_TRUSTED_ORIGINS = [_origin]
 
 MIDDLEWARE = [
     "poros.thinking.pages.middleware.guard",

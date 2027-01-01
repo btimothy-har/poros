@@ -141,8 +141,12 @@ compose("--profile", "commands", "run", "--rm", "--no-deps", "-T", "poros", "mig
 sql("INSERT INTO identity_security (id, admitted_at) VALUES (1, now())")
 sql("INSERT INTO identity_code (security_id, code, since) VALUES (1, 'AAA', now())")
 clickhouse("CREATE DATABASE market_data")
-clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
-clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
+clickhouse(
+    "CREATE TABLE market_data.daily_prices"
+    " (open Decimal(38, 18), date Date, arrived_at DateTime64(6, 'UTC')) ORDER BY open"
+)
+# Too old for a claim that is due later.
+clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5, today() - 10, now() - INTERVAL 9 DAY)")
 clickhouse(
     "CREATE TABLE market_data.securities (security_id Int64, code String, name String)"
     " ORDER BY code"
@@ -525,6 +529,40 @@ verdicts = """SELECT claim_id, seat, outcome, update_id FROM thinking_verdict v
               JOIN thinking_turn t ON t.id = turn_id"""
 same("the verdict is in Postgres", sql(verdicts), f"{due}|fresh|did_not|{judged}")
 same("the gate lets nothing else through to the theses", set(ruling["beside"].values()), {403})
+
+# A seat whose file says that a claim wakes it. Nobody tells it anything: the waker finds another claim
+# that is due, and prices that arrived after that.
+sql(f"""INSERT INTO thinking_claim (thesis_id, statement, due, probability)
+        SELECT id, 'Invented, for who is woken', '{past}', 0.4 FROM thinking_thesis""")
+claim = sql("SELECT max(id) FROM thinking_claim")
+own = ROOT / "thinking/seats/judge/permanent"
+own.mkdir(parents=True)
+shutil.copy(STEADY / "permanent" / "probe.py", own)
+(ROOT / "seats" / "judge.yaml").write_text(
+    "model: model-a\neffort: low\nresume: false\nwakes_on: [claim]\n"
+    f"prompt: |\n  You are a judge.\n  {PROBE} 'judge what woke it'\n"
+)
+clickhouse("INSERT INTO market_data.daily_prices VALUES (2, today() - 1, now())")
+waking = f"SELECT id FROM thinking_update WHERE claim_id = {claim}"
+# It looks at the prices once a minute.
+until("the claim to wake the judge", lambda: sql(waking), seconds=90)
+woken = int(sql(waking))
+same("the turn of the seat that a claim woke ended well", ended(woken), "ended")
+[ruling] = map(json.loads, printed(woken))
+same(
+    "it is told of the claim, without its probability and the view, and rules on it",
+    ruling,
+    {
+        "told": ["due", "id", "security", "statement", "verdict", "written_on"],
+        "same as the API's": True,
+        "verdict": 201,
+    },
+)
+same(
+    "that verdict is in Postgres",
+    sql(f"{verdicts} WHERE claim_id = {claim}"),
+    f"{claim}|judge|came_true|{woken}",
+)
 
 # The other way: the gate holds the login too.
 # One by one: an older podman still counts the first as in need of the second.

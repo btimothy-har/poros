@@ -157,6 +157,19 @@ def judge(due: str, early: str) -> object:
     }
 
 
+def judge_what_woke_it() -> object:
+    """Read the claim that the turn's own text names, and rule on it."""
+    text = Path("/instructions/update.txt").read_text()
+    [number] = re.findall(r"^Claim ([0-9]+) can be ruled on\.$", text, re.MULTILINE)
+    told = json.loads(text[text.index("{") :])
+    ruling = {"outcome": "came_true", "evidence": "Invented"}
+    return {
+        "told": sorted(told),
+        "same as the API's": told == json.loads(seats("GET", f"/claims/{number}")[1]),
+        "verdict": seats("POST", f"/claims/{number}/verdict", ruling)[0],
+    }
+
+
 def writable() -> list[str]:
     """Every folder that takes a file, but for the kernel's own /proc and /sys."""
     found = []
@@ -256,6 +269,8 @@ match sys.argv[1:]:
         result = hand_in(due)
     case ["judge", due, early]:
         result = judge(due, early)
+    case ["judge what woke it"]:
+        result = judge_what_woke_it()
     case ["environment"]:
         result = dict(os.environ)
     case _:

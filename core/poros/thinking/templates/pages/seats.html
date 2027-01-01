@@ -13,6 +13,7 @@
       <dt>Model</dt><dd>{{ version.model }}</dd>
       <dt>Effort</dt><dd>{{ version.effort }}</dd>
       <dt>Resume</dt><dd>{{ version.resume|yesno:"yes,no" }}</dd>
+      <dt>Wakes on</dt><dd>{{ version.wakes_on|join:", "|default:"a person alone" }}</dd>
       <dt>Recorded</dt><dd>{{ version.recorded_at|date:"Y-m-d H:i" }} UTC</dd>
     </dl>
     <details><summary>Prompt</summary><pre>{{ version.prompt }}</pre></details>

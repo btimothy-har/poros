@@ -241,6 +241,7 @@ services:
     environment:
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
       POROS_PAGES_SECRET_KEY: ${POROS_PAGES_SECRET_KEY:-}
+      POROS_PAGES_ORIGIN: ${POROS_PAGES_ORIGIN:-}
     ports:
       - "127.0.0.1:${POROS_PAGES_PORT:-8090}:8000"
     depends_on:
@@ -278,6 +279,9 @@ services:
       POROS_WAKER_TURN_SECONDS: ${POROS_WAKER_TURN_SECONDS:-}
       POROS_WAKER_TURN_STEPS: ${POROS_WAKER_TURN_STEPS:-}
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      # To see when the day's prices are in, as the user that can only read them. The gate, without which
+      # this does not start, needs the same password.
+      POROS_CLICKHOUSE_URL: http://sandbox:${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
       # What it hands to the sandbox

@@ -3,7 +3,7 @@
 Each needs a login (LoginRequiredMiddleware), and none is in the API's service.
 """
 
-from collections import Counter
+from collections import Counter, defaultdict
 from datetime import datetime
 from decimal import Decimal
 from functools import cache
@@ -18,7 +18,8 @@ from django.shortcuts import render
 from poros.thinking.models import Claim, Note, Thesis, Turn, Version
 from poros.thinking.notes import notes_of
 from poros.thinking.pages.messages import Text, parts_of, text_of
-from poros.thinking.theses import can_be_ruled_on, now, probability_text
+from poros.thinking.theses import can_be_ruled_on, now, probability_text, without_verdict
+from poros.thinking.wakes import state_of
 from poros.warehouse.identity.models import Code
 
 # How many of a seat's turns its page shows.
@@ -85,20 +86,20 @@ def thesis(request: HttpRequest, number: int) -> HttpResponse:
 
 def waiting(request: HttpRequest) -> HttpResponse:
     """The claims whose day has ended and that nobody has ruled on, the oldest first."""
-    moment = now()
-    claims = [
-        claim
-        for claim in Claim.objects.filter(verdict=None)
-        .select_related("thesis")
-        .order_by("due", "id")
-        if can_be_ruled_on(claim.due, moment)
-    ]
+    claims = list(without_verdict(now()))
     codes = _codes(claim.thesis.security_id for claim in claims)
+    turns: defaultdict[int | None, list[Turn]] = defaultdict(list)
+    for found in (
+        Turn.objects.filter(update__claim__in=claims).select_related("update").order_by("id")
+    ):
+        turns[found.update.claim_id].append(found)
     rows = [
         {
             "claim": claim,
             "code": codes.get(claim.thesis.security_id),
             "probability": probability_text(claim.probability),
+            "turns": turns[claim.id],
+            "state": state_of(turns[claim.id]),
         }
         for claim in claims
     ]
@@ -106,7 +107,7 @@ def waiting(request: HttpRequest) -> HttpResponse:
 
 
 def turn(request: HttpRequest, number: int) -> HttpResponse:
-    found = Turn.objects.select_related("version").filter(id=number).first()
+    found = Turn.objects.select_related("version", "update__claim").filter(id=number).first()
     if found is None:
         raise Http404
     # Never the pass, of which only a hash is kept, and it is not for a page either.
