@@ -38,6 +38,10 @@ member of 17: six days after its ex-day, the dividend was not in the provider's 
 without saying so. How long the provider can take is not known. 14 days are as far as the daily run looks back, so they
 are also the days whose splits, dividends and bars we have together.
 
+**Added on 1 January 2027, after [the comparison](../data-quality.md#the-comparison-left-three-securities-in-doubt) ran on the server:** not the whole
+history of that member lacked the dividend. The rows up to 18 December held it, and only that of 21 December did not, although the rows of both days
+were fetched within one minute. Nothing changes in the decision, and its reason is stronger: the provider's answers for two days need not hold the same events.
+
 **Weighed, and why not:**
 
 - **Telling from our own fresh rows whether the provider had taken an event up,** and trusting that. They were fetched at another moment than
