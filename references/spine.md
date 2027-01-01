@@ -26,7 +26,7 @@ JOIN reference.universe_members AS member
 | `arrived_since`, `arrived_until` | Moments of capture | The row's `arrived_at`, never its `date` or `session` ([why](identity.md#moments-of-capture)) |
 | `day_since`, `day_until` | Market dates | The row's `date`, the day that the row is about |
 
-**News is the one exception:** [`market_data.news`](silver.md#how-an-article-is-tied-to-a-security) compares the moments of
+**News is the one exception:** [`market_data.news`](silver.md#which-securities-an-article-gets) compares the moments of
 capture with the moment an article was published, because the provider's news mostly keeps the ticker of that day.
 
 **ClickHouse compares a day with a moment without complaint,** so only these names tell a wrong comparison from a right one.

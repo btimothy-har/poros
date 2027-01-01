@@ -182,6 +182,9 @@ of uncompressed blocks were emptied before each.
 - **Search is `ILIKE` on the title and the text, with no index.** A search of a whole year that finds nothing reads 1.7 GiB
   of text in under a second. The server's ClickHouse has a text index: with one over both, a word that is nowhere took 4 ms
   in place of 744 ms, for 0.12 GiB more on disk. It finds whole words, which `ILIKE` does not ask for.
+- **Against the server:** its ClickHouse has no memory limit of its own in `compose.yml`, so it takes up to 0.9 of the
+  machine's 12 GB, which the rest of the stack shares. The build's 0.72 GiB is under a tenth of the machine, and its 9.5 s
+  are far from the 600 s that dbt gives a query. A Mac cannot say how fast the server is.
 - **The first real build on the server is the one to look at,** with [the query above](#how-long-a-build-takes). The old
   table is there beside the new one while the model is built, and ClickHouse keeps it for 8 minutes after the swap. Builds
   that follow each other within that time each leave a copy of the model behind.

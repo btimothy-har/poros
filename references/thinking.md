@@ -271,7 +271,7 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), the four for [theses, claims and verdicts](#theses-claims-and-verdicts), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
-**A seat reads a security's news** in [`market_data.news`](silver.md#market_datanews), by its ID: `SELECT published_at, title, content FROM market_data.news WHERE security_id = 7 ORDER BY published_at DESC LIMIT 20`.
+**A seat reads the news** in [`market_data.news`](silver.md#market_datanews): a company's by its ID, that of some days, and a search by word. The seats' files give each command.
 
 **A seat finds a security's ID by its ticker,** or the ticker and name by the ID, in [`market_data.securities`](silver.md#market_datasecurities).
 
