@@ -113,6 +113,8 @@ def pytest_sessionstart() -> None:
         if host not in _LOCAL_HOSTS:
             pytest.exit(f"refusing to run tests: {variable} is not local ({host})", returncode=3)
     settings.CLICKHOUSE = {**settings.CLICKHOUSE, "database": settings.TEST_DATABASE}
+    # For the pages' tests: Django cannot put a setting back that was empty.
+    settings.SECRET_KEY = "invented-for-tests-" * 3
 
 
 @pytest.fixture

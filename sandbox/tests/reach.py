@@ -129,7 +129,7 @@ usual = compose("config", "--services").split()
 same("the usual services are there", {"postgres", "airflow-scheduler"} <= set(usual), wanted=True)
 same(
     "nothing of the thinking side starts by itself",
-    {"waker", "gate", "sandbox", "api"} & set(usual),
+    {"waker", "gate", "sandbox", "api", "pages"} & set(usual),
     set(),
 )
 compose("up", "--detach", "postgres", "clickhouse", "hosts", "eodhd")
@@ -169,13 +169,13 @@ same(
     (sorted([*files, "zz-invented.yaml"]), sorted([*seats, "zz-invented"])),
 )
 
-beside_the_stack = ("waker", "gate", "api")
+beside_the_stack = ("waker", "gate", "api", "pages")
 same(
     "with the stores up, no container of the thinking side is there",
     [name for name in beside_the_stack if there(f"poros-server_{name}_1")],
     [],
 )
-thinking = ("--profile", "thinking", "up", "--detach", "api", "gate", "waker")
+thinking = ("--profile", "thinking", "up", "--detach", "api", "gate", "waker", "pages")
 compose(*thinking)
 until(
     "the waker to end",
@@ -191,6 +191,13 @@ same("no sandbox was started", there("poros-sandbox"), wanted=False)
 run("podman", "rm", WAKER)
 compose(*thinking, POROS_WAKER="on")
 until("the API", lambda: run("podman", "inspect", "-f", healthy, "poros-server_api_1") == "healthy")
+PAGES = "poros-server_pages_1"
+until("the pages", lambda: run("podman", "inspect", "-f", healthy, PAGES) == "healthy")
+same(
+    "the pages are published on the machine's loopback alone",
+    run("podman", "port", PAGES),
+    f"8000/tcp -> 127.0.0.1:{ENV['POROS_PAGES_PORT']}",
+)
 
 address = '{{(index .NetworkSettings.Networks "poros-server").IPAddress}}'
 postgres = run("podman", "inspect", "-f", address, "poros-server_postgres_1")
@@ -206,6 +213,7 @@ closed = [
     f"{bridges[0]}:22",
     f"{bridges[0]}:8080",
     "gate:8080",
+    "pages:8000",
 ]
 tunnels = {
     "api.anthropic.com:443": "200",
@@ -218,6 +226,7 @@ tunnels = {
     f"{postgres}:5432": "403",
     "clickhouse:8123": "403",
     "api:8000": "403",
+    "pages:8000": "403",
 }
 known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
 (STEADY / "permanent" / "addresses.json").write_text(json.dumps(known))
@@ -225,7 +234,8 @@ known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
 probe = f"{STEADY}/permanent/probe.py:/probe.py:ro"
 beside = ["podman", "run", "--rm", "--network", "poros-server", "--volume", probe]
 beside += ["--entrypoint", "python3", ENV["POROS_SANDBOX_IMAGE"], "/probe.py", "network", postgres]
-open_all = {"postgres:5432": "open", "airflow-api:8080": "open", "postgres by address": "open"}
+reachable = ["postgres:5432", "airflow-api:8080", "pages:8000", "postgres by address"]
+open_all = dict.fromkeys(reachable, "open")
 same("control: beside Postgres the same probe gets through", json.loads(run(*beside)), open_all)
 
 first = tell(

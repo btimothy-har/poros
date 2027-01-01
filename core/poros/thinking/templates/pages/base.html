@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}{% endblock %} · Poros</title>
+  <link rel="stylesheet" href="{% url 'style' %}">
+</head>
+<body>
+  {% block nav %}
+  <nav>
+    <a href="{% url 'seats' %}"{% if request.resolver_match.url_name == "seats" %} aria-current="page"{% endif %}>Seats</a>
+    <a href="{% url 'theses' %}"{% if request.resolver_match.url_name == "theses" %} aria-current="page"{% endif %}>Theses</a>
+    <a href="{% url 'waiting' %}"{% if request.resolver_match.url_name == "waiting" %} aria-current="page"{% endif %}>Claims that wait</a>
+  </nav>
+  {% endblock %}
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

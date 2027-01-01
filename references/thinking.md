@@ -139,6 +139,41 @@ Constants in `theses.py`, over which a request is refused:
 | `due` | 366 days after the day of writing |
 | `probability` | Above 0 and below 1, a text with 4 digits after the point |
 
+## The pages
+
+What the seats did, for a person to read, in a browser. Django renders them, with no script and one stylesheet of our own, light or dark by the reader's setting. Why they are so is in decision
+[68](decisions/068-the-pages-are-read-only-and-behind-a-login.md). The service `pages` serves them, [and nothing else](#their-service). The first user is [made by a command](deploying.md#the-pages).
+
+| Page | Shows |
+| --- | --- |
+| `/`, the seats | Each seat that has had a turn: its versions with model, effort, resume and when each was recorded, each version's prompt behind a click, its 10 newest turns, and its standing notes |
+| `/theses/` | All theses, newest first: seat, security, the day it was written, how many claims are open, due and ruled, and what replaced it |
+| `/theses/{id}/` | The view, what would prove it wrong, each claim with its due day, probability and verdict, and the ways to the turn that wrote it, the turn that ruled, and the thesis before and after |
+| `/waiting/` | The claims that are due and have no verdict, the oldest first |
+| `/turns/{id}/` | What the turn was given, how it ended, its version, its messages in order, and the plans, notes, theses, verdicts and lookups that it wrote |
+
+- **A security** is named by its ID, and by the code it has now where Postgres has one.
+- **Times are in UTC.** A claim is due once its day has ended in New York, [as for a judge](#which-day-counts).
+- **A message is made readable:** the model's words, each tool call with its input, each result. One of more than 1,500 characters or 25 lines is cut, with the whole behind a click. A line of a kind or a shape that the
+  page does not know is shown as it is.
+
+**What they never show:** a turn's pass, of which Postgres has only a hash, a login or a key, and the environment. The service is not given the sandbox's secrets, the provider's key or a token.
+**What a stored text might hold is masked** in every answer: what has the shape of a key or login of the model's host (`sk-ant-…`), a `Bearer` token, a key in a URL's query, or a password in a URL. **This is the second
+guard, and no proof.** The first is the waker, which takes the sandbox's own secrets out of every line before it is stored. A secret that is encoded, or of another shape, is shown, and notes, theses and the other
+texts that a seat writes are stored as it wrote them ([see the login](#the-login)).
+
+**They show no prices or news of their own, no chart and no score,** and nothing on them updates by itself. A transcript does hold what a seat was given, prices and a company's figures among it.
+
+### Their service
+
+`pages` in `compose.yml`, in the profile `thinking`. It runs `poros.project.pages_wsgi`, whose settings and URLs are its own, so the API's paths, `/seats/…` and `/api/…`, are not there.
+
+- **Every page needs Django's login,** and answers without one with the way to it. Django's admin is not installed.
+- **Only `GET` is answered, and the login's `POST`.** So nothing there changes a record, and there is no way to log out: a login lasts 7 days.
+- **Its port is published on the loopback address of the machine only,** `POROS_PAGES_PORT`, 8090 when left out. Nothing opens it to a network. It answers to the names `localhost` and `127.0.0.1` alone.
+- **The gate does not let the sandbox through to it,** and the sandbox's network does not reach it.
+- **It needs `POROS_PAGES_SECRET_KEY`,** 50 characters or more, with which it signs its logins, and does not start without.
+
 ## The waker
 
 `poros waker run`, in `core/poros/thinking/turns.py`. It takes one update at a time over all seats, in the order they came. Only those of a seat that waits are passed over.
@@ -263,7 +298,8 @@ Nothing of the agent's runs in it, and the gate lets only a seat's own requests 
 | Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
 | Theses, claims and verdicts: what is taken and refused, who sees what, which day counts, and what the database refuses | `core/tests/test_theses.py` |
 | What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
-| All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
+| What each page shows, who sees it, and what their service does not answer | `core/tests/test_pages.py` |
+| All that the sandbox can and cannot reach, another seat's files and the pages among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
 `reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
 stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1` uses them the next time.
@@ -348,8 +384,8 @@ Three turns of two seats looked companies up that day, with the real provider. O
 
 ## What the server will need
 
-A deploy brings eleven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+A deploy brings eleven empty tables, Django's own for the pages' login, and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate`, `waker` and `pages` without their profile, make the pages' [first user](deploying.md#the-pages), remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
 
 ## Open with notes
 

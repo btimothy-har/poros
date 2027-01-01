@@ -135,6 +135,7 @@ socket on itself, and lets the containers start again after a reboot.
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
 | `POROS_SEATS_DIR` | Nowhere: [the seats' files](#the-seats-files) come with the version, and a deploy ignores it |
 | `POROS_LOOKUP_UNITS_A_DAY` | Nowhere yet, and nothing needs it until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
+| `POROS_PAGES_SECRET_KEY`, `POROS_PAGES_PORT` (8090 when left out) | Nowhere yet, and nothing needs them until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
@@ -172,7 +173,21 @@ Three Airflow containers are the fewest that Airflow 3 runs with, each doing one
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
 triggerer.
 
-**Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`. The login is `admin`.
+**Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`. The login is `admin`. With the profile `thinking`, [the pages](#the-pages) are published there too.
+
+## The pages
+
+[The pages](thinking.md#the-pages) on which a person reads what the seats did come with the profile `thinking`, as the service `pages`, **on `127.0.0.1` at `POROS_PAGES_PORT`, 8090 when left out.** No deploy
+starts it. Nothing opens it to a network: how it is reached over the tailnet is settled when the thinking side is switched on.
+
+It needs `POROS_PAGES_SECRET_KEY` in the env file, which `openssl rand -hex 32` makes, and the tables that `poros migrate` makes. **The first user is made by a command,** which asks for a name and a password:
+
+```sh
+stack --profile commands run --rm poros createsuperuser
+stack --profile commands run --rm poros changepassword <name>    # a new password, later
+```
+
+`stack` is `podman-compose` with the env file and the compose file, as [on a Mac](#on-a-mac).
 
 ## The DAGs
 

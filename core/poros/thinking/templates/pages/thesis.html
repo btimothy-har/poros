@@ -1,0 +1,29 @@
+{% extends "pages/base.html" %}
+{% block title %}Thesis {{ thesis.id }}{% endblock %}
+{% block content %}
+<h1>Thesis {{ thesis.id }}</h1>
+<dl>
+  <dt>Seat</dt><dd>{{ thesis.seat }}</dd>
+  <dt>Security</dt><dd>{{ thesis.security_id }}{% if code %} · {{ code }}{% endif %}</dd>
+  <dt>Written</dt><dd>{{ thesis.written_at|date:"Y-m-d H:i" }} UTC, in <a href="{% url 'turn' thesis.turn_id %}">turn {{ thesis.turn_id }}</a></dd>
+  {% if thesis.replaces_id %}<dt>Replaces</dt><dd><a href="{% url 'thesis' thesis.replaces_id %}">thesis {{ thesis.replaces_id }}</a></dd>{% endif %}
+  {% if replaced_by %}<dt>Replaced by</dt><dd><a href="{% url 'thesis' replaced_by.id %}">thesis {{ replaced_by.id }}</a></dd>{% endif %}
+</dl>
+<h2>View</h2>
+<p class="prose">{{ thesis.view }}</p>
+<h2>What would prove it wrong</h2>
+<p class="prose">{{ thesis.wrong_if }}</p>
+<h2>Claims</h2>
+{% for row in claims %}
+<div class="card">
+  <div class="quiet">Claim {{ row.claim.id }}, due {{ row.claim.due|date:"Y-m-d" }}, probability {{ row.probability }}</div>
+  <p class="prose">{{ row.claim.statement }}</p>
+  {% if row.verdict %}
+  <p><strong>Verdict: {{ row.verdict.outcome }}</strong>
+    <span class="quiet">by {{ row.verdict.seat }}, {{ row.verdict.ruled_at|date:"Y-m-d H:i" }} UTC, in <a href="{% url 'turn' row.verdict.turn_id %}">turn {{ row.verdict.turn_id }}</a></span></p>
+  <p class="prose">{{ row.verdict.evidence }}</p>
+  {% elif row.state == "due" %}<p class="due">Due, and waits for a verdict.</p>
+  {% else %}<p class="quiet">Open.</p>{% endif %}
+</div>
+{% endfor %}
+{% endblock %}

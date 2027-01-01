@@ -1,0 +1,14 @@
+{% extends "pages/base.html" %}
+{% block title %}Claims that wait{% endblock %}
+{% block content %}
+<h1>Claims that wait</h1>
+<p class="quiet">Due and without a verdict, the oldest first.</p>
+{% for row in rows %}
+<div class="card">
+  <div class="quiet">Claim {{ row.claim.id }} of <a href="{% url 'thesis' row.claim.thesis_id %}">thesis {{ row.claim.thesis_id }}</a>,
+    {{ row.claim.thesis.seat }}, security {{ row.claim.thesis.security_id }}{% if row.code %} · {{ row.code }}{% endif %},
+    <span class="due">due {{ row.claim.due|date:"Y-m-d" }}</span>, probability {{ row.probability }}</div>
+  <p class="prose">{{ row.claim.statement }}</p>
+</div>
+{% empty %}<p class="quiet">No claim waits.</p>{% endfor %}
+{% endblock %}

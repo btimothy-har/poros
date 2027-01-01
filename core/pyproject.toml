@@ -129,7 +129,7 @@ name = "thinking imports run one way"
 type = "layers"
 layers = [
     "poros.thinking.management",
-    "poros.thinking.api",
+    "poros.thinking.api | poros.thinking.pages",
     "poros.thinking.lookups",
     "poros.thinking.parts",
     "poros.thinking.sandbox",

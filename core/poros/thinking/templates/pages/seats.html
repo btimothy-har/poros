@@ -1,0 +1,38 @@
+{% extends "pages/base.html" %}
+{% block title %}Seats{% endblock %}
+{% block content %}
+<h1>Seats</h1>
+{% for seat in seats %}
+<section>
+  <h2>{{ seat.name }}</h2>
+  <h3>Versions</h3>
+  {% for version in seat.versions %}
+  <div class="card">
+    <strong>Version {{ version.number }}</strong>
+    <dl>
+      <dt>Model</dt><dd>{{ version.model }}</dd>
+      <dt>Effort</dt><dd>{{ version.effort }}</dd>
+      <dt>Resume</dt><dd>{{ version.resume|yesno:"yes,no" }}</dd>
+      <dt>Recorded</dt><dd>{{ version.recorded_at|date:"Y-m-d H:i" }} UTC</dd>
+    </dl>
+    <details><summary>Prompt</summary><pre>{{ version.prompt }}</pre></details>
+  </div>
+  {% endfor %}
+  <h3>Newest turns</h3>
+  <ul>
+    {% for turn in seat.turns %}
+    <li><a href="{% url 'turn' turn.id %}">Turn {{ turn.id }}</a>
+      <span class="quiet">{{ turn.started_at|date:"Y-m-d H:i" }} UTC, version {{ turn.version.number }},</span>
+      <span class="{% if turn.state == 'failed' %}bad{% else %}quiet{% endif %}">{{ turn.state }}</span></li>
+    {% empty %}<li class="quiet">None.</li>{% endfor %}
+  </ul>
+  <h3>Standing notes</h3>
+  {% for note in seat.notes %}
+  <div class="card">
+    <div class="quiet">Note {{ note.id }}, {{ note.written_at|date:"Y-m-d H:i" }} UTC, <a href="{% url 'turn' note.written_turn_id %}">turn {{ note.written_turn_id }}</a></div>
+    <p class="prose">{{ note.text }}</p>
+  </div>
+  {% empty %}<p class="quiet">None.</p>{% endfor %}
+</section>
+{% empty %}<p class="quiet">No seat has had a turn yet.</p>{% endfor %}
+{% endblock %}
