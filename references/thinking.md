@@ -152,6 +152,8 @@ podman logs poros-server_waker_1
 stack --profile thinking down
 ```
 
+**A database with updates or turns from before there were seats stops `migrate`,** because they belong to no seat. It changes nothing, and names the tables to empty.
+
 **With the real program,** which calls a model and so waits for the owner's yes: set `CLAUDE_CODE_OAUTH_TOKEN`, name another image and build it from the other target, then start as above.
 
 ```sh
@@ -181,7 +183,7 @@ with the login at the gate, and it failed. After the gate was put right, another
 
 - **With the login at the gate** the turn ended well. It read a price and made a web search, no process in the sandbox held the login, and the tunnel was refused.
 
-**Still open:**
+**Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
 1. **A seat's definition:** no turn of the real program has been run with `--effort`, nor as a seat.
 2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
