@@ -49,7 +49,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | `dbt` | The dbt project, with the models `market_data.daily_prices`, `market_data.securities` and `market_data.news`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
 | `trade` | The engine, one Rust program, `poros-trade`, with its image. `api.json` in it is the API's description, and `build.rs` makes its types from that. `core/tests/test_engine.py` runs it against Django | Nothing of `poros` |
 | `sandbox` | What the agent runs in: its image, the gate, which is its only way out, a stand-in for the agent, and the script that tries all it can reach. On trial, and off | Nothing of `poros` |
-| `seats` | The seats' files, one YAML file for each seat, which a deploy brings to the server. There is none yet. `core/tests/test_seats_folder.py` reads each | Nothing of `poros` |
+| `seats` | The seats' files, one YAML file for each seat, which a deploy brings to the server: the Researcher and the judge. `core/tests/test_seats_folder.py` reads each | Nothing of `poros` |
 | `clickhouse` | The ClickHouse users of the engine and of the agent, who can only read | |
 | `airflow` | Airflow's DAGs: `daily`, `backfill`, `engine`, which only somebody's start runs, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
 

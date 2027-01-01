@@ -1,7 +1,7 @@
 # The thinking side
 
-How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
-there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
+How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial, and no model has had a turn of the seats
+in [`seats/`](../seats/README.md):** the real program has been run [by hand only](#what-real-turns-have-shown), with invented seats. It is off, and no deploy starts it. Why it is built like this is in the decisions
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
 [63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md) and [67](decisions/067-what-wakes-a-seat-is-in-its-file.md).
 
