@@ -2,7 +2,7 @@
 status: active
 areas: [core/poros/thinking, sandbox, clickhouse]
 amends: [10]
-amended_by: [60, 63, 64]
+amended_by: [60, 63, 65]
 ---
 
 ## 59. The thinking side is an agent in a sandbox, behind the plans' door

@@ -4,7 +4,7 @@ areas: [core/poros/thinking, sandbox]
 amends: [59]
 ---
 
-## 64. A thesis has dated claims, and another seat rules on each
+## 65. A thesis has dated claims, and another seat rules on each
 
 Settled on 1 January 2027. The owner decided that a thesis is a view with parts that can be observed, which are dated claims, and that a separate reader judges them: never the writer, and not code.
 The shape of the record is public, and what a seat writes in it never is. How it works is in [the thinking side](../thinking.md#theses-claims-and-verdicts).
