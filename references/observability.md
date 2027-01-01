@@ -171,8 +171,8 @@ SELECT count(DISTINCT CASE
     WHEN attributes->'captures'->>'symbols' IS NOT NULL THEN 'symbol load run'
     ELSE span_name
   END) AS good_steps,
-  count(DISTINCT attributes->>'model') AS good_models,
-  max((attributes->>'models')::int) AS models
+  count(DISTINCT CASE WHEN attributes->>'model' != 'price_gaps' THEN attributes->>'model' END) AS good_models,
+  max((attributes->>'models')::int) - 1 AS models
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
@@ -187,13 +187,15 @@ HAVING count(DISTINCT CASE
     WHEN attributes->'captures'->>'symbols' IS NOT NULL THEN 'symbol load run'
     ELSE span_name
   END) < 6
-  OR count(DISTINCT attributes->>'model') < coalesce(max((attributes->>'models')::int), 1)
+  OR count(DISTINCT CASE WHEN attributes->>'model' != 'price_gaps' THEN attributes->>'model' END)
+    < coalesce(max((attributes->>'models')::int) - 1, 1)
 ```
 
-It gives no row when `daily` had a good capture, a good observe run, a good admission, a good copy, a good load of bars, splits and dividends and a good load of the symbol lists, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 6, or `good_models` less than `models`.
+It gives no row when `daily` had a good capture, a good observe run, a good admission, a good copy, a good load of bars, splits and dividends and a good load of the symbol lists, and every model but `price_gaps` a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 6, or `good_models` less than `models`.
 
 - **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So the alert finds a new model whose DAG never ran, as soon as another one was built.
 - **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
+- **`price_gaps` is not counted,** so `models` is one less than the project has. Its build also fails when everything ran and [a member lacks a day](silver.md#market_dataprice_gaps), which [the alert for a failed run](#a-run-failed) says. So a `price_gaps` that never runs is told by neither alert.
 - **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
 - **The two loads of `daily` send the same record.** The query tells them apart by the datasets in `captures`.
 - **The load of news, symbol changes, the earnings calendar and the economic events is not asked for, and that of the trading calendar neither.** They record their jobs as `daily-news` and `daily-calendar`, so neither can fail this alert or stand in for a load of `daily`. A failed one is found by [the alert for a failed run](#a-run-failed), every day until it is put right. The builds of their models are counted like any other.

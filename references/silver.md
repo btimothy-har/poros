@@ -439,8 +439,7 @@ it does not run on a day on which either failed.
 
 - The table is built and stays readable, and nothing else waits for it. The prices' build is not failed.
 - [The alert for a failed run](observability.md#a-run-failed) fires for each build, so each day while a gap is within the 7
-  days. [The alert for no good run](observability.md#no-good-daily-run-in-26-hours) fires too, once the model has had no
-  good build for 26 hours.
+  days. [The alert for no good run](observability.md#no-good-daily-run-in-26-hours) does not count this model.
 
 **What ends it:**
 

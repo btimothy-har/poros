@@ -180,8 +180,8 @@ def daily(
     built: bool = True,
 ) -> None:
     """Run the seven commands of `daily`, and the builds as the models' DAGs do, of which the
-    `failing` ones cannot end well. A failing "build" is that of the prices alone. Without `built`,
-    no build starts."""
+    `failing` ones cannot end well. A failing "build" is that of the prices alone, and "gaps" that
+    of the gaps. Without `built`, no build starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
@@ -221,7 +221,9 @@ def daily(
         "price_gaps",
     )
     for model in models if built else ():
-        fails = "build" in failing and model == "daily_prices"
+        fails = ("build" in failing and model == "daily_prices") or (
+            "gaps" in failing and model == "price_gaps"
+        )
         if "build" in failing and model == "price_gaps":
             continue  # Its DAG starts only once the prices are built.
         settings.CLICKHOUSE = {**clickhouse, "port": 1 if fails else clickhouse["port"]}
@@ -234,18 +236,19 @@ def daily(
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(5, 7, 7)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(5, 7, 7)], id="only the observe failed"),
-        pytest.param(["admit"], "daily", "prod", 1, [(5, 7, 7)], id="only the admission failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(5, 7, 7)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(5, 7, 7)], id="only the load failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(5, 6, 6)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(5, 6, 6)], id="only the observe failed"),
+        pytest.param(["admit"], "daily", "prod", 1, [(5, 6, 6)], id="only the admission failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(5, 6, 6)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(5, 6, 6)], id="only the load failed"),
         pytest.param(
-            ["load_symbols"], "daily", "prod", 1, [(5, 7, 7)], id="only the lists' load failed"
+            ["load_symbols"], "daily", "prod", 1, [(5, 6, 6)], id="only the lists' load failed"
         ),
         pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
         pytest.param(["load_calendar"], "daily", "prod", 1, [], id="only the calendar's failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(6, 5, 7)], id="only one build failed"),
-        pytest.param([], "backfill", "prod", 1, [(0, 7, 7)], id="another job"),
+        pytest.param(["build"], "daily", "prod", 1, [(6, 5, 6)], id="only one build failed"),
+        pytest.param(["gaps"], "daily", "prod", 1, [], id="only the gaps' build failed"),
+        pytest.param([], "backfill", "prod", 1, [(0, 6, 6)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
 )
@@ -282,7 +285,7 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
 @pytest.mark.parametrize(
     ("built", "found"),
     [
-        pytest.param([], [(6, 7, 8)], id="its DAG never ran"),
+        pytest.param([], [(6, 6, 7)], id="its DAG never ran"),
         pytest.param(["added"], [], id="both were built"),
     ],
 )
