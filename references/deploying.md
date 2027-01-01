@@ -250,7 +250,7 @@ waits until the owner has said yes to the wide admission too:
    fetched. Read the codes and the counts by reason:
 
    ```sh
-   poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look
+   poros identity admit --all --since <moment> --reason "…" --look
    ```
 
 3. **Admit the codes first that the earlier start is not true for,** by name and without `--since`, so that they start at the mapping's

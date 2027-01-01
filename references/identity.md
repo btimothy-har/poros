@@ -99,7 +99,7 @@ The CIK is recorded when the mapping has one. When it has none, or its rows name
 - **A code that fails is listed with its reason,** the others are admitted, and the command ends with an error.
 - **It can be run again.** A code that a security already holds with that FIGI is left as it is, and nothing is checked or written for it.
 - **With `--look` it says what it would admit, with the IDs,** and changes nothing.
-- **The moment of admission is the arrival of the mapping.** `--since MOMENT --reason TEXT` gives all codes of the run an earlier start, for bars that were fetched before. The moment needs a time zone, as in `2027-01-05T13:00:00Z`.
+- **The moment of admission is the arrival of the mapping.** `--since MOMENT --reason TEXT` gives all codes of the run an earlier start, for bars that were fetched before. The moment needs a time zone: a date and a time ending in `Z` for UTC, or with an offset, as in `<moment>`.
 
 **Nothing at all is admitted when:**
 
@@ -124,8 +124,8 @@ The same holds for `--all`, and the run then fails. The newest mapping itself ma
 **The first admission of the whole market is by hand,** and so is one after the ceiling was hit:
 
 ```sh
-poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look   # the codes, and the counts by reason
-poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…"          # the same codes, for good
+poros identity admit --all --since <moment> --reason "…" --look   # the codes, and the counts by reason
+poros identity admit --all --since <moment> --reason "…"          # the same codes, for good
 ```
 
 `--since` is for bars that were fetched before. **It is only true for a code that was the same security's from that moment to the mapping.** A ticker that changed hands in between would get the rows that were fetched under it for the company before, for good. So admit such codes first, by name and without `--since`: the wide run leaves a code alone that a security holds with that FIGI, its start too. How to find them is in [the order of the first wide run](deploying.md#the-daily-admission). The daily run never gives one, so its codes start at the moment of their mapping.
