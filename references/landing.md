@@ -233,7 +233,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
 | `fundamentals` | EODHD `/fundamentals/{code}.US` with `fmt=json`, 10 call units | What the provider says today of one company or fund, when [a seat asked](#fundamentals): one JSON object of named sections |
-| `price-series` | EODHD `/eod/{code}.US` with `from=2005-01-01` and `fmt=json`, 1 call unit | The daily prices of one security up to now, with the provider's adjusted close of each day as it stands at that moment, when [somebody compares](#the-price-series-of-one-security): a JSON list with `date`, `open`, `high`, `low`, `close`, `adjusted_close` and `volume`. From the provider's page: no real answer was looked at |
+| `price-series` | EODHD `/eod/{code}.US` with `from=2005-01-01` and `fmt=json`, 1 call unit | The daily prices of one security up to now, with the provider's adjusted close of each day as it stands at that moment, when [somebody compares](#the-price-series-of-one-security): a JSON list with `date`, `open`, `high`, `low`, `close`, `adjusted_close` and `volume`. From the provider's page. The command could read the real answers of 1 January 2027 |
 
 A dataset with a past that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
 
@@ -281,8 +281,8 @@ The releases of figures for the United States, such as prices or payrolls: what 
   earnings calendar and the symbol changes go back as far.
 - **Ahead,** because the provider's schedule ended about six weeks on when a year was asked for. 60 days leaves room for a
   longer one, and days that have no release yet add no rows.
-- **Not longer,** because one answer holds 2,000 rows at most. A month had 636 releases, so the window should hold 1,200 to
-  1,400. It is an estimate from two calls.
+- **Not longer,** because one answer holds 2,000 rows at most. A month had 636 releases, and the window had
+  [1,154 in the first capture on the server](data-quality.md#the-window-of-the-capture-has-more-than-one-page-and-the-second-one-works).
 
 **The answer comes in [pages](#a-capture-of-many-pages) of 1,000,** a plain list without a total, and the provider's page
 gives `offset` as 1,000 at most. So a second page is asked for when the first is full, and no third. **When both are full**

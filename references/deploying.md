@@ -265,6 +265,8 @@ rest, waits until they are healthy and stops them too. A service that ends by it
 
 **0.9.0 is the first version with the unit.** These points are in [its release notes](../docs/releases/0.9.0.md) too.
 
+**It was done on 1 January 2027,** on the server's podman 6.2.1, and the deploy moved the server over by itself: the unit enabled and active, `podman-restart.service` off, five containers healthy, and Airflow on its new port with the old one closed. **A restart of the server under the unit has not been tried.** The points stay for a server that still runs the old way.
+
 - **Nothing has to be done by hand before it,** and no setting is new. A server that runs the old way is moved over by the deploy itself: it stops the old containers, switches `podman-restart.service` off, puts the unit in place, enables it and starts it.
 - **Choose a day on which nothing else is tried,** and a time when neither `daily` nor a backfill runs. The stack is down for a minute or two, as in any deploy.
 - **If it fails while it checks,** the old version still runs, and the line says so.
@@ -427,9 +429,8 @@ no price and no securities table. A task `news_done` then gives the signals `eod
 - **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
   `market_data.news`, `market_data.earnings_reports` and `market_data.economic_releases` are still built, from those. `load_news` and `all_ended_well` are red, and
   [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
-- **The first run after the deploy loads every landed day of news,** which `daily` has no time limit for. The
-  [times and sizes](dbt.md#market_datanews) were measured on a Mac. **Look at the server's free disk before that run,** since
-  the model is there twice while it is built.
+- **The first run with this task loads every landed day of news,** which `daily` has no time limit for. On the server that was on 1 January 2027:
+  `load_news` took 800 seconds for the news of 2026, and that whole run of `daily` 16 minutes, with most of the day's captures landed before. [Times and sizes](dbt.md#market_datanews) are on dbt's page.
 - **Until the model's first build,** the alert "No good daily run in 26 hours" finds a model without a good build.
 
 ### The daily calendar
@@ -491,8 +492,8 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
   "No good daily run in 26 hours" tells of it. Of `price_gaps`, which that alert does not count, nothing tells.
 - **The wait is longer than a query's limit on purpose.** ClickHouse goes on with a query whose client is gone, as seen with an
   insert on ClickHouse 26.8. A build beside it could add the same rows again.
-- **Not measured:** how long a build takes on the server. [On a Mac](dbt.md#how-long-a-build-takes) it was seconds, and the same page has
-  the query to run after the first real build.
+- **On the server the builds of the prices and of the news took 96 and 145 seconds** on 1 January 2027. [How long a build takes](dbt.md#how-long-a-build-takes) has more, and the query
+  to look with.
 
 ### The first load
 
