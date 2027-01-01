@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
-from poros.warehouse.raw import bars, dividends, splits, symbols
+from poros.warehouse.raw import bars, dividends, news, splits, symbol_changes, symbols
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import EODHD_RAW, create_tables, move_old_tables
 
@@ -24,6 +24,8 @@ _TABLES = {
     "splits": splits.TABLE,
     "dividends": dividends.TABLE,
     "symbols": symbols.TABLE,
+    "symbol-changes": symbol_changes.TABLE,
+    "news": news.TABLE,
 }
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 
@@ -129,8 +131,12 @@ class Command(BaseCommand):
                     try:
                         count, untyped = _load(client, table, capture)
                     except UnloadableError as error:
-                        refused.append(capture)
-                        self.stderr.write(f"{capture.response}: {error}")
+                        # Of many pages there is no file at `response`: the bad page is named,
+                        # or the manifest when no one page is at fault.
+                        whole = capture.manifest if table.paged else capture.response
+                        file = error.file or whole
+                        refused.append((capture, file))
+                        self.stderr.write(f"{file}: {error}")
                         continue
                     run["captures"][name] += count > 0
                     run["rows"][name] += count
@@ -146,9 +152,7 @@ class Command(BaseCommand):
         except ClickHouseError as error:
             failures.append(f"{name} not loaded: {clickhouse_failed(error)}")
         if refused:
-            files = [
-                f"{name}/{capture.session}/{capture.response.name}" for capture in refused[:_NAMED]
-            ]
+            files = [f"{name}/{capture.session}/{file.name}" for capture, file in refused[:_NAMED]]
             more = [f"and {len(refused) - _NAMED} more"] if len(refused) > _NAMED else []
             failures.append(f"{len(refused)} captures not loaded: {', '.join([*files, *more])}")
         return failures

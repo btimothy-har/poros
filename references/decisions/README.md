@@ -130,6 +130,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 66. [The seats' files are in the repository, and a deploy brings them](066-the-seats-files-are-in-the-repository.md): `seats`, `core/poros/thinking`, `.github/deploy`
 - 67. [What wakes a seat is in its file, and the waker finds it in the stores](067-what-wakes-a-seat-is-in-its-file.md): `core/poros/thinking`, `seats`, `clickhouse`
 - 68. [The pages are read-only, behind a login, and a service of their own](068-the-pages-are-read-only-and-behind-a-login.md): `core/poros/thinking`, `core/poros/project`
+- 69. [A seat reads the news by security, in one model](069-a-seat-reads-the-news-by-security.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 
 ## Superseded
 

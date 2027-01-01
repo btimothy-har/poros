@@ -8,7 +8,7 @@ import json
 import os
 import subprocess
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -27,6 +27,7 @@ from poros.warehouse.universe.copying import copy
 from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
 from tests.test_identity_command import land_mapping
+from tests.test_load_news import article, landed
 
 PROJECT = Path(__file__).parents[2] / "dbt"
 MONDAY, TUESDAY, WEDNESDAY = (date(2027, 1, day) for day in (4, 5, 6))
@@ -290,6 +291,184 @@ def test_a_new_code_a_security_that_is_gone_and_one_in_doubt_can_be_told_apart(
     assert securities(clickhouse) == expected
 
 
+# The register knows its codes from this moment on, and what is published before it is older.
+KNOWN = datetime(2026, 12, 30, 13, tzinfo=UTC)
+FETCHED = datetime(2027, 1, 2, 13, tzinfo=UTC)
+MARCH, SINCE = "2026-03-10T15:00:00+00:00", "2027-01-04T12:00:00+00:00"
+
+
+@pytest.fixture
+def newsroom(clickhouse: Client) -> Client:
+    """AAA is security 1 and BBB is 2, known from `KNOWN`, and both have a bar from early in 2026.
+    The one symbol change that was landed names neither."""
+    create_tables(clickhouse)
+    codes = [("AAA", 1, KNOWN, FOREVER), ("BBB", 2, KNOWN, FOREVER)]
+    clickhouse.insert(f"{REFERENCE}.security_codes", codes)
+    for code in ("AAA", "BBB"):
+        add_bars(clickhouse, date(2026, 1, 5), (code, *[1] * 6), arrived=FETCHED)
+    change(clickhouse, "OLDX", "NEWX")
+    return clickhouse
+
+
+def change(client: Client, old: str, new: str) -> None:
+    client.insert(
+        f"{EODHD_RAW}.symbol_changes",
+        [(MONDAY, FETCHED, old, new)],
+        column_names=("session", "arrived_at", "old_symbol", "new_symbol"),
+    )
+
+
+def news_built(archive: Path, folder: Path, *captures: tuple[datetime, list[Any]]) -> None:
+    """Land each capture of news as one page, load them all, and build the model."""
+    for arrived, articles in captures:
+        landed(archive, arrived, articles)
+    call_command("load", "news")
+    build(folder)
+
+
+def news(client: Client, columns: str = "security_id, title, tied_by") -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.news ORDER BY security_id, title"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
+def test_an_article_has_one_row_for_each_admitted_security_that_it_names(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    both = article("Both", date=SINCE, symbols=["AAA.US", "BBB.US", "AAA.US", "ZZZ.US"])
+    nobody = article("Nobody", date=SINCE, symbols=["ZZZ.US", "AAA.LSE", "AAA"])
+    silent = article("Silent", date=SINCE, symbols=[])
+    undated = article("Undated", date=None)
+    news_built(archive, tmp_path, (FETCHED, [both, nobody, silent, undated]))
+    assert news(newsroom) == [
+        (1, "Both", "code_at_publication"),
+        (2, "Both", "code_at_publication"),
+    ]
+    columns = "published_at, first_captured_at, content, link, symbols, sentiment_polarity"
+    assert news(newsroom, columns)[0] == (
+        datetime(2027, 1, 4, 12, 0),  # noqa: DTZ001
+        FETCHED.replace(tzinfo=None, microsecond=500000),
+        "The invented text of Both.",
+        "https://example.invalid/Both",
+        ["AAA.US", "BBB.US", "AAA.US", "ZZZ.US"],
+        Decimal("0.25"),
+    )
+
+
+def test_an_article_that_two_captures_hold_is_there_once_as_the_first_had_it(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    link = "https://example.invalid/one"
+    first = article("First words", date=SINCE, link=link)
+    later = article("Later words", date=SINCE, link=link, symbols=["AAA.US", "BBB.US"])
+    # Without a link, the moment, the title and the text say which article it is.
+    unlinked = article("Unlinked", date=SINCE, link=None)
+    news_built(
+        archive,
+        tmp_path,
+        (FETCHED + timedelta(days=1), [later, unlinked]),
+        (FETCHED, [first, unlinked]),
+    )
+    assert news(newsroom, "security_id, title, first_captured_at") == [
+        (1, "First words", FETCHED.replace(tzinfo=None, microsecond=500000)),
+        (1, "Unlinked", FETCHED.replace(tzinfo=None, microsecond=500000)),
+    ]
+
+
+def test_an_article_naming_a_code_that_changed_hands_goes_to_its_holder_of_that_moment(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    """CCC was 3's until 2 January and is 4's from 3 January, with nobody's day between."""
+    gone, taken = datetime(2027, 1, 2, tzinfo=UTC), datetime(2027, 1, 3, tzinfo=UTC)
+    codes = [("CCC", 3, KNOWN, gone), ("CCC", 4, taken, FOREVER)]
+    newsroom.insert(f"{REFERENCE}.security_codes", codes)
+    published = {"Before": "2027-01-01", "Between": "2027-01-02", "After": "2027-01-04"}
+    named = [
+        article(title, date=f"{day}T12:00:00+00:00", symbols=["CCC.US"])
+        for title, day in published.items()
+    ]
+    news_built(archive, tmp_path, (FETCHED + timedelta(days=5), named))
+    assert news(newsroom, "security_id, title") == [(3, "Before"), (4, "After")]
+
+
+def test_an_older_article_needs_a_bar_by_its_day_and_a_code_that_no_change_names(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    """CCC has no bar until June, DDD was the new name of a change, and EEE the old one. The codes
+    of FFF changed hands since the register began, so its older article goes to the first holder."""
+    codes = [
+        (code, number, KNOWN, FOREVER) for number, code in ((3, "CCC"), (4, "DDD"), (5, "EEE"))
+    ]
+    taken = datetime(2027, 1, 3, tzinfo=UTC)
+    codes += [("FFF", 6, KNOWN, taken), ("FFF", 7, taken, FOREVER)]
+    newsroom.insert(f"{REFERENCE}.security_codes", codes)
+    add_bars(newsroom, date(2026, 6, 1), ("CCC", *[1] * 6), arrived=FETCHED)
+    for code in ("DDD", "EEE", "FFF"):
+        add_bars(newsroom, date(2026, 1, 5), (code, *[1] * 6), arrived=FETCHED)
+    change(newsroom, "OLDD", "DDD")
+    change(newsroom, "EEE.US", "NEWE")
+    named = [
+        article(code, date=MARCH, symbols=[f"{code}.US"])
+        for code in ("AAA", "CCC", "DDD", "EEE", "FFF")
+    ]
+    june = article("CCC in June", date="2026-06-01T15:00:00+00:00", symbols=["CCC.US"])
+    news_built(archive, tmp_path, (FETCHED, [*named, june, article("Now", date=SINCE)]))
+    assert news(newsroom) == [
+        (1, "AAA", "earlier_than_register"),
+        (1, "Now", "code_at_publication"),
+        (3, "CCC in June", "earlier_than_register"),
+        (6, "FFF", "earlier_than_register"),
+    ]
+
+
+def test_without_any_symbol_change_no_older_article_is_tied(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    newsroom.command(f"TRUNCATE TABLE {EODHD_RAW}.symbol_changes")
+    news_built(
+        archive, tmp_path, (FETCHED, [article("Old", date=MARCH), article("New", date=SINCE)])
+    )
+    assert news(newsroom, "title") == [("New",)]
+
+
+def test_the_news_is_sorted_by_security_and_moment_of_publication(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    news_built(archive, tmp_path, (FETCHED, [article("One", date=SINCE)]))
+    keys = newsroom.query(
+        f"SELECT sorting_key FROM system.tables WHERE database = '{MARKET_DATA}' AND name = 'news'"
+    )
+    assert keys.result_rows == [("security_id, published_at",)]
+
+
+@pytest.mark.parametrize(
+    ("bad", "check"),
+    [
+        pytest.param("0 AS security_id", "news_security_id_is_there", id="no ID"),
+        pytest.param("security_id", "no_article_is_twice_for_a_security", id="twice"),
+        # What a null becomes in a column that takes none.
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS published_at", "published_at_is_there", id="published"
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS first_captured_at",
+            "first_captured_at_is_there",
+            id="captured",
+        ),
+    ],
+)
+def test_the_checks_of_the_news_fail_on_their_bad_row(
+    newsroom: Client, archive: Path, tmp_path: Path, bad: str, check: str
+) -> None:
+    news_built(archive, tmp_path, (FETCHED, [article("One", date=SINCE)]))
+    # The model's own query cannot make such a row, so one is put into the table that it made.
+    changed = bad if " AS " not in bad else f"* REPLACE ({bad})"
+    query = "*" if bad == "security_id" else changed
+    newsroom.command(f"INSERT INTO {MARKET_DATA}.news SELECT {query} FROM {MARKET_DATA}.news")
+    run = dbt("test", tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
 # Good, and as odd as good rows are: a zero volume, or one with decimals, and no adjusted close.
 GOOD = {"open": 3, "high": 4, "low": 2, "close": 3, "adjusted_close": None, "volume": 0}
 
@@ -396,7 +575,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 2,
+        "models": 3,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

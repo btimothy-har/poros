@@ -48,7 +48,12 @@ NEW = {
     "spine_sector": f"{REFERENCE}.security_sectors",
 }
 # The tables that came after the move, and had no old name.
-LATER = {f"{EODHD_RAW}.symbols", f"{REFERENCE}.securities"}
+LATER = {
+    f"{EODHD_RAW}.symbols",
+    f"{EODHD_RAW}.news",
+    f"{EODHD_RAW}.symbol_changes",
+    f"{REFERENCE}.securities",
+}
 EVERY = {*NEW.values(), *LATER}
 MONDAY, ARRIVED = date(2027, 1, 4), datetime(2027, 1, 5, 1, 30, tzinfo=UTC)
 RAW = ("bronze_bars", "bronze_splits", "bronze_dividends")
