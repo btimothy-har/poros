@@ -33,7 +33,7 @@ not_yet() {
 # ours [--all], which also gives those that have ended
 ours() {
   local names
-  names=$(podman ps "$@" --filter 'name=^poros-' --format '{{.Names}}')
+  names=$(podman ps "$@" --filter 'name=^poros-' --format '{{.Names}}') || return
   grep -v "^${project}_check_" <<<"$names" || true
 }
 
