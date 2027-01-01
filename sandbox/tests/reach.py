@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -103,6 +104,16 @@ def secrets_in(values: list[str]) -> set[str]:
     return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
 
 
+def seats_of(compose_file: str) -> tuple[list[str], list[str]]:
+    """What a waker of this compose file has of seats' files when no folder is named, and the seats
+    that it lists."""
+    command = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(ENV_FILE), "-f", compose_file]
+    command += ["--profile", "thinking", "run", "--rm", "--no-deps", "-T"]
+    files = run(*command, "--entrypoint", "ls", "waker", "/definitions", POROS_SEATS_DIR="")
+    listed = run(*command, "waker", "waker", "seats", POROS_SEATS_DIR="")
+    return files.split(), [json.loads(line)["seat"] for line in listed.splitlines()]
+
+
 def there(name: str) -> bool:
     names = run("podman", "ps", "--all", "--format", "{{.Names}}")
     return name in names.splitlines()
@@ -128,6 +139,23 @@ clickhouse("CREATE DATABASE market_data")
 clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
 clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
 clickhouse("CREATE TABLE poros.other (open Decimal(38, 18)) ORDER BY open")
+
+# With no folder named, the seats' files are those beside compose.yml: here, and in a copy of the two
+# with an invented seat, because this checkout may have none.
+files = sorted(file.name for file in Path("seats").iterdir())
+seats = [Path(name).stem for name in files if name.endswith(".yaml")]
+same("the waker finds this checkout's seats", seats_of("compose.yml"), (files, seats))
+copy = ROOT / "release"
+shutil.copytree("seats", copy / "seats")
+shutil.copy("compose.yml", copy)
+(copy / "seats" / "zz-invented.yaml").write_text(
+    "model: model-a\neffort: low\nresume: true\nprompt: Invented.\n"
+)
+same(
+    "and the seats beside another compose.yml, as a deploy leaves them",
+    seats_of(str(copy / "compose.yml")),
+    (sorted([*files, "zz-invented.yaml"]), sorted([*seats, "zz-invented"])),
+)
 
 beside_the_stack = ("waker", "gate", "api")
 same(

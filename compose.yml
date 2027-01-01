@@ -265,8 +265,8 @@ services:
       POROS_GATE_HOLDS_LOGIN: ${POROS_GATE_HOLDS_LOGIN:-}
       POROS_ROOT: ${POROS_ROOT:?is the env file there?}
     volumes:
-      # One file for each seat. Without the setting there is no folder, and the waker says so.
-      - ${POROS_SEATS_DIR:-/dev/null}:/definitions:ro
+      # One file for each seat. Without the setting, those of the version that this file is from.
+      - ${POROS_SEATS_DIR:-./seats}:/definitions:ro
       # The seats' own folders, which it makes, and in which it writes each seat's prompt.
       - ${POROS_ROOT:?is the env file there?}/thinking/seats:/thinking/seats
       - ${POROS_PODMAN_SOCKET:?is the env file there?}:/run/podman/podman.sock

@@ -16,7 +16,7 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 
 ## A seat
 
-A seat is a file `<seat>.yaml` in the folder that `POROS_SEATS_DIR` names, outside this repository. Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
+A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [64](decisions/064-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
 a seat.** The file has these four values and no others:
 
 ```yaml
@@ -27,6 +27,7 @@ prompt: |
   The seat's instructions, as plain text.
 ```
 
+- **A test reads every file in `seats/`** with the harness's own reader, so one that it could not use fails the build, and not the server.
 - **Each change is a version.** Before a turn the waker reads the file. When a value differs from the seat's newest version, it records the next one, numbered from 1 for each seat. A comment is
   no value. The database refuses to change or delete a version. Going back to old values is a new version too.
 - **A turn points at the version it ran with,** and a plan at the turn that submitted it, in `thinking_submission`. So each result can be traced to a version.
@@ -107,12 +108,12 @@ It is switched off, so that a seat has one memory. The managed settings set both
 | `POROS_WAKER` | `on`, or the waker says that it is off and ends |
 | `POROS_WAKER_TURNS_A_DAY` | After so many over all seats, updates wait until midnight UTC |
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
-| `POROS_SEATS_DIR` | The folder with [the seats' files](#a-seat), on the machine that podman runs on and outside this repository |
+| `POROS_SEATS_DIR` | Another folder of [seats' files](#a-seat) than `seats/`, on the machine that podman runs on, by its full path. [A deploy](deploying.md#the-seats-files) ignores it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
 | `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
-**None of the limits has a default, nor has the seats' folder,** and the waker refuses to start without one and names it. They hold for the whole harness, and no seat has limits of its own.
+**None of the limits has a default,** and the waker refuses to start without one and names it. The seats' folder has one: `seats/`, which in the stack is the one beside `compose.yml`. They hold for the whole harness, and no seat has limits of its own.
 
 ## The sandbox
 
@@ -216,7 +217,7 @@ On a Mac whose podman names a registry login helper that is missing, set `REGIST
 
 ## A turn by hand
 
-With [the stack's env file](deploying.md#on-a-mac), which has the settings above, a file `first.yaml` in the seats' folder, and `stack` as defined there:
+With [the stack's env file](deploying.md#on-a-mac), which has the settings above, a file `first.yaml` in a folder of your own that `POROS_SEATS_DIR` names, and `stack` as defined there:
 
 ```sh
 stack --profile commands --profile thinking --profile thinking-image build
@@ -291,7 +292,7 @@ Three turns of two seats looked companies up that day, with the real provider. O
 ## What the server will need
 
 A deploy brings eight empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above, the lookups' budget and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
 
 ## Open with notes
 

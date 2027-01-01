@@ -29,7 +29,7 @@ clean() {
 }
 trap clean EXIT
 
-# Two invented seats. The probe waits in the first one's permanent folder.
+# Two invented seats, in a folder of their own and not in the repository's. The probe waits in the first one's permanent folder.
 mkdir "$root"/{seats,hosts}
 probes=$root/thinking/seats/steady/permanent
 mkdir -p "$probes"

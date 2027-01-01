@@ -108,8 +108,8 @@ WAKER_CAPS = {
     name: os.environ.get(name, "")
     for name in ("POROS_WAKER_TURNS_A_DAY", "POROS_WAKER_TURN_SECONDS", "POROS_WAKER_TURN_STEPS")
 }
-# The folder with one YAML file for each seat, outside the repository.
-SEATS_DIR = os.environ.get("POROS_SEATS_DIR", "")
+# The folder with one YAML file for each seat: the repository's own, unless another is named.
+SEATS_DIR = str(BASE_DIR / (os.environ.get("POROS_SEATS_DIR") or "seats"))
 # The login of the agent's program. Beside it the sandbox has one secret more, the pass of its turn.
 SANDBOX_LOGIN = os.environ.get("CLAUDE_CODE_OAUTH_TOKEN", "")
 # With `on` the gate has the login in place of the sandbox, which then has the pass alone.

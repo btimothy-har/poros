@@ -3,9 +3,12 @@ status: active
 areas: [core/poros/thinking, sandbox]
 supersedes: [12]
 amends: [59]
+amended_by: [64]
 ---
 
 ## 60. A seat is a file, and each change of it is a recorded version
+
+*The files are in the repository after all, in `seats/` (decision [64](064-the-seats-files-are-in-the-repository.md)).*
 
 The owner decided on 1 January 2027 that one harness runs every seat, and that a seat is defined by one YAML file: its model, its effort, whether it resumes, and its prompt. The harness reads the file before each turn,
 and records a new version when one of the four differs. How it works is in [the thinking side](../thinking.md#a-seat).
