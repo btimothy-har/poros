@@ -43,7 +43,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
    are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
-3. A signal for each of them. Models give their own. Of the raw tables only `daily_prices` has one so far, and
+3. A signal for each of them. Models give their own. Of the raw tables `daily_prices` and `symbols` have one so far, and
    `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
@@ -84,9 +84,9 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 - **The other strategies were read in dbt's code, not run.** With a `unique_key` and no strategy, `legacy` copies the whole table.
   `insert_overwrite` replaces each partition that has a new row.
 
-## The model
+## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day. What is in it and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, and `market_data.securities` one row for each admitted security, as it is today. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
