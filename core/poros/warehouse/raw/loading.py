@@ -264,8 +264,12 @@ def optional_whole(number: int, name: str, value: Any) -> int | None:
     """A JSON number without a fraction, which an Int64 holds."""
     if value is None:
         return None
+    # The range comes first, and by comparisons alone: arithmetic on a number with a huge
+    # exponent, even `abs`, raises an error that nothing here would catch.
     if not (
-        isinstance(value, Decimal) and value == value.to_integral_value() and abs(value) < 2**63
+        isinstance(value, Decimal)
+        and -(2**63) <= value < 2**63
+        and value == value.to_integral_value()
     ):
         raise UnloadableError(f"row {number}: {name} is not a whole number that the table holds")
     return int(value)

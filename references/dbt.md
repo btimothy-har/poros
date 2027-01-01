@@ -44,7 +44,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
    are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
 3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news` and
-   `symbol_changes` and `earnings_calendar` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
+   `symbol_changes`, `earnings_calendar` and `economic_events` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
 No alert changes. **With more than one signal, a DAG waits until each has come.** Models that listen to the same signal start at the same

@@ -76,7 +76,9 @@ def test_every_row_of_every_page_and_capture_is_there_as_it_was_sent(
     exact = json.dumps(release(actual="HERE")).replace('"HERE"', "-0.123456789012345678")
     landed(archive, MONDAY, [exact], [release("invented-2", estimate=None, date=None)])
     odd = release(date="2027-01-13T13:30:00Z", scale=3, updated_at=1.5, actual=7)
-    landed(archive, TUESDAY, [odd])
+    # A whole number too large for anything, which only its text can be.
+    huge = json.dumps(release("invented-3", updated_at="HERE")).replace('"HERE"', "1e1000000")
+    landed(archive, TUESDAY, [odd, huge])
     call_command("load", "economic-events")
     call_command("load", "economic-events")
     columns = "session, id, date, actual, estimate, previous, scale, updated_at, untyped"
@@ -103,5 +105,16 @@ def test_every_row_of_every_page_and_capture_is_there_as_it_was_sent(
             None,
             None,
             {"date": '"2027-01-13T13:30:00Z"', "scale": "3", "updated_at": "1.5"},
+        ),
+        (
+            TUESDAY,
+            "invented-3",
+            "2027-01-13 13:30:00",
+            None,
+            Decimal("1.5"),
+            Decimal(2),
+            None,
+            None,
+            {"updated_at": "1E+1000000"},
         ),
     ]
