@@ -339,12 +339,13 @@ holds back no price.
 
 ### The daily news
 
-The task `load_news` runs `poros load symbol-changes news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
-`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news that the loader refuses holds back
-no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news` and `eodhd_raw.symbol_changes`.
+The task `load_news` runs `poros load symbol-changes earnings-calendar news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
+`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news or an earnings calendar that the loader refuses holds back
+no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news`, `eodhd_raw.symbol_changes` and
+`eodhd_raw.earnings_calendar`.
 
 - **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
-  `market_data.news` is still built, from those. `load_news` and `all_ended_well` are red, and
+  `market_data.news` and `market_data.earnings_reports` are still built, from those. `load_news` and `all_ended_well` are red, and
   [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
 - **The first run after the deploy loads every landed day of news,** which `daily` has no time limit for. The
   [times and sizes](dbt.md#market_datanews) were measured on a Mac. **Look at the server's free disk before that run,** since
@@ -353,7 +354,7 @@ no price and no securities table. A task `news_done` then gives the signals `eod
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are three, `market_data.daily_prices`, `market_data.securities` and `market_data.news`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are four, `market_data.daily_prices`, `market_data.securities`, `market_data.news` and `market_data.earnings_reports`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -362,7 +363,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news` and `eodhd_raw.symbol_changes`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes` and `eodhd_raw.earnings_calendar`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:

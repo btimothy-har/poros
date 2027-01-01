@@ -8,6 +8,7 @@ sources:
       - name: symbols
       - name: news
       - name: symbol_changes
+      - name: earnings_calendar
   - name: reference
     schema: "{{ target.schema[:-('market_data' | length)] }}reference"
     tables:
