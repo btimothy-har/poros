@@ -140,6 +140,21 @@ ORDER BY query_duration_ms DESC
 LIMIT 5
 ```
 
+### `market_data.securities`
+
+Measured on 1 January 2027 on the same Mac, with invented rows: 6,000 admitted securities, and 30 symbol lists of 50,000
+rows and then one more, 1,550,000 rows in bronze, 14 MiB on disk. Real names compress less well than invented ones.
+
+| Step | Took |
+| --- | --- |
+| The first load of the 30 lists | 6.8 s |
+| A day's load of one list | 0.3 s |
+| The copy of the register | 0.1 s |
+| `dbt build --select securities`, the whole command with its tests | 0.8 s |
+| Of which the `INSERT` | 22 ms, 34 MiB of ClickHouse's memory |
+
+The model reads one list and not all of them, so its build does not grow with the days.
+
 ## What is fixed, and where it comes from
 
 | What | Fetched from | Fixed by |
