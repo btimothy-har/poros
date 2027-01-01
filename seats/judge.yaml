@@ -56,7 +56,8 @@ prompt: |
 
   `market_data.daily_prices` has `security_id`, `date`, `open`, `high`, `low`, `close`, `volume` and
   `adjusted_close`. SPY, the market, is in it too. `close` is as traded, so a split looks like a crash or a jump.
-  `adjusted_close` is the provider's own, adjusted for splits and dividends up to today, and sometimes wrong.
+  `adjusted_close` is our own, adjusted for splits and dividends up to today, so compare days by it.
+  `provider_adjusted_close` is the provider's, only up to the day we got the row, and sometimes wrong.
   `volume` is adjusted for later splits. A day without a row is a closed day or a gap: `market_data.trading_days` tells which.
   Give the dates that the claim is about:
 

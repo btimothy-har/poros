@@ -404,8 +404,8 @@ holds back no price.
 - **The run ends as failed when any of the eight failed.** A task `all_ended_well` sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
-- **Each load that ended well gives a signal,** also when there was nothing new to load: `load` gives `eodhd_raw.daily_prices` and
-  `load_symbols` gives `eodhd_raw.symbols`, and the models that listen [are built](#the-models-dags). After a load that failed, its
+- **Each load that ended well gives a signal,** also when there was nothing new to load: `load` gives `eodhd_raw.daily_prices`, `eodhd_raw.splits` and
+  `eodhd_raw.dividends`, which `market_data.daily_prices` all reads, and `load_symbols` gives `eodhd_raw.symbols`, and the models that listen [are built](#the-models-dags). After a load that failed, its
   models are not.
 - **On a day on which a symbol list is refused,** `load_symbols` and `all_ended_well` are red, `market_data.daily_prices` is
   built as on any day, and `market_data.securities` is not built and keeps its last rows. It stays so until the loader can
@@ -456,7 +456,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes`, `eodhd_raw.earnings_calendar`, `eodhd_raw.economic_events`, `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.splits`, `eodhd_raw.dividends`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes`, `eodhd_raw.earnings_calendar`, `eodhd_raw.economic_events`, `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:

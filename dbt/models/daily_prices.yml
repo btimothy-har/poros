@@ -3,8 +3,8 @@ models:
     description: >
       One row for each security and day that it has a price while it is a member of a universe that
       the project's variable names: what the provider said, as
-      the newest capture of that day has it. When that capture lacks the member, or came while its code was in doubt, the row of the
-      capture before stays. Nothing is computed, filled in or repaired. The checks below run when the
+      the newest capture of that day has it, and beside it an adjusted close of our own. When that capture lacks the member, or came while its code was in doubt, the row of the
+      capture before stays. Nothing else is computed, filled in or repaired. The checks below run when the
       table is already in place, so rely on it only when its build has passed. A row does
       not say which universe it is from, and not every security here may be traded.
       references/silver.md says more.
@@ -57,6 +57,14 @@ models:
           name: volume_is_not_negative
           arguments:
             condition: "volume >= 0"
+      - holds:
+          name: adjusted_close_is_there_and_above_zero
+          arguments:
+            condition: "ifNull(adjusted_close, 0) > 0"
+      - holds:
+          name: adjusted_close_without_an_event_is_its_base
+          arguments:
+            condition: "events_since > 0 or adjusted_close = if(adjusted_from = 'close', close, provider_adjusted_close)"
     columns:
       - name: security_id
         description: Poros's own number for the security, which never changes hands.
@@ -70,6 +78,22 @@ models:
       - name: volume
         description: The provider adjusts it for later splits, so it can have decimals. It can be zero.
       - name: adjusted_close
-        description: The provider's own, as it came. No check covers it, and it can be negative.
+        description: >
+          Ours, as of today: a base times the factor of every split and dividend that came after it. It is
+          rounded to 18 places.
+      - name: provider_adjusted_close
+        description: >
+          The provider's own, as it came, so as of arrived_at. No check covers it, and it can be negative.
+      - name: adjusted_from
+        description: >
+          The base of adjusted_close: `close`, the row's own, or `provider`, the provider's adjusted close.
+          `provider_in_doubt` when it is not known whether that one held an event of the 14 days up to its fetch.
+      - name: events_since
+        description: How many splits and dividends adjusted_close has on top of its base.
+      - name: recent_events
+        description: >
+          For a row that starts from the provider's value, the splits and dividends after its day whose ex-day is
+          in the 14 days up to its fetch, newest first: the ex-day, what it multiplies the prices before it by, and
+          whether adjusted_close takes the provider's value to hold it. Empty for every other row.
       - name: arrived_at
         description: When the capture arrived that the row is from. No model filters by it yet.

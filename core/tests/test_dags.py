@@ -33,6 +33,8 @@ SETTINGS = {
     "POROS_TRADE_IMAGE": "the-engines-image",
     "POROS_API_URL": "the-api",
 }
+# What the prices' load brings, and all of it makes the table of prices.
+PRICES = ["eodhd_raw.daily_prices", "eodhd_raw.splits", "eodhd_raw.dividends"]
 
 
 class Dag:
@@ -126,7 +128,7 @@ def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its
     assert daily.tasks["load"].after == ["copy"]
     assert daily.tasks["load_symbols"].after == ["load"]
     assert signals(daily) == [
-        "eodhd_raw.daily_prices",
+        *PRICES,
         "eodhd_raw.symbols",
         "eodhd_raw.news",
         "eodhd_raw.symbol_changes",
@@ -143,7 +145,7 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
     """The prices' load does not read the lists, and gives the prices' signal by itself."""
     load, symbols = (dags["daily"].tasks[name].options for name in ("load", "load_symbols"))
     assert load["command"] == ["load", "bars", "splits", "dividends", "--job", "daily"]
-    assert load["outlets"] == ["eodhd_raw.daily_prices"]
+    assert load["outlets"] == PRICES
     assert symbols["command"] == ["load", "symbols", "--job", "daily"]
     assert symbols["outlets"] == ["eodhd_raw.symbols"]
     assert symbols["trigger_rule"] == "all_done"
@@ -154,7 +156,7 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
         "eodhd_raw.symbol_changes",
         "eodhd_raw.daily_prices",
     }
-    assert dags["market_data.daily_prices"].options["schedule"] == ["eodhd_raw.daily_prices"]
+    assert dags["market_data.daily_prices"].options["schedule"] == PRICES
     assert dags["market_data.earnings_reports"].options["schedule"] == [
         "eodhd_raw.earnings_calendar"
     ]

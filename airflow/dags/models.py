@@ -21,7 +21,12 @@ from poros_operator import BuildOperator
 # its checks reads, but for those in `reference`. They have no signal, because `daily` fills them
 # just before the load, which gives the others. A model that reads nothing else would need one.
 MODELS = {
-    "market_data.daily_prices": ["eodhd_raw.daily_prices"],
+    # The adjusted close is made from the splits and dividends. One load gives all three signals.
+    "market_data.daily_prices": [
+        "eodhd_raw.daily_prices",
+        "eodhd_raw.splits",
+        "eodhd_raw.dividends",
+    ],
     "market_data.securities": ["eodhd_raw.symbols"],
     "market_data.news": [
         "eodhd_raw.news",

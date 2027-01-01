@@ -19,11 +19,126 @@ One row for each security and day that it has a price while it is a member of a 
 | `date` | `Date` | The day that the prices are about |
 | `open`, `high`, `low`, `close` | `Nullable(Decimal(38, 18))` | The prices as the provider sent them |
 | `volume` | `Nullable(Decimal(38, 18))` | The volume as sent. The provider adjusts it for later splits, so it can have decimals. It can be zero |
-| `adjusted_close` | `Nullable(Decimal(38, 18))` | The provider's own adjusted close as sent. **No check covers it,** and [it can be negative](data-quality.md#adjusted_close-can-be-negative) |
+| `adjusted_close` | `Nullable(Decimal(38, 18))` | **Ours, as of today:** [a base times what every split and dividend since did](#the-adjusted-close). Compare two days by this one |
+| `provider_adjusted_close` | `Nullable(Decimal(38, 18))` | The provider's own adjusted close as sent, so as of `arrived_at`. **No check covers it,** and [it can be negative](data-quality.md#adjusted_close-can-be-negative) |
+| `adjusted_from` | `LowCardinality(String)` | The base of `adjusted_close`: `close`, `provider`, or [`provider_in_doubt`](#an-event-in-doubt) |
+| `events_since` | `UInt32` | How many splits and dividends `adjusted_close` has on top of its base |
+| `recent_events` | `Array(Tuple(ex_day Date, factor Decimal(38, 18), held Bool))` | For a row that starts from the provider's value, the events after its day whose ex-day is in the 14 days up to its fetch, newest first: what each multiplies the prices before it by, and whether `adjusted_close` takes the provider's value to hold it. Empty for every other row |
 | `arrived_at` | `DateTime64(6, 'UTC')` | When the capture arrived that the row is from. For the history that is long after the day |
 
-**Nothing is ours but the ID and the choice of the row.** No price is adjusted for a split or a dividend, no missing day is
-filled in, and nothing is rounded.
+**Nothing is ours but the ID, the choice of the row and the adjusted close with the three columns that explain it.** No other
+price is adjusted for a split or a dividend, and no missing day is filled in.
+
+### The adjusted close
+
+Why it is like this is in decision [74](decisions/074-the-adjusted-close-is-our-own.md).
+
+`adjusted_close` is a base times the factor of each split and dividend, an event, that the base does not hold yet. The
+table is built whole each day, so a new event changes every row before it at the next build.
+
+| Event | Multiplies every row before its ex-day by |
+| --- | --- |
+| A split of 2 for 1 | 1/2 |
+| A dividend of 1 after a close of 100 | 99/100. The close is that of the last row before the ex-day, also on a day when the security was no member |
+| Both on one day | The split's factor, less the dividend over that close: the dividend is taken as paid on a new share |
+
+**The base depends on how soon after its day the row was first fetched:**
+
+| First fetched | `adjusted_from` | The base | Gets every event with an ex-day |
+| --- | --- | --- | --- |
+| Up to 7 days after its day, in New York | `close` | The row's own `close` | After its day |
+| Later, which is the history | `provider` | The provider's adjusted close, as of the fetch | After the day it was fetched, and of the 14 days up to that day those that the value does not hold, [as below](#an-event-in-doubt) |
+
+- **A day that is fetched again keeps its kind of base,** because the first capture that had the security's day decides. The
+  numbers are the newest capture's.
+- **The dividend is `unadjustedValue`, the cash as it was paid,** because `close` is as traded too. `dividend` beside it is
+  [adjusted for later splits](data-quality.md#known-old-payments-were-all-there).
+- **An event counts once,** however often its day was captured: the newest capture that has it counts, by security. Two
+  different dividends of one day in one capture are added up, and two rows with one amount are taken for one.
+- **Whose event it is** goes by the code at the moment its capture arrived, as for a price. One that arrived while the code was
+  in doubt is missing until a person closes the flag.
+- **All factors are decimals** with 36 places, and the result is rounded to 18.
+- **It is no record of an earlier day.** It holds what came later, so a replay must not read it. From `close` and the events that had
+  arrived by then, a replay can make its own.
+
+### An event in doubt
+
+**The provider's value of an old row need not hold every event from before its fetch.** On the morning of an ex-day it has
+applied some dividends and not others, and [one was still missing six days after its ex-day](data-quality.md#the-provider-applies-some-dividends-days-after-their-ex-day). Nothing in the row says so.
+
+So a row of the history is `provider_in_doubt` while there is an event, with its ex-day in the 14 days up to and with the day
+the row was fetched, that [`reference.provider_adjustments`](spine.md#provider_adjustments) has no answer for. Until then the
+event is guessed to be in the value when the row arrived after 16:00 in New York on the ex-day, and not to be when it arrived
+before. With the answers the row is `provider`.
+
+- **Each event is taken by itself.** An older one can be missing while a newer one is held.
+- **14 days are as far as the daily run looks back,** and the one that was seen took more than six. An event from longer before the fetch is taken as
+  held, without a word. So is every one from more than 14 days before our very first prices arrived.
+
+**Which securities are in doubt, and by how much at most,** which is the whole of each event without an answer:
+
+```sql
+SELECT security_id, event.1 AS ex_day, count() AS rows_in_doubt,
+    round(100 * abs(1 - toFloat64(any(event.2))), 2) AS percent_at_most
+FROM market_data.daily_prices ARRAY JOIN recent_events AS event
+WHERE (security_id, event.1) NOT IN (SELECT security_id, ex_day FROM reference.provider_adjustments)
+GROUP BY security_id, ex_day ORDER BY security_id, ex_day;
+```
+
+### The comparison with the provider's own series
+
+```sh
+uv run --project core --env-file .env poros adjusted --since 2026-12-15 --at-most 150   # every event in doubt
+uv run --project core --env-file .env poros adjusted --since 2027-01-04                  # 50 securities at most
+```
+
+**The first line covers the whole seam between the history and the fresh rows.** The history was fetched on 29 and 30
+December 2026, and 15 December is 14 days before the first of these. It costs 1 call unit for each security: 39 had an event from 22
+December to 1 January, and those of the week before were not counted. No split was captured for 15 December, so one of that day would not be known.
+
+It takes each security of this table that had a split or dividend on that day or later, asks the provider for the
+security's own series, files the answer in [landing](landing.md#the-price-series-of-one-security), and holds ours against it. **Each
+security is a real request, at 1 call unit,** and with more securities than `--at-most` nothing is asked for. Nothing
+runs it on a schedule. It needs both stores, the archive and the provider's key.
+
+| It prints | Means |
+| --- | --- |
+| `security 1: agrees on 5530 days` | On every day that both have |
+| `security 2: differs on 12 of 5530 days, from … to …, by 0.9100% at most, on …` | By more than the rounding of the provider's four decimals |
+| `security 3: the event of 2026-12-30 is settled for 5454 days that were fetched soon after: 0 were seen to hold it` | The answer is in `reference.provider_adjustments`. What it prints next of this security counts the answer already. **The table of prices takes it at its next build** |
+| `security 3: the event of 2026-12-30 stays in doubt on 5454 days: 2 old days fit neither with it nor without it` | No answer was written, and [the guess](#an-event-in-doubt) stays |
+| `… stays in doubt on 5454 days: the provider's own series does not change by it, so a person has to decide` | [As below](#a-series-that-never-takes-an-event-up) |
+| `security 4: not compared, HTTP 404` | The request failed, the answer is no series, or the security has no sure code now. The others go on |
+
+- **It ends with an error when one differs or was not compared,** and its last line counts them.
+- **The two are compared on one footing.** The series is adjusted up to the provider's moment, and ours up to our newest day, so
+  each is first divided by what it has on the last day that both have and that is not in doubt. Without such a day it is not compared. An event after that day makes no difference.
+- **An answer says since when the provider's value held the event,** since it can be taken up while the history is
+  fetched. Days that fit both ways, as with a tiny dividend on a low price, agree with any moment.
+- **An agreement says that we and the provider reckon alike,** and not that either is right.
+- **What a price held is read from the series alone,** and not from our own adjusted close, which rests on the guess.
+- **When it cannot tell, it writes nothing and says so,** for every event in doubt of the security together. That is so when
+  - the series does not change by one of them on its ex-day, or has no price on that day or none before it,
+  - one is too small to be told from rounding, or no old day can tell it from another, as two dividends of the same size,
+  - an old day is not in the series, or fits with no choice of the events,
+  - or the old days do not all fit one moment for each event.
+
+  What it cannot notice is a provider that contradicts itself: an old value that holds an event from more than 14 days before the fetch which its
+  own series leaves out, when that one's factor equals or undoes the factor in doubt.
+
+#### A series that never takes an event up
+
+The provider's list of dividends can have one that its own adjusted series never applies. Then the series is no truth for that
+event, and an old price that lacks it looks right beside it. So the command first looks whether the series itself changes by the
+event's factor on its ex-day. When it does not, it writes no answer, says so, and reports the days on which ours differs: the fresh
+rows before the ex-day, which have the event. **A person then decides** whether the dividend was paid. When it was and the history lacks it, the
+answer is a row written by hand, with a `held_since` later than every old row's arrival:
+
+```sql
+INSERT INTO reference.provider_adjustments VALUES (7, '2026-12-24', '2027-01-01 00:00:00', now());
+```
+
+When it was not, nothing takes our event out yet. The command does not read such answers, so the other events in doubt of that security need theirs by hand too.
 
 ### Which rows are in it
 
@@ -53,6 +168,13 @@ checks take for granted about the provider is in [data quality](data-quality.md#
 | `high_is_not_below_low`, `…_open`, `…_close` | The high is the highest |
 | `low_is_not_above_open`, `…_close` | The low is the lowest |
 | `volume_is_not_negative` | A missing volume, zero and decimals pass |
+| `adjusted_close_is_there_and_above_zero` | Ours is not missing, zero or negative. So an old row without a provider's value fails |
+| `adjusted_close_without_an_event_is_its_base` | With `events_since` at 0, ours is the row's close or the provider's value, by `adjusted_from` |
+| `every_split_and_dividend_that_a_price_needs_can_be_used` | No event of a security that a row needs lacks its ratio, its amount or its day, has a zero in it, is in another currency than USD, or is one of two different splits on a day |
+
+**An event that cannot be used makes each row before it 0,** so that no build passes with it. It is printed in the build's
+output, as in `security 1 on 2027-01-05: split without a ratio`. Logfire's record has the check's name alone. One that no row
+needs, such as one from before the history was fetched, or of a security in no universe, fails nothing.
 
 ## `market_data.securities`
 
