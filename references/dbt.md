@@ -53,8 +53,8 @@ moment, which podman on a Mac [cannot always do](deploying.md#the-dags).
 - **Each query has to fit into 10 minutes on the server,** a model's build and a test's alike, and a model with all its tests into 30.
   ClickHouse ends a query at the first limit, and the build fails with its code 159. The first is `max_execution_time` in
   `dbt/profiles.yml`, and it [belongs together](deploying.md#the-models-dags) with the two in `airflow/dags/models.py`.
-  It also holds for `make dbt` and `--full-refresh`. **Both numbers are guesses:** nothing was measured on the server, where
-  bronze has about 217 million bars. On a Mac the first model is [far below them](#how-long-a-build-takes). Measure a model that
+  It also holds for `make dbt` and `--full-refresh`. **Both numbers are guesses,** with room so far: on the server, where
+  bronze has about 217 million bars, the prices and the news [took 96 and 145 seconds](#how-long-a-build-takes). Measure a model that
   reads all of them.
 - **Name what it reads** with `source('eodhd_raw', 'daily_prices')`. A table that is not yet in `sources.yml` goes there.
 - **The universes' names are the list `universes`** in `dbt_project.yml`. No model names one. A security that is in two of
@@ -105,6 +105,9 @@ that is the last run of the DAG [`market_data.daily_prices`](deploying.md#the-mo
 
 ### How long a build takes
 
+**On the server,** at the first builds of 0.9.0 on 1 January 2027, `market_data.daily_prices` took 96 seconds, with our own adjusted close, and
+[`market_data.news`](#market_datanews) 145. The others were not noted. What follows is from a Mac.
+
 Measured on 31 December 2026 on a Mac (M5 Max, 9 cores and 8 GB for podman), in the shared ClickHouse 26.8, with invented rows
 that were still in memory. Each is the second of two builds, with all checks passed.
 
@@ -119,7 +122,7 @@ that were still in memory. Each is the second of two builds, with all checks pas
 | dbt's memory | 135 MB | 135 MB |
 | On disk: bronze, silver | 855 MiB, not noted | 169 MiB, 184 MiB |
 
-**The real size,** about 217 million rows in bronze, of which about 2.9 million come out, was not built. Reckoned from the two:
+**The real size,** about 217 million rows in bronze, of which about 2.9 million come out, was not built on the Mac. Reckoned from the two:
 16 times the first for the reading and once the second for the writing, so about 5 seconds and under 1 GiB of memory.
 
 - **A limit of 600 seconds for a query is far away,** as far as a Mac can say. ClickHouse would have to be about 100 times slower.
@@ -130,10 +133,10 @@ that were still in memory. Each is the second of two builds, with all checks pas
 **With [our own adjusted close](silver.md#the-adjusted-close),** measured on 1 January 2027 on the same Mac, in a database that was dropped
 afterwards: 11.5 million invented bars of 5,750 days, 2,875,000 of them of 500 members, and 120,000 dividends. The `INSERT`
 took 2.1 s and 1.3 GiB, and the slowest check 0.02 s. It reads the bars three times over, so for the real 217 million that is
-about 15 seconds on a Mac. A first shape, which multiplied the factors for each price and not once for each security, took 17.7 s and
+about 15 seconds on a Mac. The server took 96 for the whole build. A first shape, which multiplied the factors for each price and not once for each security, took 17.7 s and
 2.8 GiB.
 
-**At the first real build on the server, run this after it.** It gives the time, the rows and the memory of the slowest
+**After a build on the server, run this.** It gives the time, the rows and the memory of the slowest
 statements:
 
 ```sql
@@ -190,8 +193,10 @@ of uncompressed blocks were emptied before each.
   in place of 744 ms, for 0.12 GiB more on disk. It finds whole words, which `ILIKE` does not ask for.
 - **Against the server:** its ClickHouse has no memory limit of its own in `compose.yml`, so it takes up to 0.9 of the
   machine's 12 GB ([decision 9](decisions/009-a-server-of-its-own-in-singapore.md)), which the rest of the stack shares. The build's 0.72 GiB is under a tenth of the machine, and its 9.5 s
-  are far from the 600 s that dbt gives a query. A Mac cannot say how fast the server is.
-- **The first real build on the server is the one to look at,** with [the query above](#how-long-a-build-takes). The old
+  are far from the 600 s that dbt gives a query.
+- **On the server,** on 1 January 2027, the first build took 145 seconds for 798,651 articles, and the table has 1.12 GiB. The first load
+  before it took 800 seconds for 798,770 rows, 1.18 GiB in `eodhd_raw.news`. The three reads were not measured there.
+- **The model is there twice for a while.** The old
   table is there beside the new one while the model is built, and ClickHouse keeps it for 8 minutes after the swap. Builds
   that follow each other within that time each leave a copy of the model behind.
 - **The build grows with all the news ever loaded,** since the model is built whole.

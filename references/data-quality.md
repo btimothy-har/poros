@@ -29,6 +29,7 @@ The samples named below:
 - **1 Jan 2027, exchange details:** five requests for `US`, looked at for their shapes and counts alone.
 - **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
+- **1 Jan 2027, the first night of 0.9.0 on the server:** its first `daily`, the builds of all seven models, and one run of `poros adjusted`. Counts, days and sizes only.
 
 ## Flaws that the owner accepted
 
@@ -58,12 +59,18 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 - **Detail:** a per-ticker split or dividend history costs 1 unit. The symbol list, the symbol changes and a page of the ID mapping cost about 1 each, as far as the counter showed while a backfill was spending beside them. A request for [news](#news) costs 5.
 - **Means:** filling history spends the allowance by the session, not by the name.
 
+### Every value of the datasets that 0.9.0 loads could be read
+
+- **Seen:** 1 Jan 2027, on the server, the first load of the news, the symbol changes, the earnings calendar, the economic events and the exchange details.
+- **Detail:** [`untyped`](bronze.md#a-value-that-cannot-be-typed) is empty in every new raw table.
+- **Means:** the loaders, written from a few real answers, fit all that had landed until then.
+
 ## Bars
 
 ### Members lack 4 sessions since 2005
 
 - **Seen:** 1 Jan 2027, on the server under release 0.8.0, after the daily run, counts only: 1,886,462 rows of `market_data.daily_prices`, 504 securities, from 2005-01-03 to 2026-12-31.
-- **Detail:** 4 gaps, all of one security: 2 in 2006, 1 in 2020 and 1 in 2023. None after a security's last row. SPY's days were taken as the sessions, by this query, whose row of year 0 is the whole history:
+- **Detail:** 4 gaps, all of one security: 2 in 2006, 1 in 2020 and 1 in 2023. None after a security's last row. **The same under 0.9.0,** later that night, by the calendar: `market_data.price_gaps` has 4 rows, all of one security, the newest 1,301 days old. For the first count SPY's days were taken as the sessions, by this query, whose row of year 0 is the whole history:
 
   ```sql
   WITH
@@ -104,7 +111,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
   FORMAT PrettyCompactMonoBlock
   ```
 
-- **Means:** a member's history is all but whole between its first row and its last. A gap of SPY itself cannot be seen this way. From here on [`market_data.price_gaps`](silver.md#market_dataprice_gaps) counts them by the calendar.
+- **Means:** a member's history is all but whole between its first row and its last. A gap of SPY itself cannot be seen by the query, and [there is none](#the-calendar-agrees-with-spys-prices-on-every-day). From here on [`market_data.price_gaps`](silver.md#market_dataprice_gaps) counts them by the calendar.
 
 ### A reused ticker removes the old company from old days
 
@@ -203,9 +210,19 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
   | Two days before the ex-day | 08:00 on the day before it | 0 of 18 |
   | Before the ex-day | 22:18 on the ex-day | 2 of 2 |
 
-- **Later the same day,** in the whole table of prices: of 17 members with an ex-day from 23 to 29 Dec, the provider's value of 21 Dec, fetched by 30 Dec, held the dividend for 16. For one, with its ex-day on 24 Dec, it did not, six days after. Whether the provider has taken it up since is not known.
+- **Later the same day,** in the whole table of prices: of 17 members with an ex-day from 23 to 29 Dec, the provider's value of 21 Dec, fetched by 30 Dec, held the dividend for 16. For one, with its ex-day on 24 Dec, it did not, six days after. The provider has taken it up since: its own series held it on that day when [the comparison](#the-comparison-left-three-securities-in-doubt) asked, on 1 Jan.
 - **Ours and the provider's reckon alike:** for 501 of 504 members, the adjusted close over the close of 21 Dec, from the provider's value, and of 22 Dec, from the close, agree to better than 1 in 100,000. Of the three others, one is the dividend above, one a dividend of the day of the fetch, and one has its ex-day on 22 Dec, where the two have to differ.
 - **Means:** the moment of a fetch does not say what the value holds, for an event of that day or of some days before. So a fresh row of ours starts from its own close, and for the history [each such event is in doubt](silver.md#an-event-in-doubt) until it is settled. No member had a split in these days, so how the provider times one was not seen.
+
+### The comparison left three securities in doubt
+
+- **Seen:** 1 Jan 2027, on the server, one run of [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series) over the 80 securities with an event since 15 Dec 2026.
+- **Detail:** it settled 59 events. Before it, 180,453 rows of 62 securities said `provider_in_doubt`, and after the next build 13,639 rows of 3. No adjusted close was missing or at zero. The three, each with one event:
+  - **The benchmark's:** the provider's step at the ex-day differs from our factor by less than one part in a million, which is more than the command allows for rounding. The provider's value holds the event.
+  - **A step on another day:** the provider's series steps one session before the day that its own dividend feed gives.
+  - **No one moment fits:** of the days that were fetched within one minute on 30 Dec, the one before the weekend held the event and the one after it did not. The provider's own series holds it on that day now, so ours differs there by 0.20%.
+- **One more difference,** of a security that is not in doubt: one day in 2020, by 0.10%. The bulk value of that day is unlike its neighbours'.
+- **Means:** the provider's whole-market answers of two days, fetched in the same minute, need not hold the same events. And its dividend feed and its adjusted series can disagree on the day. **What becomes of the three is open.** Until then their old rows say `provider_in_doubt`.
 
 ### A holiday is not empty, but had no row of a member
 
@@ -382,6 +399,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 
 - **Seen:** 1 Jan 2027, the answer to the server's own capture, its shape and counts alone.
 - **Detail:** one object with `type`, `description`, `from`, `to` and `earnings`, from 2026-12-02 to 2027-05-01, 188 KB in gzip: 26,865 rows, 3,370 of them with a code that ends in `.US`, each with exactly nine keys. `actual`, `estimate`, `difference` and `percent` are JSON numbers or null, and `actual` is there in 690 rows, `estimate` in 16,781. `before_after_market` is `BeforeMarket`, `AfterMarket` or null, the last in 1,296. `currency` is null in all but 148 rows.
+- **In the model,** built that night from this capture: 3,084 rows for 2,994 of our securities, with report days from 2 Dec 2026 to 21 Apr 2027.
 - **Means:** the window that the capture asks for is answered in one.
 
 ### A row often has no estimate and no time of day
@@ -393,13 +411,20 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 ## Economic events
 
 Seen in two real answers for the United States, 1 Jan 2027, with `limit=1000`. Both answered with a plain list of objects,
-about 240 KB and 200 KB. Only their shape and counts were looked at, and the hours of a few releases.
+about 240 KB and 200 KB. Only their shape and counts were looked at, and the hours of a few releases. Then, the same day, in the
+first capture on the server, by counts.
 
 ### A month has a few hundred releases, most without an estimate
 
 - **Seen:** 1 Jan 2027, December 2026.
 - **Detail:** 636 rows of 288 different names, much of it small, such as weekly export sales and bill auctions. `actual` was there in 620, `estimate` in 133. Numbers are JSON numbers, whole or with a point, or null.
 - **Means:** a release without an estimate is the usual one, and the name alone does not say what matters.
+
+### The window of the capture has more than one page, and the second one works
+
+- **Seen:** 1 Jan 2027, the server's first capture, from 30 days back to 60 ahead.
+- **Detail:** 1,154 rows with 302 names, and each `id` once. `actual` is there in 601, `estimate` in 143.
+- **Means:** an answer of more than 1,000 rows goes on at `offset`, as the provider's page says. The window is well below the 2,000 rows at which [the capture fails](landing.md#economic-events).
 
 ### The schedule ends about six weeks ahead
 
@@ -410,7 +435,7 @@ about 240 KB and 200 KB. Only their shape and counts were looked at, and the hou
 ### A release's date names no time zone
 
 - **Seen:** 1 Jan 2027, the same answers.
-- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`. Releases whose hour is public, at 08:30 and at 16:30 in New York, were written five hours later. In winter that is UTC.
+- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`. Releases whose hour is public, at 08:30 and at 16:30 in New York, were written five hours later. In winter that is UTC. In the model on the server the consumer price releases stand at 08:30 in New York, also seen in winter only.
 - **Means:** UTC fits what was seen, and [the model](silver.md#the-time-zone-is-assumed) takes it to be that. A day in summer was not seen: there UTC is four hours later, and a clock that stays at five would be an hour off.
 
 ## Exchange details
@@ -427,7 +452,19 @@ about 240 KB and 200 KB. Only their shape and counts were looked at, and the hou
 - **Detail:** HTTP 200, 25 KB. `ExchangeHolidays` is an object of 315 rows keyed `0` to `314` in order, 9 to 12 in each of the 31 years, and no year has fewer than 8 on a weekday. `ExchangeEarlyCloseDays` has 5 rows: 2 in 2026, 1 in 2027, 2 in 2028. `EarlyClose` is a text of hours and minutes, without seconds. Every `Type` is `official`, and every `Date` is year-month-day.
 - **Means:** the [capture](landing.md#the-exchange-details) gets its 31 years in one request, no real year is below the 7 weekday holidays that the model asks for, and the model reads `EarlyClose`.
 
+### The calendar agrees with SPY's prices on every day
+
+- **Seen:** 1 Jan 2027, the first build of `market_data.trading_days` on the server, over all days from 2005 to 2026.
+- **Detail:** no session without a price of SPY, and no price of SPY on a closed day. The table reaches from 2005 to 2035, with 250 to 253 sessions in each year and 5 early closes.
+- **Means:** the calendar can be taken for the sessions of the whole history. Both are the provider's word.
+
 ## News
+
+### A year has about 800,000 articles
+
+- **Seen:** 1 Jan 2027, on the server, all the news that had landed, from January 2026 on.
+- **Detail:** 798,770 rows in bronze and 798,651 articles in the model. Every month has some. 621,516 name a company of ours, and 7 have no text.
+- **Means:** about 22 in 100 get no security. Whether the others got the right one [was not looked at](silver.md#which-securities-an-article-gets).
 
 ### The whole market's news can be asked for without a ticker, by day
 
@@ -521,7 +558,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.
 - **A capture has a member's code once,** and no member has two codes at one moment.
 - **The newest capture is the best one.** No check tells when a later answer is worse than the one before.
-- **The provider's adjusted close of a member is above zero in every old row,** since ours starts from it there. In the rows of today's members none was missing or zero where it was looked at.
+- **The provider's adjusted close of a member is above zero in every old row,** since ours starts from it there. In the whole table of 1 Jan 2027 no adjusted close of ours was missing or zero, so none of these was either.
 - **A member's dividend is in USD,** and a day has one split at most.
 
 ## Not checked yet
@@ -534,9 +571,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **Economic events:** whether `date` is UTC [in summer too](#a-releases-date-names-no-time-zone); the values of `importance`, `status`, `category`, `unit` and `scale`, and
   whether the last two are texts; the unit of `updated_at`; how far back the provider goes; whether a release keeps its `id`
-  when it is moved or renamed; whether an answer of more than 1,000 rows is continued by `offset` as the provider's page
-  says, and in what order; what a request costs.
-- **Whether the calendar agrees with SPY's prices over the whole history.** [The check](silver.md#what-is-checked-4) has run on invented rows only. The first build on the server shows it.
+  when it is moved or renamed; in what order the pages of an answer come; what a request costs.
 - **How soon after the close a session's file is complete.**
 - **Whether splits and dividends agree with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). That no price was is [accepted](#flaws-that-the-owner-accepted).
 - **Whether the provider's own adjustment of the history is right.** Ours starts from it.

@@ -93,8 +93,10 @@ uv run --project core --env-file .env poros adjusted --since 2027-01-04         
 ```
 
 **The first line covers the whole seam between the history and the fresh rows.** The history was fetched on 29 and 30
-December 2026, and 15 December is 14 days before the first of these. It costs 1 call unit for each security: 39 had an event from 22
-December to 1 January, and those of the week before were not counted. No split was captured for 15 December, so one of that day would not be known.
+December 2026, and 15 December is 14 days before the first of these. It costs 1 call unit for each security. No split was captured for 15 December, so one of that day would not be known.
+
+**It was run on the server on 1 January 2027:** 80 securities, so 80 call units, in 20 minutes. It settled 59 events, and after the next build
+3 of the 62 securities in doubt were left. [Which and why](data-quality.md#the-comparison-left-three-securities-in-doubt) is in data quality, and what becomes of them is open.
 
 It takes each security of this table that had a split or dividend on that day or later, asks the provider for the
 security's own series, files the answer in [landing](landing.md#the-price-series-of-one-security), and holds ours against it. **Each
@@ -138,7 +140,10 @@ answer is a row written by hand, with a `held_since` later than every old row's 
 INSERT INTO reference.provider_adjustments VALUES (7, '2026-12-24', '2027-01-01 00:00:00', now());
 ```
 
-When it was not, nothing takes our event out yet. The command does not read such answers, so the other events in doubt of that security need theirs by hand too.
+**The same words need not mean that.** At the first run on the server they came for two securities, and of neither had the series left the event out: [one step was off by less than one
+part in a million, and one came a session early](data-quality.md#the-comparison-left-three-securities-in-doubt).
+
+When the dividend was not paid, nothing takes our event out yet. The command does not read such answers, so the other events in doubt of that security need theirs by hand too.
 
 ### Which rows are in it
 
@@ -283,9 +288,9 @@ on SPY or an index that it does not name.
 **Every article published before 30 December 2026 was matched the second, weaker way,** because the register began then. That
 is nearly all of 2026.
 
-**How many articles get no ID on real news is not known.** Of 2,400 invented articles of a day before the register, 36 in
-100 got none: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. That
-comes from the invented data, and is only something to hold the first real load against:
+**Of the real news of 2026, about 22 in 100 articles got no ID:** 621,516 of 798,651 have one, [as counted on the server](data-quality.md#a-year-has-about-800000-articles) on 1 January 2027. Whether each is the right one was not looked at. Of 2,400 invented articles of a day before the register, 36 in
+100 got none: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. To
+count again:
 
 ```sql
 SELECT countIf(empty(security_ids)) / count() FROM market_data.news;
@@ -527,7 +532,7 @@ benchmarks is loaded. **Each day that disagrees is printed** in the build's outp
 - **Why the older ones only warn:** nobody can put an old one right, and a build that failed for good on it would hide the
   fresh ones.
 - **A failed check does not take the table back:** as for every model, [it is already in place](dbt.md#what-a-reader-sees-during-a-build).
-- **On real data it has not run yet** ([data quality](data-quality.md#not-checked-yet)).
+- **On real data it found nothing:** at the first build on the server, on 1 January 2027, [every day from 2005 to 2026 agreed](data-quality.md#the-calendar-agrees-with-spys-prices-on-every-day).
 
 
 ## `market_data.price_gaps`
