@@ -80,7 +80,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ```
 
 3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 for the last 10
-   weekdays of three datasets, at 100 call units each, about 113 for today's state, at about 1 unit each, and about 20 for the news, at 5 each. The
+   weekdays of three datasets, at 100 call units each, about 114 for today's state, at about 1 unit each, and about 20 for the news, at 5 each. The
    history is only fetched when somebody starts [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
@@ -177,8 +177,8 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | --- | --- | --- |
 | File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
 | Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
-| Datasets | All seven | One: bars, unless the start names another |
-| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the three that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
+| Datasets | All eight | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the four that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
@@ -198,7 +198,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays, and of the last 10 calendar days for news. After a longer outage, the older sessions are a backfill's. What today's news were on the morning of a missed day can't be had again either. The symbol
-  list, the symbol changes and the ID mapping of a missed day stay missing: the provider only tells today's.
+  list, the symbol changes, the earnings calendar and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
@@ -351,12 +351,12 @@ The cap counts requests, and they do not cost the same:
 | | Requests | EODHD's call units |
 | --- | --- | --- |
 | Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
-| The symbol list and the symbol changes | 2 | About 1 each |
+| The symbol list, the symbol changes and the earnings calendar | 3 | About 1 each. The provider's page says 1 for the calendar, and no counter was read |
 | News of today so far | 1 or 2, and 10 at most | 5 each: 5 to 10, and 50 at most |
-| The ID mapping | 111 pages on 30 December 2026. 158 are left for it when the others take all of theirs | About 1 each |
+| The ID mapping | 111 pages on 30 December 2026. 157 are left for it when the others take all of theirs | About 1 each |
 | News of past days | 1 or 2 for yesterday. About 10 to 20 at a first start, for 10 days | 5 each: 5 to 10, and 50 to 100 at a first start |
-| **One usual run** | **About 120** | **About 430** |
-| **The run of a first start** | **About 165** | **About 3,220** |
+| **One usual run** | **About 121** | **About 431** |
+| **The run of a first start** | **About 166** | **About 3,220** |
 | **Any run** | **200 at most** | **About 3,400 at most, with a mapping of 111 pages** |
 
 - **When the mapping outgrows the cap,** it fails after its first page and says so, and the others still land.

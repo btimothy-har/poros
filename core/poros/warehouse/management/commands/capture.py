@@ -165,6 +165,11 @@ class Command(BaseCommand):
         """Return the size of the response."""
         name = f"{dataset.name} for {session}"
         page = self._fetch(dataset, dataset.params_for(session), name)
+        if dataset.rows_under is not None:
+            try:
+                eodhd.check_rows_under(page.content, dataset.rows_under)
+            except eodhd.EodhdError as error:
+                raise CommandError(f"{name}: {error}") from error
         capture = land(
             settings.ARCHIVE_DIR,
             dataset,

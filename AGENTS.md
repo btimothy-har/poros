@@ -25,7 +25,7 @@ This file gives the direction, the map and the rules for whoever changes the rep
 The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, `trade`, the
 engine in Rust, of which only [its joint with Django](references/joint.md) is built, and the
 stack that runs them on a server, `compose.yml` with `airflow` and `clickhouse`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, each day's symbol list, symbol changes and ID mapping, and the whole market's news of every calendar day. It catches up on the
+market's daily bars, splits and dividends, each day's symbol list, symbol changes, earnings calendar and ID mapping, and the whole market's news of every calendar day. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
 starts when what it reads was loaded. The register of security IDs is filled by a command, from the landed ID mapping.
