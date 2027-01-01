@@ -258,7 +258,7 @@ The answer is one object with `type`, `description`, `from`, `to` and `earnings`
 
 ### Who is who
 
-What real answers held on 30 December 2026. The register of security IDs reads `symbols` and `id-mapping` ([identity](identity.md#the-commands)). `symbols` and `symbol-changes` are also [loaded into ClickHouse](bronze.md#eodhd_rawsymbols), and of the changes the [news model](silver.md#how-an-article-is-tied-to-a-security) makes use.
+What real answers held on 30 December 2026. The register of security IDs reads `symbols` and `id-mapping` ([identity](identity.md#the-commands)). `symbols` and `symbol-changes` are also [loaded into ClickHouse](bronze.md#eodhd_rawsymbols), and of the changes the [news model](silver.md#which-securities-an-article-gets) makes use.
 
 | Dataset | Form | Fields |
 | --- | --- | --- |

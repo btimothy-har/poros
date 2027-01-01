@@ -2,9 +2,11 @@
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
+import textwrap
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -119,6 +121,18 @@ def seats_of(compose_file: str) -> tuple[list[str], list[str]]:
     return files.split(), [json.loads(line)["seat"] for line in listed.splitlines()]
 
 
+def news_commands() -> dict[str, str]:
+    """The commands under "News" of each seat's file in the repository, as its prompt has them."""
+    found = {}
+    for seat in ("researcher", "judge"):
+        text = Path(f"seats/{seat}.yaml").read_text()
+        part = re.search(r"^  ### News\n(.*?)^  ### ", text, re.DOTALL | re.MULTILINE)
+        blocks = re.findall(r"^  ```sh\n(.*?)^  ```$", part[1] if part else "", re.DOTALL | re.MULTILINE)
+        for what, block in zip(("a company's", "some days'", "a search"), blocks, strict=True):
+            found[f"the {seat}'s command for {what}"] = textwrap.dedent(block)
+    return found
+
+
 def there(name: str) -> bool:
     names = run("podman", "ps", "--all", "--format", "{{.Names}}")
     return name in names.splitlines()
@@ -154,10 +168,18 @@ clickhouse(
 clickhouse("INSERT INTO market_data.securities VALUES (1, 'AAA', 'Invented')")
 clickhouse("CREATE DATABASE reference")
 clickhouse(
-    "CREATE TABLE market_data.news (security_id Int64, published_at DateTime, title String)"
-    " ORDER BY (security_id, published_at)"
+    "CREATE TABLE market_data.news (article_id UInt64, published_at DateTime64(6, 'UTC'),"
+    " first_captured_at DateTime64(6, 'UTC'), title Nullable(String), content Nullable(String),"
+    " link Nullable(String), symbols Array(String), security_ids Array(Int64), tags Array(String),"
+    " sentiment_polarity Nullable(Decimal(38, 18)), sentiment_neg Nullable(Decimal(38, 18)),"
+    " sentiment_neu Nullable(Decimal(38, 18)), sentiment_pos Nullable(Decimal(38, 18)))"
+    " ORDER BY (published_at, article_id)"
 )
-clickhouse("INSERT INTO market_data.news VALUES (1, now(), 'Invented news')")
+# On a day that the commands of both seats' files ask for.
+clickhouse(
+    "INSERT INTO market_data.news (article_id, published_at, title, content, security_ids)"
+    " VALUES (1, '2026-12-29 12:00:00', 'Invented news', 'An invented interest rate.', [1])"
+)
 clickhouse("CREATE DATABASE eodhd_raw")
 clickhouse("CREATE TABLE eodhd_raw.news (title String) ORDER BY title")
 clickhouse("CREATE TABLE reference.securities (security_id Int64) ORDER BY security_id")
@@ -303,6 +325,20 @@ same(
         "more in the address": 403,
     },
 )
+# Each command of the seats' files, as it stands there, run as a script in a turn.
+commands = news_commands()
+for number, command in enumerate(commands.values()):
+    (STEADY / "permanent" / f"news-{number}.sh").write_text(command)
+asked = tell(*[f"run: bash /permanent/news-{number}.sh" for number in range(len(commands))])
+same("the turn that reads the news ended well", ended(asked), "ended")
+for what, answer in zip(commands, printed(asked), strict=True):
+    header, *rows = answer.splitlines()
+    wanted = {"published_at": "2026-12-29 12:00:00.000000", "article_id": "1"}
+    wanted |= {"security_ids": "[1]", "title": "Invented news"}
+    if "start" in header.split("\t"):
+        wanted["start"] = "An invented interest rate."
+    got = [dict(zip(header.split("\t"), row.split("\t"), strict=True)) for row in rows]
+    same(f"{what} gives the invented article", got, [wanted])
 looked_up = """SELECT source, units, capture, l.reason IS NULL FROM thinking_lookup l
                JOIN thinking_turn t ON t.id = turn_id ORDER BY l.id"""
 [manifest] = (ROOT / "archive" / "fundamentals" / "1").glob("*.manifest.json")

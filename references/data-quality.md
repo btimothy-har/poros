@@ -348,7 +348,7 @@ The samples named below:
 
 - **Means:** the provider's news keeps the ticker of the day it was published, mostly, and does not rewrite it to today's,
   as [its bars do](#a-renamed-company-is-under-todays-code-in-old-days-and-can-be-there-twice). So the model ties an
-  article [by the code at its own moment](silver.md#how-an-article-is-tied-to-a-security), and where the register did not
+  article [by the code at its own moment](silver.md#which-securities-an-article-gets), and where the register did not
   see that moment, an article can go to the wrong company.
 
 ### There is news in 2020, and next to none far back

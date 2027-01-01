@@ -94,30 +94,37 @@ SELECT code, name, universes FROM market_data.securities WHERE security_id = 7;
 
 ## `market_data.news`
 
-One row for each article and admitted security that it names: what a seat reads to know what was written about a company.
+One row for each article: what a seat reads to know what was written about a company, or on some days, or about a subject.
 The seat's and the engine's users may read it. Why it is like this is in decision
-[69](decisions/069-a-seat-reads-the-news-by-security.md).
+[71](decisions/071-the-news-has-one-row-for-each-article.md).
 
 ```sql
-SELECT published_at, title, content, link, tied_by
+-- A company's news
+SELECT published_at, title, link, substringUTF8(content, 1, 500)
 FROM market_data.news
-WHERE security_id = 7 AND published_at >= '2027-01-01'
-ORDER BY published_at DESC;
+WHERE has(security_ids, 7) AND published_at >= '2027-01-01'
+ORDER BY published_at DESC LIMIT 20;
+
+-- A search for a word or a phrase, in any case
+SELECT published_at, title, security_ids
+FROM market_data.news
+WHERE published_at >= '2027-01-01' AND (title ILIKE '%central bank%' OR content ILIKE '%central bank%')
+ORDER BY published_at DESC LIMIT 20;
 ```
 
 | Column | Type | Is |
 | --- | --- | --- |
-| `security_id` | `Int64` | [Poros's own number](identity.md) |
+| `article_id` | `UInt64` | The article |
 | `published_at` | `DateTime64(6, 'UTC')` | When the provider says the article was published |
 | `first_captured_at` | `DateTime64(6, 'UTC')` | When the first capture that held it arrived. **Nothing of the row was had before** |
-| `tied_by` | `String` | How the article got this security: [below](#how-an-article-is-tied-to-a-security) |
-| `article_id` | `UInt64` | The same for one article on each of its securities, so that it can be counted once |
 | `title`, `content`, `link` | `Nullable(String)` | As sent. `content` is the full text |
-| `symbols`, `tags` | `Array(String)` | The provider's codes that the article names, with their exchange, and its subjects |
+| `symbols` | `Array(String)` | The provider's codes that the article names, with their exchange |
+| `security_ids` | `Array(Int64)` | [Poros's own numbers](identity.md) for those of them that [could be matched](#which-securities-an-article-gets), each once. It can be empty |
+| `tags` | `Array(String)` | Its subjects |
 | `sentiment_polarity`, `_neg`, `_neu`, `_pos` | `Nullable(Decimal(38, 18))` | The provider's own, as sent. Null where it gave none |
 
-The table is sorted by `security_id` and `published_at`, so the news of one security over some days is read without reading the
-rest.
+The table is sorted by `published_at`, so a read of some days does not read the rest. What the reads cost is in
+[dbt](dbt.md#market_datanews). In `ILIKE`, `%` and `_` are wildcards, and an apostrophe in SQL is written twice.
 
 ### No replay without `first_captured_at`
 
@@ -126,8 +133,8 @@ when an article came out, and not that Poros had it. A seat that reads live need
 
 - **Most of 2026 was fetched on 1 January 2027,** months after it was published. With the filter, a replay of 2026 sees none
   of it. That is right: Poros did not have it then. What the provider changed in those months cannot be seen either.
-- **The other columns are as of the last build, not as of the article.** The tie is made from what the register, the bars and
-  the symbol changes say at the build.
+- **The other columns are as of the last build, not as of the article.** `security_ids` is made from what the register, the bars
+  and the symbol changes say at the build.
 
 ### One article once
 
@@ -139,26 +146,27 @@ Every day is captured twice, as today so far and once it is over, so most articl
 makes later is in [bronze](bronze.md#eodhd_rawnews) and not in what a seat reads. So is a ticker that it adds later. Whether
 it does either is [not checked](data-quality.md#not-checked-yet).
 
-### How an article is tied to a security
+### Which securities an article gets
 
-Only a code that ends in `.US` can be ours. **An article that names no admitted security has no row,** so news about the
-market as a whole, or about companies we do not know, cannot be read here. It is in bronze.
+Only a code that ends in `.US` can be ours. **The matching is best effort, and no column says how it went.** An article that
+names no admitted security, as news about the market as a whole does, has its row with `security_ids` empty. It is not put
+on SPY or an index that it does not name.
 
-| `tied_by` | When | How |
-| --- | --- | --- |
-| `code_at_publication` | It was published after the register first knew the code | By whoever held the code at that moment, as [the spine](spine.md#the-tables) has it. A gap in the register, as while a code is in doubt, ties it to nobody. This is the exact way |
-| `earlier_than_register` | It was published before | To the first holder that the register knows for the code, and only when that security has a bar under the code on or before the article's day in New York, and no landed [symbol change](bronze.md#eodhd_rawsymbol_changes) names the code. Without any landed change, nothing is tied this way |
+| A code of an article | Gets |
+| --- | --- |
+| Published after the register first knew the code | Whoever held the code at that moment, as [the spine](spine.md#the-tables) has it. A gap in the register, as while a code is in doubt, gives nobody. This is the exact way |
+| Published before | The first holder that the register knows for the code, and only when that security has a bar under the code on or before the article's day in New York, and no landed [symbol change](bronze.md#eodhd_rawsymbol_changes) names the code. Without any landed change, nobody |
 
-**How many that is on real news is not known.** Of 2,400 invented articles of a day before the register, 36 in 100 had no
-row: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. That comes from
-the invented data, and is only something to hold the first real load against:
+**Every article published before 30 December 2026 was matched the second, weaker way,** because the register began then. That
+is nearly all of 2026.
+
+**How many articles get no ID on real news is not known.** Of 2,400 invented articles of a day before the register, 36 in
+100 got none: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. That
+comes from the invented data, and is only something to hold the first real load against:
 
 ```sql
-SELECT 1 - (SELECT uniqExact(article_id) FROM market_data.news) / (SELECT uniqExact(link) FROM eodhd_raw.news);
+SELECT countIf(empty(security_ids)) / count() FROM market_data.news;
 ```
-
-**The register began on about 30 December 2026,** so nearly all of 2026 is tied the second way, which is not exact. To leave
-those rows out, filter on `tied_by = 'code_at_publication'`.
 
 - **It can put an article on the wrong company.** The provider's news mostly keeps the ticker of the day it was published
   ([what was seen](data-quality.md#news-mostly-keeps-the-ticker-of-its-day)). A company that took a ticker over by a rename
@@ -166,7 +174,7 @@ those rows out, filter on `tied_by = 'code_at_publication'`.
   codes. So an article about the ticker's earlier holder goes to it. Seen: of 28 articles that named the old ticker of a
   change or its new one before the change was effective, 3 named the new one. Some of those may be about the coming change
   itself. The sample is small and of forty days.
-- **A renamed company's articles from before its rename are tied to nobody.** They are under its old ticker, which the
+- **A renamed company's articles from before its rename do not get its ID.** They are under its old ticker, which the
   symbol change names.
 - **A ticker that a new listing took over is safe:** the new company has no bar before it was listed.
 
@@ -174,6 +182,6 @@ those rows out, filter on `tied_by = 'code_at_publication'`.
 
 | Check | Says |
 | --- | --- |
-| `no_article_is_twice_for_a_security` | No security has two rows of one `article_id` |
-| `news_security_id_is_there` | The ID is there and is not 0 |
+| `no_article_is_twice` | No `article_id` has two rows |
+| `no_security_id_is_zero`, `no_security_id_is_twice_in_a_row` | No ID of `security_ids` is 0, or there twice |
 | `published_at_is_there`, `first_captured_at_is_there` | Neither moment is empty. A row of bronze without a moment of publication is left out |

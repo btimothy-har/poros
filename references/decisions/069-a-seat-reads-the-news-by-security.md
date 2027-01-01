@@ -2,9 +2,13 @@
 status: active
 areas: [dbt, core/poros/warehouse/raw, airflow]
 amends: [54]
+amended_by: [71]
 ---
 
 ## 69. A seat reads the news by security, in one model
+
+**Since [71](071-the-news-has-one-row-for-each-article.md) the model has one row for each article,** with the IDs it could match,
+none left out and no `tied_by`. What is said here of loading, of the first capture and of older articles' matching holds.
 
 Settled on 1 January 2027. The owner settled that news is an input of research, not something to trade on by itself, that
 the full text is stored, that the whole market's news is landed and only what a seat reads is modelled, and that a seat finds

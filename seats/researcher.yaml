@@ -102,6 +102,52 @@ prompt: |
   curl -s "$POROS_CLICKHOUSE_URL" --data-binary "WITH (SELECT min(date) FROM (SELECT DISTINCT date FROM market_data.daily_prices ORDER BY date DESC LIMIT 6)) AS since SELECT p.security_id AS security_id, s.code AS code, s.name AS name, round(toFloat64(argMax(p.adjusted_close, p.date)) / toFloat64(argMin(p.adjusted_close, p.date)) - 1, 4) AS change FROM market_data.daily_prices AS p INNER JOIN market_data.securities AS s ON s.security_id = p.security_id WHERE p.date >= since AND has(s.universes, 'sp-500') GROUP BY security_id, code, name ORDER BY abs(change) DESC LIMIT 20 FORMAT TSVWithNames"
   ```
 
+  ### News
+
+  `market_data.news` has one row for each article: `article_id`, `published_at` (in UTC), `title`, `content` (the full
+  text), `link`, `symbols` (the codes that the source names) and `security_ids` (our numbers for those we could match).
+  `security_ids` is empty for news of the market or the economy, and for companies that we could not match. The match
+  is best effort, and for an article from before 30 December 2026 it can be the wrong company.
+
+  A text can be very long, so cut it yourself, as here with `substringUTF8`, and ask for a longer piece of one article
+  by its `article_id` when you need it. A line break in a text is written as `\n`, so each article is one line. Only
+  the header line means that nothing was found.
+
+  A company's news, the newest first:
+
+  ```sh
+  curl -s "$POROS_CLICKHOUSE_URL" --data-binary @- <<'END'
+  SELECT published_at, article_id, security_ids, title, substringUTF8(content, 1, 500) AS start
+  FROM market_data.news
+  WHERE has(security_ids, 1) AND published_at >= '2026-12-25'
+  ORDER BY published_at DESC LIMIT 20 FORMAT TSVWithNames
+  END
+  ```
+
+  The news of some days, whatever it names:
+
+  ```sh
+  curl -s "$POROS_CLICKHOUSE_URL" --data-binary @- <<'END'
+  SELECT published_at, article_id, security_ids, title
+  FROM market_data.news
+  WHERE published_at >= '2026-12-25'
+  ORDER BY published_at DESC LIMIT 100 FORMAT TSVWithNames
+  END
+  ```
+
+  A search of titles and texts for a word or a phrase, in any case, within some days. In it `%` and `_` stand for any
+  text and any character, and an apostrophe is written twice:
+
+  ```sh
+  curl -s "$POROS_CLICKHOUSE_URL" --data-binary @- <<'END'
+  SELECT published_at, article_id, security_ids, title, substringUTF8(content, 1, 500) AS start
+  FROM market_data.news
+  WHERE published_at >= '2026-12-25'
+    AND (title ILIKE '%interest rate%' OR content ILIKE '%interest rate%')
+  ORDER BY published_at DESC LIMIT 20 FORMAT TSVWithNames
+  END
+  ```
+
   ### A company's fundamentals
 
   Statements, ratios, the profile and more, as the provider has them **today**: a past period shows what is said of

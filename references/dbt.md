@@ -86,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, and `market_data.news` one for each article and security that it names. What is in them and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, and `market_data.news` one for each article, with the securities that it names. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -157,33 +157,43 @@ The model reads one list and not all of them, so its build does not grow with th
 
 ### `market_data.news`
 
-Measured on 1 January 2027 on the same Mac, with a year of invented articles as large in landing as a real year's: 876,000
-articles in 365 captures, 2,400 a day, 1.40 GB of files. Of 5,749 admitted securities an article named none (30 in 100),
-one (45), two (15), three (7) or eight (3).
+Measured on 1 January 2027 on the same Mac, with a year of invented articles of about the size of real ones: 401,500
+articles with their full texts, 1,100 a day, 0.64 GB of files. Of 5,749 admitted securities an article named none, one,
+two, three or eight, and 3 in 100 also named one company that was written of far more than the rest.
 
-| Step | Took |
+| Building | Took |
 | --- | --- |
-| The first load of the 365 captures | 221 s, and 0.2 GB of the loader's memory |
-| A day's load: yesterday whole and today so far, 3,000 articles | 1.1 s |
-| `dbt build --select news`, over 50 million bars | 22 s, and 1.34 GiB of ClickHouse's memory |
+| `dbt build --select news`, over 50 million bars | 9.5 s, and 0.72 GiB of ClickHouse's memory |
+| `eodhd_raw.news`, and `market_data.news`, on disk, in ZSTD(3) | About 0.55 GiB each |
 
-| On disk | Rows | Size |
-| --- | --- | --- |
-| `eodhd_raw.news`, its long texts in ZSTD(3) | 876,000 | 1.18 GiB, of 3.96 GiB uncompressed |
-| `market_data.news`, in ZSTD(3) | 976,121 | 1.32 GiB, of 4.47 GiB |
+**The three reads,** as the user `sandbox` is limited: its profile `readonly`, and nothing else. The caches of marks and
+of uncompressed blocks were emptied before each.
 
-- **The bars are not what costs.** With one day of news older than the register and 217 million bars, about the server's
-  number, the build's query took 0.6 s, read 1.13 GiB and used 107 MiB: the guard that looks for each security's first bar
-  reads three columns of all of them.
-- **It takes about 3.8 GiB for a year while the model is built,** since the old table is there beside the new one, and
-  ClickHouse keeps it for 8 minutes after the swap. Both grow with each year of news, by about 2.5 GiB for the two at rest.
-  Today so far adds a second capture of most articles to bronze each day, which this year of one capture a day leaves out.
+| Read | 7 days | 30 days | 365 days |
+| --- | --- | --- | --- |
+| A company that is much written of, its last 20 articles with 500 characters of each | 23 ms, 18 MiB | 10 ms, 18 MiB | 14 ms, 18 MiB |
+| An ordinary company, the same | 10 ms, 18 MiB | 20 ms, 35 MiB | 32 ms, 90 MiB |
+| The newest 100 articles of the span, moments, IDs and titles | 1 ms, 5 MiB | 2 ms, 5 MiB | 2 ms, 6 MiB |
+| A search for a phrase that is there, titles and texts | 31 ms, 20 MiB | 106 ms, 37 MiB | 257 ms, 175 MiB |
+| A search for a word that is nowhere, so that every text of the span is read | 27 ms, 20 MiB | 101 ms, 20 MiB | 744 ms, 72 MiB |
+
+- **The table is sorted by the moment of publication,** so each read is of its span of days, from the newest back, and
+  stops when it has enough. A company's news needs no order by company at this size.
+- **Search is `ILIKE` on the title and the text, with no index.** A search of a whole year that finds nothing reads 1.7 GiB
+  of text in under a second. The server's ClickHouse has a text index: with one over both, a word that is nowhere took 4 ms
+  in place of 744 ms, for 0.12 GiB more on disk. It finds whole words, which `ILIKE` does not ask for.
+- **Against the server:** its ClickHouse has no memory limit of its own in `compose.yml`, so it takes up to 0.9 of the
+  machine's 16 GB ([decision 9](decisions/009-a-server-of-its-own-in-singapore.md)), which the rest of the stack shares. The build's 0.72 GiB is under a tenth of the machine, and its 9.5 s
+  are far from the 600 s that dbt gives a query. A Mac cannot say how fast the server is.
+- **The first real build on the server is the one to look at,** with [the query above](#how-long-a-build-takes). The old
+  table is there beside the new one while the model is built, and ClickHouse keeps it for 8 minutes after the swap. Builds
+  that follow each other within that time each leave a copy of the model behind.
 - **The build grows with all the news ever loaded,** since the model is built whole.
-- **The first real build on the server is the one to look at,** with [the query above](#how-long-a-build-takes). Builds
-  that follow each other within 8 minutes each leave a copy of the model behind for that long.
+- **The loader was measured on a heavier year,** 876,000 articles in 1.40 GB of files: 221 s for the first load, with 0.2 GB
+  of the loader's memory, and 1.1 s for a day's load.
 
-**Why the model's query has settings.** Without them ClickHouse joined the texts the other way round, and the build took
-4.5 GiB of memory with ZSTD(3). With the default compression the table took 2.25 GiB on disk.
+**Why the model's query has settings.** Left to itself ClickHouse may hold the texts in memory for the join, and not the
+narrow rows with the IDs. With the model's first shape that took 4.5 GiB for the heavier year.
 
 ## What is fixed, and where it comes from
 
