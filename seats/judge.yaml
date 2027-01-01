@@ -1,4 +1,4 @@
-model: sonnet
+model: opus
 effort: high
 resume: false
 wakes_on: [claim]
