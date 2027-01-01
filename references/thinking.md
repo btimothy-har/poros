@@ -16,7 +16,7 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 
 ## A seat
 
-A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [64](decisions/064-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
+A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [65](decisions/065-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
 a seat.** The file has these four values and no others:
 
 ```yaml
