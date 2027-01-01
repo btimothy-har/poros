@@ -130,6 +130,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 67. [What wakes a seat is in its file, and the waker finds it in the stores](067-what-wakes-a-seat-is-in-its-file.md): `core/poros/thinking`, `seats`, `clickhouse`
 - 68. [The pages are read-only, behind a login, and a service of their own](068-the-pages-are-read-only-and-behind-a-login.md): `core/poros/thinking`, `core/poros/project`
 - 69. [A seat reads the news by security, in one model](069-a-seat-reads-the-news-by-security.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
+- 75. [The economic releases are captured, and one model says what is released when](075-one-model-says-what-is-released-when.md): `dbt`, `core/poros/warehouse/capture`, `core/poros/warehouse/raw`, `airflow`
 - 71. [The news has one row for each article, and a search by word](071-the-news-has-one-row-for-each-article.md): `dbt`, `seats`
 - 73. [One model says when each of our companies reports](073-one-model-says-when-our-companies-report.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 

@@ -223,6 +223,9 @@ def everything() -> dict[str, object]:
                 "SELECT security_id, report_date FROM market_data.earnings_reports"
             ),
             "read the register's copy": query("SELECT * FROM reference.securities"),
+            "read the releases": query(
+                "SELECT name, importance FROM market_data.economic_releases"
+            ),
             "write": query("INSERT INTO market_data.daily_prices VALUES (2)"),
             "create": query("CREATE TABLE market_data.new (a Int8) ORDER BY a"),
             "drop": query("DROP TABLE market_data.daily_prices"),

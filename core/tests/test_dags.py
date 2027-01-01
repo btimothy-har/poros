@@ -149,6 +149,8 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
     assert dags["market_data.earnings_reports"].options["schedule"] == [
         "eodhd_raw.earnings_calendar"
     ]
+    releases = dags["market_data.economic_releases"].options["schedule"]
+    assert releases == ["eodhd_raw.economic_events"]
 
 
 def test_news_that_is_refused_holds_back_nothing_and_its_model_is_still_built(

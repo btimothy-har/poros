@@ -1,7 +1,7 @@
 # Silver
 
 Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
-database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has four tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews) and [`earnings_reports`](#market_dataearnings_reports).
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has five tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports) and [`economic_releases`](#market_dataeconomic_releases).
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
@@ -245,3 +245,85 @@ before the moment that is replayed, and of those the newest.
 | `report_security_id_is_there` | The ID is there and is not 0 |
 | `no_report_day_is_before_1970` | There is a report day, after 1 January 1970 |
 | `report_first_captured_at_is_there`, `report_day_since_is_there`, `last_captured_at_is_there` | No moment is empty |
+
+## `market_data.economic_releases`
+
+One row for each release of the United States' economic events: what a seat reads to know that a figure such as inflation
+or payrolls is due on a day, and what it was. **Every release is there,** weekly export sales and bill auctions too. The
+seat's and the engine's users may read it. Why it is like this is in decision
+[75](decisions/075-one-model-says-what-is-released-when.md).
+
+```sql
+-- What is due in the next 7 days. Filter by `importance` with the values that it has
+SELECT release_at, name, comparison, period, importance, estimate, previous, unit, scale
+FROM market_data.economic_releases
+WHERE release_at >= now() AND release_at < now() + INTERVAL 7 DAY
+ORDER BY release_at, name;
+
+-- What a named release was on a day in New York
+SELECT release_at, comparison, period, estimate, previous, actual, unit, scale, actual_since
+FROM market_data.economic_releases
+WHERE name = 'Invented Index' AND toDate(release_at, 'America/New_York') = '2027-01-13';
+```
+
+A name is not one release: the same one can come out for a monthly and a yearly `comparison`.
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `release_id` | `String` | The provider's key of the release |
+| `name` | `Nullable(String)` | The release's name, the provider's `type` |
+| `category`, `importance` | `LowCardinality(Nullable(String))` | As sent. Their values have [not been looked at](data-quality.md#not-checked-yet) |
+| `period`, `comparison` | `Nullable(String)` | As sent, such as `Dec 2026` and `mom` |
+| `release_at` | `Nullable(DateTime64(6, 'UTC'))` | When it is due or came out, [on an assumption](#the-time-zone-is-assumed) |
+| `estimate`, `previous`, `previous_revised_from`, `actual` | `Nullable(Decimal(38, 18))` | The provider's numbers as sent. `actual` is null until the calendar has it |
+| `unit`, `scale` | `LowCardinality(Nullable(String))` | As sent |
+| `first_captured_at` | `DateTime64(6, 'UTC')` | When the first capture that held the release arrived |
+| `has_actual_since` | `Nullable(DateTime64(6, 'UTC'))` | When the first capture arrived of those that have had an actual without a gap. Null without an actual |
+| `actual_since` | `Nullable(DateTime64(6, 'UTC'))` | When the first capture arrived of those that have had **the present** actual. Later than `has_actual_since` when the figure was corrected |
+| `last_captured_at` | `DateTime64(6, 'UTC')` | When the newest capture that held the release arrived |
+
+**A figure was known from `actual_since`,** and not from `release_at`: the capture runs once a day, so a figure is here up
+to a day after it came out.
+
+### The time zone is assumed
+
+The provider writes a day and a time, and [names no zone](data-quality.md#a-releases-date-names-no-time-zone). **The model
+takes it to be UTC,** in one place: `provider_zone` at the top of `dbt/models/economic_releases.sql`.
+
+**To see whether that holds,** take a release from the first real capture whose hour is public, such as the consumer price
+index, which comes out at 08:30 in New York:
+
+```sql
+SELECT name, release_at, toTimeZone(release_at, 'America/New_York')
+FROM market_data.economic_releases WHERE name ILIKE '%consumer price%' OR name ILIKE '%CPI%';
+```
+
+08:30 in the last column means that the assumption holds. 13:30 or 12:30 there means that the provider writes New York's
+time, and another hour that it writes something else. Then change `provider_zone` and rebuild: bronze has what was written.
+
+### What is known now, and no more
+
+**No replay may read this table.** A replay reads
+[`eodhd_raw.economic_events`](bronze.md#eodhd_raweconomic_events) by capture: the rows with `arrived_at` at or before the
+moment that is replayed, and of those the newest of each `id`.
+
+### Which rows are in it
+
+- **One for each `id` that any capture held.** A row without an `id` is left out. One without a day and time that could be
+  read is kept, with no `release_at`.
+- **Each value is the newest capture's,** also when that one has none where an older one had it.
+- **An `id` twice in one capture is one row,** the one with the higher `updated_at`.
+- **A release that newer captures no longer hold keeps its row.** The [capture](landing.md#economic-events) starts 30 days
+  back, so every past release drops out of it.
+- **When an `id` changes its name or its day,** the row takes the new ones, and only bronze has the old. **When the provider
+  gives a moved or renamed release a new `id`,** there are two rows, and the old one stays with a `last_captured_at` that
+  grows old. Which of the two the provider does is [not known](data-quality.md#not-checked-yet).
+- **Every build starts from nothing,** from every capture in bronze.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `one_row_for_each_release` | No `id` has two rows |
+| `release_first_captured_at_is_there`, `release_last_captured_at_is_there` | No such moment is empty |
+| `has_actual_since_is_there_with_an_actual`, `actual_since_is_there_with_an_actual` | A row with an actual says since when |

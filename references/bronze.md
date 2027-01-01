@@ -219,7 +219,8 @@ The answer's `type`, `description`, `from` and `to` say what was asked for, and 
 ### `eodhd_raw.economic_events`
 
 **Every row of every capture,** so one release is there once for each capture that holds it, as the provider had it then.
-A replay reads this table by `arrived_at`. It has `requested_at` after the capture's two columns, as `news` has.
+A replay reads this table by `arrived_at`, and a reader who wants what is known now takes
+[`market_data.economic_releases`](silver.md#market_dataeconomic_releases). It has `requested_at` after the capture's two columns, as `news` has.
 
 | Column | Type | Holds |
 | --- | --- | --- |

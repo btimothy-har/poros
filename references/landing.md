@@ -263,7 +263,8 @@ The releases of figures for the United States, such as prices or payrolls: what 
 `id`, `type` (the release's name), `category`, `importance`, `status`, `country`, `date`, `period`, `comparison`,
 `actual`, `estimate`, `previous`, `previous_revised_from`, `change`, `change_percentage`, `unit`, `scale` and
 `updated_at`. The numbers are JSON numbers. [What was seen](data-quality.md#economic-events) of them. It is
-[loaded into ClickHouse](bronze.md#eodhd_raweconomic_events).
+[loaded into ClickHouse](bronze.md#eodhd_raweconomic_events), and
+[a model](silver.md#market_dataeconomic_releases) says what is released when.
 
 **The window is 30 days back and 60 ahead.**
 

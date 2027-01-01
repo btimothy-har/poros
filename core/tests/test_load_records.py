@@ -202,7 +202,11 @@ def daily(
             assert name in failing
         if name == "observe":  # Somebody has put the files right.
             (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").unlink(missing_ok=True)
-    for model in ("daily_prices", "securities", "news", "earnings_reports") if built else ():
+    for model in (
+        ("daily_prices", "securities", "news", "earnings_reports", "economic_releases")
+        if built
+        else ()
+    ):
         fails = "build" in failing and model == "daily_prices"
         settings.CLICKHOUSE = {**clickhouse, "port": 1 if fails else clickhouse["port"]}
         assert (build(model) != 0) == fails
@@ -214,17 +218,17 @@ def daily(
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(5, 4, 4)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(5, 4, 4)], id="only the observe failed"),
-        pytest.param(["admit"], "daily", "prod", 1, [(5, 4, 4)], id="only the admission failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(5, 4, 4)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(5, 4, 4)], id="only the load failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(5, 5, 5)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(5, 5, 5)], id="only the observe failed"),
+        pytest.param(["admit"], "daily", "prod", 1, [(5, 5, 5)], id="only the admission failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(5, 5, 5)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(5, 5, 5)], id="only the load failed"),
         pytest.param(
-            ["load_symbols"], "daily", "prod", 1, [(5, 4, 4)], id="only the lists' load failed"
+            ["load_symbols"], "daily", "prod", 1, [(5, 5, 5)], id="only the lists' load failed"
         ),
         pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(6, 3, 4)], id="only one build failed"),
-        pytest.param([], "backfill", "prod", 1, [(0, 4, 4)], id="another job"),
+        pytest.param(["build"], "daily", "prod", 1, [(6, 4, 5)], id="only one build failed"),
+        pytest.param([], "backfill", "prod", 1, [(0, 5, 5)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
 )
@@ -261,7 +265,7 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
 @pytest.mark.parametrize(
     ("built", "found"),
     [
-        pytest.param([], [(6, 4, 5)], id="its DAG never ran"),
+        pytest.param([], [(6, 5, 6)], id="its DAG never ran"),
         pytest.param(["added"], [], id="both were built"),
     ],
 )
@@ -280,7 +284,14 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
     (project / "models" / "added.sql").write_text("SELECT 1 AS one")
     settings.LOGFIRE_ENVIRONMENT = "prod"
     daily(provider, settings, build, "daily", built=False)
-    for model in ["daily_prices", "securities", "news", "earnings_reports", *built]:
+    for model in [
+        "daily_prices",
+        "securities",
+        "news",
+        "earnings_reports",
+        "economic_releases",
+        *built,
+    ]:
         assert reported_build(monkeypatch, tmp_path, settings, model, project) == 0
     assert alert("No good daily run in 26 hours", 1) == found
 
