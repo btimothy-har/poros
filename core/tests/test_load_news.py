@@ -128,6 +128,17 @@ def test_a_page_that_is_refused_is_named_and_keeps_out_its_capture_and_no_other(
     assert rows(clickhouse, "title") == [("Three",)]
 
 
+def test_a_capture_of_news_as_one_response_is_refused_and_says_why(
+    archive: Path, clickhouse: Client, capsys: pytest.CaptureFixture[str]
+) -> None:
+    times = {"requested_at": MORNING, "arrived_at": MORNING}
+    bad = land(archive, DATASETS["news"], MONDAY, params={}, content=b"[]", **times)
+    with pytest.raises(CommandError, match=bad.manifest.name):
+        call_command("load", "news")
+    assert f"{bad.manifest} is of one response" in capsys.readouterr().err
+    assert rows(clickhouse, "title") == []
+
+
 def test_a_page_that_is_damaged_or_gone_is_named(
     archive: Path, clickhouse: Client, capsys: pytest.CaptureFixture[str]
 ) -> None:

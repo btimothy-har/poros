@@ -277,7 +277,9 @@ def _answer(capture: Capture, *, paged: bool) -> list[tuple[Path, list[Any]]]:
     and each object as its pairs. One bad page of many refuses the whole capture."""
     try:
         if paged:
-            responses = list(zip(page_files(capture), load_pages(capture), strict=True))
+            # First, because it says so itself when the capture is of one response.
+            contents = load_pages(capture)
+            responses = list(zip(page_files(capture), contents, strict=True))
         else:
             responses = [(capture.response, load(capture))]
     except LandingError as error:
