@@ -358,8 +358,14 @@ same("the slow turn ended well", ended(slow), "ended")
 
 stubborn = tell("ignore the interrupt", "run: sleep 60")
 after = tell("Another")
-late = "failed: it ran past its limit of 12 seconds"
-same("a turn that does not end when asked is removed", ended(stubborn), late)
+limit = int(ENV["POROS_WAKER_TURN_SECONDS"])
+late = f"failed: it ran past its limit of {limit} seconds"
+seconds = "round(max(extract(epoch FROM ended_at - started_at)), 1) FROM thinking_turn"
+reason = ended(stubborn)
+took = float(sql(f"SELECT {seconds} WHERE update_id = {stubborn}"))
+# The waker removes it 10 s past the limit. Podman would too, 20 s past, and the reason is the same.
+removed = [reason, took < limit + 20]
+same("a turn that does not end when asked is removed", removed, [late, True])
 same("the next update still gets its turn", ended(after), "ended")
 until("the container to go", lambda: not there("poros-sandbox"), seconds=5)
 print("ok: no container of a turn is left")
@@ -449,6 +455,8 @@ same("nor a pass", [value in stored for value in passes], [False, False])
 logs = run("sh", "-c", f"podman logs {WAKER} 2>&1; podman logs poros-server_gate_1 2>&1")
 same("nor in the logs of the waker and the gate", secrets_in([logs]), set())
 same("nor a pass or a prompt", [t for t in (*passes, "You are") if t in logs], [])
+longest = sql(f"SELECT {seconds} WHERE update_id <> {stubborn}")
+print(f"the longest turn that was to end took {longest} s, and the stuck one {took} s, of {limit} s")
 if failures:
     sys.exit(f"FAILED: {failures} of the checks above")
 print(
