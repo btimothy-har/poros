@@ -20,5 +20,6 @@ trap clean EXIT
 # The volume, because podman's own layers cannot lie on another podman's.
 "${podman[@]}" run --detach --name $name --privileged --systemd=always --pids-limit=-1 \
   --volume $name:/home --volume "$PWD:/repository:ro" --volume "$old:/old:ro" localhost/$name >/dev/null
-"${podman[@]}" exec $name sh -c 'until systemctl is-active --quiet systemd-logind; do sleep 1; done'
+"${podman[@]}" exec $name sh -c 'for _ in $(seq 30); do systemctl is-active --quiet systemd-logind && exit; sleep 1; done
+  echo "FAILED: the machine has no login service"; journalctl --no-pager -n 40; exit 1'
 "${podman[@]}" exec $name bash /repository/systemd/tests/prove.sh /old
