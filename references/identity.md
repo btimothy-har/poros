@@ -44,6 +44,8 @@ resolve("NEWX", arrived_at)  # 7, or None
 
 `resolve` returns the security that holds the code at that moment, and None when there is none. **It also returns None while the code is in doubt:** at a moment when a flag stood on the security that no person has closed ([flags](#flags)). It never reaches back before the moment from which a security holds its code.
 
+`code_of(7, moment)` asks the other way round: the code that a security held at that moment, or None, also while it is in doubt. A seat's [lookup](thinking.md#looking-up-a-company) uses it.
+
 **A reader in ClickHouse joins to [the spine](spine.md#the-query),** a daily copy in which the moments in doubt are cut out already.
 
 **A reader in Postgres has to resolve in the same way,** flags included:

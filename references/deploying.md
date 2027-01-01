@@ -125,6 +125,7 @@ socket on itself, and lets the containers start again after a reboot.
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
 | How many days `daily` looks after, weekdays or for news calendar days, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
+| `POROS_LOOKUP_UNITS_A_DAY` | Nowhere yet, and nothing needs it until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |

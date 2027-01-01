@@ -15,10 +15,11 @@ from datetime import UTC, date, datetime
 from importlib.metadata import version
 from pathlib import Path
 
-from poros.warehouse.capture.datasets import Dataset
+from poros.warehouse.capture.datasets import Dataset, SecurityDataset
 
 MANIFEST_VERSION = 1
 PAGED_MANIFEST_VERSION = 2
+SECURITY_MANIFEST_VERSION = 3
 
 _RESPONSE = ".response.gz"
 _MANIFEST = ".manifest.json"
@@ -38,6 +39,16 @@ class Capture:
     """
 
     session: date
+    arrived_at: datetime
+    response: Path
+    manifest: Path
+
+
+@dataclass(frozen=True)
+class SecurityCapture:
+    """One landed answer about one security, as its path alone describes it."""
+
+    security_id: int
     arrived_at: datetime
     response: Path
     manifest: Path
@@ -70,6 +81,38 @@ def land(
         "poros_version": version("poros"),
         "dataset": dataset.name,
         "request": {"provider": dataset.provider, "path": dataset.path, "params": dict(params)},
+        "requested_at": requested_at.strftime(_MANIFEST_TIME),
+        "arrived_at": arrived_at.strftime(_MANIFEST_TIME),
+        **_fingerprint(content),
+    }
+    _write_new(capture.response, gzip.compress(content))
+    _write_manifest(capture, manifest)
+    return capture
+
+
+def land_security(
+    archive_dir: Path,
+    dataset: SecurityDataset,
+    security_id: int,
+    *,
+    code: str,
+    requested_at: datetime,
+    arrived_at: datetime,
+    content: bytes,
+) -> SecurityCapture:
+    """Write an answer about one security as `land` does, in the security's own folder."""
+    folder = archive_dir / dataset.name / str(security_id)
+    capture = SecurityCapture(security_id, arrived_at, *_new_files(folder, arrived_at))
+    manifest = {
+        "manifest_version": SECURITY_MANIFEST_VERSION,
+        "poros_version": version("poros"),
+        "dataset": dataset.name,
+        "security_id": security_id,
+        "request": {
+            "provider": dataset.provider,
+            "path": dataset.path_for(code),
+            "params": dict(dataset.params),
+        },
         "requested_at": requested_at.strftime(_MANIFEST_TIME),
         "arrived_at": arrived_at.strftime(_MANIFEST_TIME),
         **_fingerprint(content),
@@ -128,13 +171,32 @@ def captures(archive_dir: Path, dataset: Dataset) -> list[Capture]:
     return sorted(found, key=lambda capture: (capture.arrived_at, capture.session))
 
 
+def security_captures(
+    archive_dir: Path, dataset: SecurityDataset, security_id: int
+) -> list[SecurityCapture]:
+    """List the captures of one security as `captures` does, oldest first."""
+    found = []
+    for manifest in (archive_dir / dataset.name / str(security_id)).glob(f"*{_MANIFEST}"):
+        name = manifest.name.removesuffix(_MANIFEST)
+        arrived_at = datetime.strptime(name, _NAME_TIME).replace(tzinfo=UTC)
+        response = manifest.with_name(f"{name}{_RESPONSE}")
+        found.append(SecurityCapture(security_id, arrived_at, response, manifest))
+    return sorted(found, key=lambda capture: capture.arrived_at)
+
+
+def requested_path(capture: SecurityCapture) -> str:
+    """Return the path that was asked for, which has the provider's code of that moment."""
+    path: str = json.loads(capture.manifest.read_bytes())["request"]["path"]
+    return path
+
+
 def requested_at(capture: Capture) -> datetime:
     """Return when the capture's first request was made, which its manifest alone says."""
     manifest = json.loads(capture.manifest.read_bytes())
     return datetime.strptime(manifest["requested_at"], _MANIFEST_TIME).replace(tzinfo=UTC)
 
 
-def load(capture: Capture) -> bytes:
+def load(capture: Capture | SecurityCapture) -> bytes:
     """Return the response's bytes, after checking them against the manifest's hash."""
     manifest = json.loads(capture.manifest.read_bytes())
     if "pages" in manifest:
@@ -158,11 +220,14 @@ def _new_capture(
 ) -> Capture:
     """Make the folder of a capture, and name its files."""
     folder = archive_dir / dataset.name / session.isoformat()
+    return Capture(session, arrived_at, *_new_files(folder, arrived_at))
+
+
+def _new_files(folder: Path, arrived_at: datetime) -> tuple[Path, Path]:
+    """Make the folder, and name the response and the manifest."""
     folder.mkdir(parents=True, exist_ok=True)
     name = arrived_at.strftime(_NAME_TIME)
-    return Capture(
-        session, arrived_at, folder / f"{name}{_RESPONSE}", folder / f"{name}{_MANIFEST}"
-    )
+    return folder / f"{name}{_RESPONSE}", folder / f"{name}{_MANIFEST}"
 
 
 def _fingerprint(content: bytes) -> dict[str, str | int]:
@@ -172,7 +237,7 @@ def _fingerprint(content: bytes) -> dict[str, str | int]:
     }
 
 
-def _write_manifest(capture: Capture, manifest: Mapping[str, object]) -> None:
+def _write_manifest(capture: Capture | SecurityCapture, manifest: Mapping[str, object]) -> None:
     _write_new(capture.manifest, (json.dumps(manifest, indent=2) + "\n").encode())
 
 
@@ -198,7 +263,7 @@ def _write_new(path: Path, data: bytes) -> None:
         os.link(temporary, path)
     finally:
         temporary.unlink(missing_ok=True)
-    # The new names have to survive a power cut too: the file's, its session's and its dataset's.
+    # The new names have to survive a power cut too: the file's, its folder's and its dataset's.
     for folder in path.parents[:3]:
         descriptor = os.open(folder, os.O_RDONLY)
         try:

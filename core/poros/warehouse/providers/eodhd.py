@@ -18,11 +18,16 @@ class EodhdError(Exception):
     """EODHD's answer cannot be used. The message holds no address, key or provider text."""
 
 
+class NotFoundError(EodhdError):
+    """EODHD does not know what was asked for."""
+
+
 def fetch(path: str, params: Mapping[str, str], *, base_url: str, api_key: str) -> bytes:
     """Return the body of EODHD's answer, without HTTP's own transfer compression.
 
     A body that holds the key is refused, because whatever this returns may be kept for good.
     """
+    kind = EodhdError
     try:
         response = httpx.get(
             f"{base_url}{path}",
@@ -34,12 +39,14 @@ def fetch(path: str, params: Mapping[str, str], *, base_url: str, api_key: str) 
     else:
         if response.status_code != httpx.codes.OK:
             failure = f"HTTP {response.status_code}"
+            if response.status_code == httpx.codes.NOT_FOUND:
+                kind = NotFoundError
         elif api_key and api_key.encode() in response.content:
             failure = "the answer holds the key"
         else:
             return response.content
     # Raised out here so that httpx's error, which can hold the address, is not attached to it.
-    raise EodhdError(failure)
+    raise kind(failure)
 
 
 def total_rows(page: bytes, *, offset: int, limit: int) -> int:

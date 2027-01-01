@@ -123,6 +123,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 59. [The thinking side is an agent in a sandbox, behind the plans' door](059-the-thinking-side-is-an-agent-in-a-sandbox.md): `core/poros/thinking`, `sandbox`, `clickhouse`
 - 60. [A seat is a file, and each change of it is a recorded version](060-a-seat-is-a-file-with-recorded-versions.md): `core/poros/thinking`, `sandbox`
 - 61. [A seat keeps notes through Django, and the program's own memory is off](061-a-seat-keeps-notes-through-django.md): `core/poros/thinking`, `sandbox`
+- 63. [Fundamentals are looked up when a seat asks, and not captured](063-fundamentals-are-looked-up-not-captured.md): `core/poros/thinking`, `core/poros/warehouse/capture`, `core/poros/warehouse/providers`, `sandbox`
 
 ## Superseded
 

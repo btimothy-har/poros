@@ -146,3 +146,31 @@ class Note(models.Model):
                 name="thinking_note_struck_whole",
             )
         ]
+
+
+class Lookup(models.Model):
+    """One question of a seat about a company, and where its answer came from."""
+
+    class Source(models.TextChoices):
+        PROVIDER = "provider"
+        ARCHIVE = "archive"
+
+    turn = models.ForeignKey(Turn, models.PROTECT, related_name="lookups")
+    # Poros's ID as the seat gave it, which can be one that nobody has.
+    security = models.BigIntegerField()
+    # The keys that lead to the part. None when the seat asked for the list of all.
+    part = models.JSONField(null=True)
+    newest = models.PositiveIntegerField(null=True)
+    asked_at = models.DateTimeField()
+    # None when neither was asked, or there was nothing to take from the archive.
+    source = models.TextField(choices=Source, null=True)
+    # The provider's call units, also of a request that failed: nobody knows whether it counted.
+    units = models.PositiveIntegerField(default=0)
+    # The capture's manifest, as a path in the archive.
+    capture = models.TextField(null=True)
+    # Why the seat did not get what it asked for. None when it did.
+    reason = models.TextField(null=True)
+
+    class Meta:
+        db_table = "thinking_lookup"
+        indexes = [models.Index(fields=["asked_at"], name="thinking_lookup_asked_at")]

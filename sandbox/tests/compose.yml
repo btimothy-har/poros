@@ -10,7 +10,7 @@ services:
       - ${POROS_ROOT}/hosts:/hosts:ro
     networks:
       default:
-        aliases: [api.anthropic.com, api.anthropic.com.example.net, example.net, airflow-api]
+        aliases: [api.anthropic.com, api.anthropic.com.example.net, example.net, airflow-api, eodhd.com]
 
   gate:
     volumes:
