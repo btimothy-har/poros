@@ -11,15 +11,16 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.thinking import sandbox
-from poros.thinking.models import Turn, Update, Version
+from poros.thinking.models import Claim, Thesis, Turn, Update, Version
 from poros.thinking.notes import notes_of
 from poros.thinking.seats import DefinitionError, names, newest_version, read
+from poros.thinking.theses import probability_text, theses_of
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
 
 
 class Command(BaseCommand):
-    help = "The waker: run it, leave a seat an update, or show its turns, versions and notes."
+    help = "The waker: run it, leave a seat an update, or show its turns and what it wrote."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         actions = parser.add_subparsers(dest="action", required=True)
@@ -34,6 +35,11 @@ class Command(BaseCommand):
         actions.add_parser("notes", help="print a seat's notes, struck ones too").add_argument(
             "seat", metavar="SEAT"
         )
+        actions.add_parser("theses", help="print a seat's theses, replaced ones too").add_argument(
+            "seat", metavar="SEAT"
+        )
+        thesis = actions.add_parser("thesis", help="print a thesis, its claims and their verdicts")
+        thesis.add_argument("thesis", metavar="THESIS", type=int, help="the thesis's number")
         actions.add_parser("show", help="print a turn and its messages").add_argument(
             "turn", metavar="TURN", type=int, help="the turn's number"
         )
@@ -49,6 +55,10 @@ class Command(BaseCommand):
             self._versions(options["seat"])
         elif options["action"] == "notes":
             self._notes(options["seat"])
+        elif options["action"] == "theses":
+            self._theses(options["seat"])
+        elif options["action"] == "thesis":
+            self._thesis(options["thesis"])
         else:
             self._show(options["turn"])
 
@@ -135,6 +145,22 @@ class Command(BaseCommand):
             }
             self.stdout.write(json.dumps(shown))
 
+    def _theses(self, seat: str) -> None:
+        """One on a line, oldest first, without the texts."""
+        for thesis in theses_of(seat, replaced=True):
+            self.stdout.write(json.dumps(_head(thesis) | {"claims": len(thesis.claims.all())}))
+
+    def _thesis(self, number: int) -> None:
+        thesis = Thesis.objects.filter(id=number).first()
+        if thesis is None:
+            raise CommandError(f"there is no thesis {number}")
+        shown = _head(thesis) | {
+            "view": thesis.view,
+            "wrong_if": thesis.wrong_if,
+            "claims": [_shown(claim) for claim in thesis.claims.select_related("verdict")],
+        }
+        self.stdout.write(json.dumps(shown, indent=2))
+
     def _show(self, number: int) -> None:
         turn = Turn.objects.filter(id=number).first()
         if turn is None:
@@ -155,6 +181,37 @@ class Command(BaseCommand):
         self.stdout.write(json.dumps(shown, indent=2))
         for message in turn.messages.order_by("number"):
             self.stdout.write(f"{message.number} {message.arrived_at.isoformat()} {message.line}")
+
+
+def _head(thesis: Thesis) -> dict[str, Any]:
+    later = getattr(thesis, "replaced_by", None)
+    return {
+        "thesis": thesis.id,
+        "seat": thesis.seat,
+        "turn": thesis.turn_id,
+        "security": thesis.security_id,
+        "written_at": thesis.written_at.isoformat(),
+        "replaces": thesis.replaces_id,
+        "replaced_by": later.id if later else None,
+    }
+
+
+def _shown(claim: Claim) -> dict[str, Any]:
+    verdict = getattr(claim, "verdict", None)
+    return {
+        "claim": claim.id,
+        "statement": claim.statement,
+        "due": claim.due.isoformat(),
+        "probability": probability_text(claim.probability),
+        "verdict": verdict
+        and {
+            "outcome": verdict.outcome,
+            "evidence": verdict.evidence,
+            "seat": verdict.seat,
+            "turn": verdict.turn_id,
+            "ruled_at": verdict.ruled_at.isoformat(),
+        },
+    }
 
 
 def _folder() -> Path:

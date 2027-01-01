@@ -4,7 +4,7 @@ areas: [seats, core/poros/thinking, .github/deploy]
 amends: [60]
 ---
 
-## 65. The seats' files are in the repository, and a deploy brings them
+## 66. The seats' files are in the repository, and a deploy brings them
 
 The owner decided on 1 January 2027 that the seats' files are public, and live in plain text in the repository, in `seats/`. This reverses decision [60](060-a-seat-is-a-file-with-recorded-versions.md) in where the files are. The rest of it stands: a seat
 is a file, each change of it is a recorded version, and a turn points at its version. How it works is in [the thinking side](../thinking.md#a-seat).

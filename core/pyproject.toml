@@ -1,6 +1,6 @@
 [project]
 name = "poros"
-version = "0.7.0"
+version = "0.8.0"
 description = "An autonomous trading and investing engine, on paper"
 license = "AGPL-3.0-only"
 license-files = ["LICENSE"]
@@ -134,7 +134,8 @@ layers = [
     "poros.thinking.parts",
     "poros.thinking.sandbox",
     "poros.thinking.turns",
-    "poros.thinking.seats | poros.thinking.notes",
+    "poros.thinking.seats | poros.thinking.notes | poros.thinking.theses",
+    "poros.thinking.texts",
     "poros.thinking.models",
 ]
 

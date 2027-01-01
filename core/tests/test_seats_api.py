@@ -1,6 +1,6 @@
 """The API that the agent in the sandbox calls: what it takes, and as whose."""
 
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -8,10 +8,11 @@ import pytest
 from django.test import Client
 from pytest_django.fixtures import Settings
 
-from poros.thinking.models import Submission, Turn, Version
+from poros.thinking.models import Submission, Turn
 from poros.thinking.turns import Caps, Waker, add_update
 from poros.trading.models import Event, Plan
 from poros.warehouse.identity.models import Security
+from tests.conftest import Agent, NoUpdateError
 
 ENGINES = "an-invented-token-of-the-engines-own"
 PROPOSAL = {
@@ -22,8 +23,6 @@ PROPOSAL = {
     "entry_good_for": 3,
     "target": "101.250000000000000001",
 }
-
-type Act = Callable[[str], object]
 
 
 @pytest.fixture(autouse=True)
@@ -37,37 +36,11 @@ def submit(proposal: dict[str, object], token: str) -> int:
     return agent.post("/seats/plans", proposal, content_type="application/json").status_code
 
 
-class NoUpdateError(Exception):
-    """Ends the waker's loop when it would wait."""
-
-
-class Agent:
-    """A program that does one thing in each turn, with the turn's pass."""
-
-    def __init__(self, act: Act) -> None:
-        self.act = act
-
-    def start(self, _version: Version, api_pass: str, _arguments: list[str], _text: str) -> "Agent":
-        self.api_pass = api_pass
-        return self
-
-    def lines(self) -> Iterator[str]:
-        self.act(self.api_pass)
-        yield '{"type": "result", "subtype": "success"}'
-
-    def exit_code(self) -> int:
-        return 0
-
-    def ask_to_end(self) -> None: ...
-    def remove(self) -> None: ...
-    def clear(self) -> None: ...
-
-
 @pytest.fixture
 def in_turns(tmp_path: Path) -> Callable[..., None]:
     """Give each of the named seats a turn, in which the agent acts with its pass."""
 
-    def run(act: Act, *seats: str) -> None:
+    def run(act: Callable[[str], object], *seats: str) -> None:
         def pause(_seconds: float) -> None:
             raise NoUpdateError
 

@@ -1,7 +1,7 @@
-"""The queue of updates, what the agent did with each, its turns and every message of them, and the
-notes that a seat keeps.
+"""The queue of updates, what the agent did with each, its turns and every message of them, the
+notes that a seat keeps, and the theses, claims and verdicts of the seats.
 
-The waker alone writes versions, turns and messages. A seat writes its notes through the API. The
+The waker alone writes versions, turns and messages. What a seat writes comes through the API. The
 agent never opens this database.
 """
 
@@ -9,6 +9,7 @@ from django.db import models
 from django.db.models import Q
 
 from poros.trading.models import Plan
+from poros.warehouse.identity.models import Security
 
 
 class Version(models.Model):
@@ -174,3 +175,88 @@ class Lookup(models.Model):
     class Meta:
         db_table = "thinking_lookup"
         indexes = [models.Index(fields=["asked_at"], name="thinking_lookup_asked_at")]
+
+
+class Thesis(models.Model):
+    """What a seat believes of one company. The migration has a trigger that refuses to change or
+    delete one, and the same for a claim and a verdict."""
+
+    seat = models.TextField()
+    turn = models.ForeignKey(Turn, models.PROTECT, related_name="theses")
+    security = models.ForeignKey(Security, models.PROTECT, related_name="+")
+    # Given by the code that checks the claims' days against it, so that both are one moment.
+    written_at = models.DateTimeField()
+    view = models.TextField()
+    # What would prove the view wrong.
+    wrong_if = models.TextField()
+    # An earlier one of the seat about the same security. One that is replaced is not current.
+    replaces = models.OneToOneField("self", models.PROTECT, null=True, related_name="replaced_by")
+
+    class Meta:
+        db_table = "thinking_thesis"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(seat="") & ~Q(view="") & ~Q(wrong_if=""),
+                name="thinking_thesis_has_its_texts",
+            ),
+            # With one first thesis, and each replaced once at most, they are one line with one end:
+            # the current one.
+            models.UniqueConstraint(
+                fields=["seat", "security"],
+                condition=Q(replaces=None),
+                name="thinking_thesis_one_first",
+            ),
+        ]
+
+
+class Claim(models.Model):
+    """A statement of a thesis that somebody else can check from its own words."""
+
+    thesis = models.ForeignKey(Thesis, models.PROTECT, related_name="claims")
+    statement = models.TextField()
+    # A day in New York. The claim can be ruled on once it has ended.
+    due = models.DateField()
+    # That it comes true, as the writer sees it. A judge is never shown it.
+    probability = models.DecimalField(max_digits=5, decimal_places=4)
+
+    class Meta:
+        db_table = "thinking_claim"
+        # As they stand in the thesis.
+        ordering = ["id"]
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(statement=""), name="thinking_claim_has_a_statement"
+            ),
+            models.CheckConstraint(
+                condition=Q(probability__gt=0, probability__lt=1),
+                name="thinking_claim_probability",
+            ),
+        ]
+
+
+class Verdict(models.Model):
+    """What another seat found of a claim."""
+
+    class Outcome(models.TextChoices):
+        CAME_TRUE = "came_true"
+        DID_NOT = "did_not"
+        CANNOT_TELL = "cannot_tell"
+
+    claim = models.OneToOneField(Claim, models.PROTECT, related_name="verdict")
+    seat = models.TextField()
+    turn = models.ForeignKey(Turn, models.PROTECT, related_name="verdicts")
+    ruled_at = models.DateTimeField()
+    outcome = models.TextField(choices=Outcome)
+    evidence = models.TextField()
+
+    class Meta:
+        db_table = "thinking_verdict"
+        constraints = [
+            models.CheckConstraint(
+                condition=~Q(seat="") & ~Q(evidence=""), name="thinking_verdict_has_its_texts"
+            ),
+            models.CheckConstraint(
+                condition=Q(outcome__in=["came_true", "did_not", "cannot_tell"]),
+                name="thinking_verdict_outcome",
+            ),
+        ]

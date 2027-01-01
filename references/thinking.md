@@ -2,21 +2,21 @@
 
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
 there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
-[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md) and
-[63](decisions/063-fundamentals-are-looked-up-not-captured.md).
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
+[63](decisions/063-fundamentals-are-looked-up-not-captured.md) and [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
                                    │                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, to submit a plan, keep notes and look up a company
+                                                                                      ├──────▶ Django's API, for a seat's requests: plans, notes, theses, claims, lookups
                                                                                       └──────▶ the model's host
 ```
 
 ## A seat
 
-A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [65](decisions/065-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
+A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [66](decisions/066-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
 a seat.** The file has these four values and no others:
 
 ```yaml
@@ -41,6 +41,8 @@ prompt: |
 | `poros waker seats` | Each seat with its newest version, how many updates wait, and `ready` or why it waits |
 | `poros waker versions SEAT` | Each version with its four values, the prompt among them |
 | `poros waker notes SEAT` | Each of the seat's [notes](#notes), struck ones too |
+| `poros waker theses SEAT` | Each of the seat's [theses](#theses-claims-and-verdicts), replaced ones too, without the texts |
+| `poros waker thesis THESIS` | One thesis with its texts, its claims and their verdicts |
 | `poros waker show TURN` | A turn with its seat and version, the text it was given, and its messages |
 
 ### Its folders
@@ -84,6 +86,58 @@ The waker puts the notes before the update, in the turn's own text. The update i
 ### The program's own memory
 
 It is switched off, so that a seat has one memory. The managed settings set both `autoMemoryEnabled: false` and the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. The variable wins over the setting, and set here it wins over one that a seat puts into its own settings. **This is a design and no barrier:** a seat that wants to keep text still has `/permanent`.
+
+## Theses, claims and verdicts
+
+What a seat believes, in a form that can be checked later. The rules are in `core/poros/thinking/theses.py`, and why they are so is in decision [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md).
+
+| | Is | Has |
+| --- | --- | --- |
+| Thesis | What a seat believes of one company | The [security's ID](identity.md), `view`, `wrong_if`, which says what would prove it wrong, and 1 to 10 claims |
+| Claim | A statement that somebody else can check from its own words | `statement`, `due`, a day, and `probability`, that it comes true |
+| Verdict | What another seat found of one claim | `outcome`, which is `came_true`, `did_not` or `cannot_tell`, and `evidence` |
+
+- **Nothing of it is ever changed.** The database refuses to change or delete a row of any of the three. Each has the turn that wrote it, a claim through its thesis.
+- **A seat has one current thesis about a security.** A later one names it in `replaces` and takes its place. One that names none is refused while there is a current one, and the reason has the number of that.
+- **The claims of a replaced thesis stay,** and are ruled on all the same.
+- **A claim gets one verdict, and not from the seat that wrote it,** whatever that seat's version.
+- **A thesis is taken or refused whole.** A refusal says which rule was broken, and in which claim. Nothing is trimmed.
+- **A security has to be admitted. One whose code is [in doubt](identity.md#flags) is taken:** the doubt is about the provider's code, and our ID still means the same company.
+- **The texts are stored as the seat wrote them,** as a note is. [See what that means for the login](#the-login).
+
+| Request, with the pass | What it does |
+| --- | --- |
+| `POST /seats/theses` | Hands in a thesis, as below. Answers 201 with the thesis, its `id` and those of its claims, or 422 with why not |
+| `GET /seats/theses` | The seat's own current theses, oldest first, with their claims and verdicts. With `?replaced=true`, the replaced ones too |
+| `GET /seats/claims/{id}` | One claim of any seat, as a judge needs it: the statement, the security, `written_on`, `due`, and the verdict or `null`. **It has neither the probability nor the view** |
+| `POST /seats/claims/{id}/verdict` with `{"outcome": "did_not", "evidence": "…"}` | Rules on a claim. Answers 201 with the verdict, or 422 with why not |
+
+```json
+{"security": 1, "view": "…", "wrong_if": "…", "replaces": null,
+ "claims": [{"statement": "…", "due": "2027-03-31", "probability": "0.65"}]}
+```
+
+### Which day counts
+
+**A day is New York's, for writing and for ruling,** as a session's is. The rule is `day_of` and `can_be_ruled_on` in `theses.py`, and nowhere else.
+
+- **A claim is due on a later day than the one it is written on.** So nobody writes one about a day that has begun.
+- **It can be ruled on once its due day has ended,** which is from midnight in New York. By then the session of that day has closed, also on a day with an early close, so no verdict comes before the close is known (hard limit 8). No calendar is needed.
+- **Poros's own prices of that day come later,** with the daily run at 08:00 in New York. The refusal does not wait for them, as a claim need not be about a price. Whoever wakes a judge has to.
+
+### The caps
+
+Constants in `theses.py`, over which a request is refused:
+
+| What | At most |
+| --- | --- |
+| `view` | 10,000 characters |
+| `wrong_if` | 2,000 characters |
+| `statement` | 500 characters |
+| `evidence` | 2,000 characters |
+| Claims of a thesis | 10, and 1 at least |
+| `due` | 366 days after the day of writing |
+| `probability` | Above 0 and below 1, a text with 4 digits after the point |
 
 ## The waker
 
@@ -140,7 +194,7 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | To | What |
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
-| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
+| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), the four for [theses, claims and verdicts](#theses-claims-and-verdicts), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **A seat finds a security's ID by its ticker,** or the ticker and name by the ID, in [`market_data.securities`](silver.md#market_datasecurities).
@@ -157,7 +211,7 @@ In both, the words of a web search go on from there to a search service.
 | Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
 | `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
 
-**While the sandbox holds the login, a seat can put it into a note, a plan's thesis or the part that it names in a lookup, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
+**While the sandbox holds the login, a seat can put it into a note, a thesis, a claim, a verdict, a plan or the part that it names in a lookup, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
 
 In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
 
@@ -207,6 +261,7 @@ Nothing of the agent's runs in it, and the gate lets only a seat's own requests 
 | The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
 | Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
+| Theses, claims and verdicts: what is taken and refused, who sees what, which day counts, and what the database refuses | `core/tests/test_theses.py` |
 | What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
 | All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
@@ -293,7 +348,7 @@ Three turns of two seats looked companies up that day, with the real provider. O
 
 ## What the server will need
 
-A deploy brings eight empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+A deploy brings eleven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
 the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
 
 ## Open with notes
