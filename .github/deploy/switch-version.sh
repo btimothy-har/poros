@@ -158,7 +158,7 @@ done
 # A build's container is named for its model, and only the running version knows which there are.
 # shellcheck disable=SC2046
 podman rm --force --ignore poros-capture poros-observe poros-admit poros-copy poros-load \
-  poros-load-symbols poros-load-news poros-backfill $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
+  poros-load-symbols poros-load-news poros-load-calendar poros-backfill $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"

@@ -218,6 +218,9 @@ def everything() -> dict[str, object]:
             "read the news": query(
                 "SELECT title FROM market_data.news WHERE has(security_ids, 1) ORDER BY published_at"
             ),
+            "read the calendar": query(
+                "SELECT closes_at FROM market_data.trading_days WHERE is_session"
+            ),
             "read the news in bronze": query("SELECT title FROM eodhd_raw.news"),
             "read the report days": query(
                 "SELECT security_id, report_date FROM market_data.earnings_reports"

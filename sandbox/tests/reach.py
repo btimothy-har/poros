@@ -166,6 +166,11 @@ clickhouse(
     " ORDER BY code"
 )
 clickhouse("INSERT INTO market_data.securities VALUES (1, 'AAA', 'Invented')")
+clickhouse(
+    "CREATE TABLE market_data.trading_days (date Date, is_session Nullable(Bool),"
+    " closes_at Nullable(DateTime('UTC'))) ORDER BY date"
+)
+clickhouse("INSERT INTO market_data.trading_days VALUES ('2027-01-04', true, '2027-01-04 21:00:00')")
 clickhouse("CREATE DATABASE reference")
 clickhouse(
     "CREATE TABLE market_data.news (article_id UInt64, published_at DateTime64(6, 'UTC'),"
@@ -302,6 +307,7 @@ same(
         "read": "1.5",
         "find a security": "1\tInvented",
         "read the news": "Invented news",
+        "read the calendar": "2027-01-04 21:00:00",
         "read the news in bronze": "ACCESS_DENIED",
         "read the report days": "1\t2027-02-10",
         "read the register's copy": "ACCESS_DENIED",

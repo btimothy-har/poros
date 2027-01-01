@@ -88,7 +88,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    ```
 
 3. **The first run's spend.** The first start can run `daily` at once, with real requests to EODHD: 30 for the last 10
-   weekdays of three datasets, at 100 call units each, about 114 for today's state, at about 1 unit each, and about 20 for the news, at 5 each. The
+   weekdays of three datasets, at 100 call units each, about 115 for today's state, at about 1 unit each, and about 20 for the news, at 5 each. The
    history is only fetched when somebody starts [a backfill](#a-backfill).
 4. **The tailnet's policy** lets GitHub's runners reach the server's SSH, and nothing else:
 
@@ -197,7 +197,7 @@ stack --profile commands run --rm poros changepassword <name>    # a new passwor
 
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), then a task `load`, a task `load_symbols`, [the same](#the-daily-load), and last a task `load_news`, [the same](#the-daily-news). **It ends there.** Each model
+then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), then a task `load`, a task `load_symbols`, [the same](#the-daily-load), then a task `load_news`, [the same](#the-daily-news), and last a task `load_calendar`, [the same](#the-daily-calendar). **It ends there.** Each model
 has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
 the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
 `backfill` and `engine` never start by themselves. This table is of the first two:
@@ -206,12 +206,12 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | --- | --- | --- |
 | File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
 | Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
-| Datasets | All eight | One: bars, unless the start names another |
-| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the four that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
+| Datasets | All nine | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the five that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
-| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load`, then `poros-load-symbols`, then `poros-load-news` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load`, then `poros-load-symbols`, then `poros-load-news`, then `poros-load-calendar` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **These two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -227,7 +227,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays, and of the last 10 calendar days for news. After a longer outage, the older sessions are a backfill's. What today's news were on the morning of a missed day can't be had again either. The symbol
-  list, the symbol changes, the earnings calendar and the ID mapping of a missed day stay missing: the provider only tells today's.
+  list, the symbol changes, the earnings calendar, the exchange details and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe and an admission only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
@@ -321,7 +321,7 @@ holds back no price.
 
 - **`load` runs when `capture`, `observe`, `admit` and `copy` have ended with all their tries, well or not,** and `load_symbols`
   when `load` has. Neither touches what the capture landed.
-- **The run ends as failed when any of the seven failed.** A task `all_ended_well` sees to that. It does nothing,
+- **The run ends as failed when any of the eight failed.** A task `all_ended_well` sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
 - **Each load that ended well gives a signal,** also when there was nothing new to load: `load` gives `eodhd_raw.daily_prices` and
@@ -352,9 +352,22 @@ no price and no securities table. A task `news_done` then gives the signals `eod
   the model is there twice while it is built.
 - **Until the model's first build,** the alert "No good daily run in 26 hours" finds a model without a good build.
 
+### The daily calendar
+
+The task `load_calendar` runs `poros load exchange-details --job daily-calendar`
+([bronze](bronze.md#eodhd_rawexchange_holidays-and-eodhd_rawexchange_early_closes)) after the other loads, whatever became of
+the tasks before it. It is apart, so that an answer that the loader refuses holds back no price. A task `calendar_done` then
+gives the signals `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`.
+
+- **`calendar_done` gives them also when the load failed,** so that `market_data.trading_days` is still built, from the captures
+  that are in the tables. `load_calendar` and `all_ended_well` are red, and
+  [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
+- **A capture that fails is the task `capture`'s failure,** and holds back no other dataset
+  ([landing](landing.md#keeping-it-up-to-date)).
+
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are four, `market_data.daily_prices`, `market_data.securities`, `market_data.news` and `market_data.earnings_reports`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are five, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports` and `market_data.trading_days`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -363,7 +376,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes` and `eodhd_raw.earnings_calendar`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news`, `eodhd_raw.symbol_changes`, `eodhd_raw.earnings_calendar`, `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:
@@ -445,12 +458,12 @@ The cap counts requests, and they do not cost the same:
 | | Requests | EODHD's call units |
 | --- | --- | --- |
 | Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
-| The symbol list, the symbol changes and the earnings calendar | 3 | About 1 each. The provider's page says 1 for the calendar, and no counter was read |
+| The symbol list, the symbol changes, the earnings calendar and the exchange details | 4 | About 1 each. The provider's page says 1 for the earnings calendar, and no counter was read |
 | News of today so far | 1 or 2, and 10 at most | 5 each: 5 to 10, and 50 at most |
-| The ID mapping | 111 pages on 30 December 2026. 157 are left for it when the others take all of theirs | About 1 each |
+| The ID mapping | 111 pages on 30 December 2026. 156 are left for it when the others take all of theirs | About 1 each |
 | News of past days | 1 or 2 for yesterday. About 10 to 20 at a first start, for 10 days | 5 each: 5 to 10, and 50 to 100 at a first start |
-| **One usual run** | **About 121** | **About 431** |
-| **The run of a first start** | **About 166** | **About 3,220** |
+| **One usual run** | **About 122** | **About 432** |
+| **The run of a first start** | **About 167** | **About 3,221** |
 | **Any run** | **200 at most** | **About 3,400 at most, with a mapping of 111 pages** |
 
 - **When the mapping outgrows the cap,** it fails after its first page and says so, and the others still land.
