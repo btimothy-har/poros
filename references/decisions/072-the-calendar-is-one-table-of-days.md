@@ -38,4 +38,4 @@ The agent who built it settled the rest:
 | A table with a row for each day | A list of holidays alone, and code that works out the rest | Whoever reads it counts sessions with one query |
 | No column that numbers the sessions | A running number | The two queries are short over some 11,000 rows |
 | Early closes of the newest capture | Every early close that any capture ever listed | One capture is the calendar. **Cost:** a year that the provider stops listing becomes unknown again |
-| A check that fails on an early close that cannot be read | Loading it in bronze as a time | Its form on real answers was not looked at |
+| A check that fails on an early close that cannot be read | Loading it in bronze as a time | Its form on real answers was not known when this was decided. Those [seen since](../data-quality.md#the-whole-span-comes-in-one-answer) are hours and minutes |
