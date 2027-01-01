@@ -22,6 +22,7 @@ from django.core.management.base import CommandError
 from django.db import connection, transaction
 
 from poros.thinking.models import Conversation, Message, Turn, Update, Version
+from poros.thinking.notes import told
 from poros.thinking.seats import Definition, DefinitionError, names, read, version_of
 from poros.warehouse.management.records import recorded
 
@@ -31,7 +32,7 @@ GRACE = 10
 PAUSE = 2
 # Any number that no other lock in this database has.
 _LOCK = 48_048_048
-# An update is one argument of the program, for which Linux allows 128 KiB.
+# The most bytes of one update.
 LONGEST_UPDATE = 100_000
 
 
@@ -54,8 +55,9 @@ class Running(Protocol):
 
 
 class Program(Protocol):
-    def start(self, version: Version, api_pass: str, arguments: list[str]) -> Running:
-        """Start it with the seat's own files, its prompt as instructions, and the turn's pass."""
+    def start(self, version: Version, api_pass: str, arguments: list[str], text: str) -> Running:
+        """Start it with the seat's own files, its prompt as instructions, the turn's pass, and the
+        text on its input."""
 
     def clear(self) -> None:
         """Remove one that an interrupted waker left running."""
@@ -155,8 +157,13 @@ class Waker:
         with transaction.atomic():
             version = version_of(update.seat, definition)
             conversation, begun = _conversation(version)
+            text = _text(update, version, begun=begun)
             turn = Turn.objects.create(
-                update=update, conversation=conversation, version=version, pass_hash=_hash(api_pass)
+                update=update,
+                conversation=conversation,
+                version=version,
+                pass_hash=_hash(api_pass),
+                given=_without(self.secrets, text),
             )
         self.say(
             f"turn {turn.id} began, for update {update.id}, seat {version.seat}, "
@@ -164,7 +171,7 @@ class Waker:
         )
         with self._reported(turn):
             try:
-                reason, steps = self._follow(turn, api_pass, begun=begun)
+                reason, steps = self._follow(turn, api_pass, text, begun=begun)
             except ProgramError as error:
                 reason, steps = str(error), None
             except BaseException:
@@ -191,9 +198,12 @@ class Waker:
         else:
             self.say(f"turn {turn.id} ended")
 
-    def _follow(self, turn: Turn, api_pass: str, *, begun: bool) -> tuple[str | None, int | None]:
+    def _follow(
+        self, turn: Turn, api_pass: str, text: str, *, begun: bool
+    ) -> tuple[str | None, int | None]:
         """Run the program for the turn. Gives why it failed, if it did, and its steps."""
-        running = self.program.start(turn.version, api_pass, self._arguments(turn, begun=begun))
+        arguments = self._arguments(turn, begun=begun)
+        running = self.program.start(turn.version, api_pass, arguments, text)
         late = Event()
 
         def ask() -> None:
@@ -223,11 +233,9 @@ class Waker:
         return reason, steps if type(steps) is int and steps >= 0 else None
 
     def _arguments(self, turn: Turn, *, begun: bool) -> list[str]:
-        # The first line also keeps an update that starts with a dash from being read as an option.
-        update = turn.update
-        text = f"Update {update.id}, {update.added_at:%Y-%m-%d %H:%M} UTC\n\n{update.text}"
         return [
-            *("-p", text),
+            # The text is not among them: one argument may not hold what notes and an update can.
+            "-p",
             *("--resume" if begun else "--session-id", str(turn.conversation_id)),
             *("--model", turn.version.model),
             *("--effort", turn.version.effort),
@@ -237,8 +245,6 @@ class Waker:
 
     def _keep(self, turn: Turn, lines: Iterator[str], secrets: list[str]) -> dict[str, Any]:
         """Store each line before the next is asked for. Gives the last result among them."""
-        # The longest first, so that one that holds another goes as a whole.
-        secrets = sorted(filter(None, secrets), key=len, reverse=True)
         result: dict[str, Any] = {}
         number = 0
         for line in lines:
@@ -259,8 +265,15 @@ class Waker:
         turn.save()
 
 
+def _text(update: Update, version: Version, *, begun: bool) -> str:
+    """What the program is given for the update. The stored update is not changed."""
+    notes = told(version.seat, begun=begun)
+    return f"{notes}\n\nUpdate {update.id}, {update.added_at:%Y-%m-%d %H:%M} UTC\n\n{update.text}"
+
+
 def _without(secrets: list[str], line: str) -> str:
-    for secret in secrets:
+    # The longest first, so that one that holds another goes as a whole.
+    for secret in sorted(filter(None, secrets), key=len, reverse=True):
         line = line.replace(secret, "[removed]")
     return line
 

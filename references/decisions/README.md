@@ -121,6 +121,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 57. [A plan is written once, and only the engine says what became of it](057-a-plan-is-written-once.md): `core/poros/trading`
 - 59. [The thinking side is an agent in a sandbox, behind the plans' door](059-the-thinking-side-is-an-agent-in-a-sandbox.md): `core/poros/thinking`, `sandbox`, `clickhouse`
 - 60. [A seat is a file, and each change of it is a recorded version](060-a-seat-is-a-file-with-recorded-versions.md): `core/poros/thinking`, `sandbox`
+- 61. [A seat keeps notes through Django, and the program's own memory is off](061-a-seat-keeps-notes-through-django.md): `core/poros/thinking`, `sandbox`
 
 ## Superseded
 
