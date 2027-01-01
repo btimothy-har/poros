@@ -79,6 +79,10 @@ class Migration(migrations.Migration):
             constraint=models.CheckConstraint(condition=models.Q(models.Q(('seat', ''), _negated=True), models.Q(('view', ''), _negated=True), models.Q(('wrong_if', ''), _negated=True)), name='thinking_thesis_has_its_texts'),
         ),
         migrations.AddConstraint(
+            model_name='thesis',
+            constraint=models.UniqueConstraint(condition=models.Q(('replaces', None)), fields=('seat', 'security'), name='thinking_thesis_one_first'),
+        ),
+        migrations.AddConstraint(
             model_name='claim',
             constraint=models.CheckConstraint(condition=models.Q(('statement', ''), _negated=True), name='thinking_claim_has_a_statement'),
         ),

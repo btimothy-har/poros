@@ -163,6 +163,32 @@ def test_a_thesis_replaces_only_a_current_one_of_its_seat_on_its_security(
     assert Thesis.objects.count() == 2
 
 
+def test_a_second_thesis_on_a_security_is_refused_and_told_the_current_one(
+    in_turn: InTurn,
+) -> None:
+    first = written(in_turn)
+    current = written(in_turn, replaces=first.id)
+    said: list[tuple[int, Any]] = []
+    in_turn("writer", lambda agent: said.append(post(agent, "theses", THESIS)))
+    reason = (
+        f"thesis {current.id} is your current one about security 1: "
+        "to take its place, name it in `replaces`"
+    )
+    assert said == [(422, {"detail": reason})]
+    assert Thesis.objects.count() == 2
+    # Another security, and another seat, have a place of their own.
+    written(in_turn, security=2)
+    in_turn("other", lambda agent: said.append(post(agent, "theses", THESIS)))
+    assert said[-1][0] == 201
+
+
+def test_the_database_refuses_a_second_first_thesis(in_turn: InTurn) -> None:
+    thesis = written(in_turn)
+    thesis.pk = None
+    with pytest.raises(IntegrityError, match="thinking_thesis_one_first"), transaction.atomic():
+        thesis.save(force_insert=True)
+
+
 def test_a_judge_reads_a_claim_without_probability_or_view_and_the_writer_sees_its_verdict(
     in_turn: InTurn, clock: Clock
 ) -> None:

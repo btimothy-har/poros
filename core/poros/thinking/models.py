@@ -198,7 +198,14 @@ class Thesis(models.Model):
             models.CheckConstraint(
                 condition=~Q(seat="") & ~Q(view="") & ~Q(wrong_if=""),
                 name="thinking_thesis_has_its_texts",
-            )
+            ),
+            # With one first thesis, and each replaced once at most, they are one line with one end:
+            # the current one.
+            models.UniqueConstraint(
+                fields=["seat", "security"],
+                condition=Q(replaces=None),
+                name="thinking_thesis_one_first",
+            ),
         ]
 
 

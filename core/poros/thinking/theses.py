@@ -100,9 +100,11 @@ def hand_in(turn: Turn, new: NewThesis) -> Thesis:
     # One whose code is in doubt is taken: the ID still means the same company.
     if not Security.objects.filter(id=new.security).exists():
         raise ThesisError(f"security {new.security} is not admitted")
+    # Two requests of one turn cannot both take a place. A seat has one turn at a time, so nobody
+    # else writes its theses.
+    Turn.objects.select_for_update().get(id=turn.id)
     seat = turn.version.seat
-    if new.replaces is not None:
-        _check_replaced(new.replaces, seat, new.security)
+    _check_place(seat, new)
     thesis = Thesis.objects.create(
         seat=seat,
         turn=turn,
@@ -192,15 +194,23 @@ def _probability(place: int, text: str) -> Decimal:
     return probability
 
 
-def _check_replaced(number: int, seat: str, security: int) -> None:
-    # Locked, so that two new ones cannot both take its place.
-    old = Thesis.objects.select_for_update().filter(id=number, seat=seat).first()
+def _check_place(seat: str, new: NewThesis) -> None:
+    """A seat has one current thesis about a security, so that one view does not count twice."""
+    if new.replaces is None:
+        current = Thesis.objects.filter(seat=seat, security=new.security, replaced_by=None).first()
+        if current:
+            raise ThesisError(
+                f"thesis {current.id} is your current one about security {new.security}: "
+                "to take its place, name it in `replaces`"
+            )
+        return
+    old = Thesis.objects.filter(id=new.replaces, seat=seat).first()
     if old is None:
-        raise ThesisError(f"you have no thesis {number} to replace")
-    if old.security_id != security:
+        raise ThesisError(f"you have no thesis {new.replaces} to replace")
+    if old.security_id != new.security:
         raise ThesisError(
-            f"thesis {number} is about security {old.security_id}, and one about {security} "
+            f"thesis {old.id} is about security {old.security_id}, and one about {new.security} "
             "cannot replace it"
         )
     if Thesis.objects.filter(replaces=old).exists():
-        raise ThesisError(f"thesis {number} has been replaced already")
+        raise ThesisError(f"thesis {old.id} has been replaced already")
