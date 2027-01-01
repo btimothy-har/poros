@@ -26,8 +26,9 @@ SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
 # In one run. Prices take 30 at most, three datasets for each of the last weekdays, at 100 of
 # EODHD's call units each. News takes 5 units a request: today so far and yesterday take 2 to 4
 # requests, and a first start, with 10 days, about 20. The others cost about 1 unit each: the symbol
-# list, the symbol changes, and the ID mapping, which had 111 pages in December 2026. That is about
-# 165 at a first start. The mapping has room for 158 pages even when today's news takes the 10 that
+# list, the symbol changes, the earnings calendar, and the ID mapping, which had 111 pages in
+# December 2026. That is about 166 at a first start. The mapping has room for 157 pages even when
+# today's news takes the 10 that
 # it can take at most. Past news comes after it, and what does not fit waits for the next run.
 MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold

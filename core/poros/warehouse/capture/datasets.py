@@ -23,6 +23,10 @@ class Dataset:
     every_day: bool = False
     # The request names the days from this many before its own day up to that day.
     days_back: int | None = None
+    # With `days_back`, the days it names go on to this many after its own day.
+    days_ahead: int = 0
+    # The answer is one object, with its rows in a list under this name. Any other is not landed.
+    rows_under: str | None = None
     # The answer comes in pages of this many rows, one request for each.
     page_size: int | None = None
     # What the provider calls a page's size and its offset.
@@ -38,7 +42,7 @@ class Dataset:
             asked["date"] = session.isoformat()
         if self.days_back is not None:
             asked["from"] = (session - timedelta(days=self.days_back)).isoformat()
-            asked["to"] = session.isoformat()
+            asked["to"] = (session + timedelta(days=self.days_ahead)).isoformat()
         if self.page_size is not None:
             size_name, offset_name = self.page_params
             asked[size_name] = str(self.page_size)
@@ -67,6 +71,18 @@ DATASETS = {
             {"fmt": "json"},
             today_only=True,
             days_back=30,
+        ),
+        # When each company of every market reports, as it stands today: the days before bring what
+        # was reported, and the days after the report days to come.
+        Dataset(
+            "earnings-calendar",
+            "eodhd",
+            "/calendar/earnings",
+            {"fmt": "json"},
+            today_only=True,
+            days_back=30,
+            days_ahead=120,
+            rows_under="earnings",
         ),
         # The whole market's news of one day, with the full text of each article. The order of entry
         # puts what arrives while the pages are fetched at the end, so that no page moves.

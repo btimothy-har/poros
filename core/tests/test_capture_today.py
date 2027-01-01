@@ -23,8 +23,10 @@ from tests.conftest import KEY, Logfire, Provider, land_news
 TODAY = date(2027, 1, 11)
 MAPPING = DATASETS["id-mapping"]
 PRICES = ["bars", "splits", "dividends"]
-STATES = ["symbols", "symbol-changes", "id-mapping"]
+CALENDAR = DATASETS["earnings-calendar"]
+STATES = ["symbols", "symbol-changes", "earnings-calendar", "id-mapping"]
 PATHS = {
+    "/api/calendar/earnings": "earnings-calendar",
     "/api/exchange-symbol-list/US": "symbols",
     "/api/id-mapping": "id-mapping",
     "/api/news": "news",
@@ -41,6 +43,12 @@ def page(offset: int, total: int = 2500, said_offset: int | None = None, rows: i
         "links": {"next": "https://eodhd.com/api/never-followed"},
     }
     return json.dumps(answer, indent=1).encode()
+
+
+def usual(name: str) -> bytes:
+    """The invented answer of a dataset that answers in one piece."""
+    rows = f'[{{"invented": "{name}"}}]'
+    return (f'{{"earnings": {rows}}}' if name == "earnings-calendar" else rows).encode()
 
 
 class Eodhd:
@@ -63,7 +71,7 @@ class Eodhd:
         for key in (name, f"{name} {offset}"):
             if key in self.instead:
                 return self.instead[key]
-        content = page(int(offset)) if offset else f'[{{"invented": "{name}"}}]'.encode()
+        content = page(int(offset)) if offset else usual(name)
         return httpx.Response(200, content=content)
 
     def names(self) -> list[str]:
@@ -124,27 +132,72 @@ def landed(archive: Path) -> list[str]:
 
 
 @pytest.mark.usefixtures("news_has_landed")
-def test_a_run_lands_all_three_for_the_day_in_new_york(archive: Path, eodhd: Eodhd) -> None:
+def test_a_run_lands_all_of_todays_state_for_the_day_in_new_york(
+    archive: Path, eodhd: Eodhd
+) -> None:
     said = capture("--missing", "--last", "10")
     assert eodhd.asked[3:] == [
         ("symbols", {"fmt": "json"}),
         ("symbol-changes", {"from": "2026-12-12", "to": "2027-01-11", "fmt": "json"}),
+        ("earnings-calendar", {"from": "2026-12-12", "to": "2027-05-11", "fmt": "json"}),
         *(
             ("id-mapping", {"filter[ex]": "US", "page[limit]": "1000", "page[offset]": offset})
             for offset in ("0", "1000", "2000")
         ),
     ]
-    for name in ("symbols", "symbol-changes"):
+    for name in ("symbols", "symbol-changes", "earnings-calendar"):
         [found] = captures(archive, DATASETS[name])
         assert found.session == TODAY
-        assert load(found) == f'[{{"invented": "{name}"}}]'.encode()
+        assert load(found) == usual(name)
     [mapping] = captures(archive, MAPPING)
     assert mapping.session == TODAY
     assert load_pages(mapping) == [page(0), page(1000), page(2000)]
     assert said.splitlines()[-1] == (
-        "landed 6, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
-        "0 of symbols, 0 of symbol-changes, 0 of news, 0 of id-mapping"
+        "landed 7, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
+        "0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of news, 0 of id-mapping"
     )
+
+
+def test_the_calendars_manifest_has_its_window_and_neither_key_nor_address(
+    archive: Path, caplog: pytest.LogCaptureFixture, capfd: pytest.CaptureFixture[str]
+) -> None:
+    caplog.set_level("DEBUG")
+    said = capture("earnings-calendar", "--missing", "--job", "daily")
+    [found] = captures(archive, CALENDAR)
+    manifest: dict[str, Any] = json.loads(found.manifest.read_bytes())
+    assert (manifest["manifest_version"], manifest["dataset"]) == (1, "earnings-calendar")
+    assert manifest["request"] == {
+        "provider": "eodhd",
+        "path": "/calendar/earnings",
+        "params": {"from": "2026-12-12", "to": "2027-05-11", "fmt": "json"},
+    }
+    shown = "".join([found.manifest.read_text(), said, caplog.text, *capfd.readouterr()])
+    for secret in (KEY, "api_token", "eodhd.com"):
+        assert secret not in shown
+
+
+@pytest.mark.parametrize(
+    "content",
+    [
+        pytest.param(b"provider's words", id="not JSON"),
+        pytest.param(b'[{"code": "AAA.US"}]', id="a plain list"),
+        pytest.param(b'{"message": "words"}', id="no list"),
+        pytest.param(b'{"earnings": {}}', id="no list under the name"),
+        pytest.param(b'{"earnings": ["words"]}', id="not rows"),
+    ],
+)
+@pytest.mark.usefixtures("news_has_landed")
+def test_an_answer_that_is_not_the_calendar_is_not_landed_and_the_others_are(
+    archive: Path, eodhd: Eodhd, content: bytes
+) -> None:
+    eodhd.instead["earnings-calendar"] = httpx.Response(200, content=content)
+    with pytest.raises(CommandError) as failure:
+        capture("--missing", "--last", "10")
+    assert str(failure.value) == (
+        "earnings-calendar for 2027-01-11: the answer is not a list of rows"
+    )
+    assert not (archive / "earnings-calendar").exists()
+    assert landed(archive) == [*PRICES, "symbols", "symbol-changes", "id-mapping"]
 
 
 def test_the_manifest_of_many_pages_lists_each_with_its_request(archive: Path) -> None:
@@ -178,9 +231,9 @@ def test_a_second_capture_on_the_same_day_adds_files_and_changes_none(archive: P
     for name in STATES:
         capture(name, "--session", "2027-01-11")
     both = files(archive)
-    assert len(both) == 2 * len(first) == 16
+    assert len(both) == 2 * len(first) == 20
     assert {path: both[path] for path in first} == first
-    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2]
+    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2, 2]
 
 
 @pytest.mark.parametrize(
@@ -323,7 +376,7 @@ def test_an_answer_that_holds_the_key_is_not_landed(
 
 
 @pytest.mark.usefixtures("news_has_landed")
-def test_when_all_three_fail_the_prices_land_and_the_run_fails(
+def test_when_all_of_todays_state_fails_the_prices_land_and_the_run_fails(
     archive: Path, eodhd: Eodhd, sent: Logfire
 ) -> None:
     eodhd.instead = {name: httpx.Response(503) for name in STATES}
@@ -331,6 +384,7 @@ def test_when_all_three_fail_the_prices_land_and_the_run_fails(
         capture("--missing", "--last", "10", "--job", "daily")
     assert str(failure.value) == (
         "symbols for 2027-01-11: HTTP 503; symbol-changes for 2027-01-11: HTTP 503; "
+        "earnings-calendar for 2027-01-11: HTTP 503; "
         "id-mapping for 2027-01-11, page 1: HTTP 503"
     )
     assert landed(archive) == PRICES
@@ -356,7 +410,9 @@ def test_when_the_prices_fail_todays_state_lands_and_the_run_fails(
 
 
 @pytest.mark.usefixtures("news_has_landed")
-def test_each_of_the_three_sends_one_record_and_the_mappings_has_its_pages(sent: Logfire) -> None:
+def test_each_of_todays_state_sends_one_record_and_the_mappings_has_its_pages(
+    sent: Logfire,
+) -> None:
     capture("--missing", "--job", "daily")
     records = [record for record in sent.records() if record.get("dataset") in STATES]
     assert [record["dataset"] for record in records] == STATES

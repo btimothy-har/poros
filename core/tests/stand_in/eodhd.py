@@ -51,6 +51,11 @@ def symbol_changes(asked: dict[str, str]) -> list[dict[str, object]]:
     return [{**change, "effective": asked["from"], "exchange": "NYSE"}]
 
 
+def earnings_calendar(asked: dict[str, str]) -> dict[str, object]:
+    row = {"code": "AAA.US", "report_date": asked["to"], "date": asked["from"], "actual": None}
+    return {"type": "Earnings", "from": asked["from"], "to": asked["to"], "earnings": [row]}
+
+
 def news(asked: dict[str, str]) -> list[dict[str, object]]:
     limit, offset, day = int(asked["limit"]), int(asked["offset"]), asked["from"]
     return [
@@ -81,6 +86,8 @@ def answer(path: str, asked: dict[str, str]) -> object:
         return id_mapping(asked)
     if path.endswith("/symbol-change-history"):
         return symbol_changes(asked)
+    if path.endswith("/calendar/earnings"):
+        return earnings_calendar(asked)
     if path.endswith("/news"):
         return news(asked)
     return rows(asked)

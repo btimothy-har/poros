@@ -1,6 +1,6 @@
 # Landing
 
-Landing is where every provider response is kept, unchanged. `poros capture` writes it, and a seat's [lookup](#fundamentals) does too. The capture reads a response's content for two things only: whether [the key is in it](#what-counts-as-a-capture), and where [an answer of many pages](#a-capture-of-many-pages) ends. Everything downstream is rebuilt from it, so its layout is fixed for good.
+Landing is where every provider response is kept, unchanged. `poros capture` writes it, and a seat's [lookup](#fundamentals) does too. The capture reads a response's content for three things only: whether [the key is in it](#what-counts-as-a-capture), where [an answer of many pages](#a-capture-of-many-pages) ends, and whether [the earnings calendar](#the-earnings-calendar) is one. Everything downstream is rebuilt from it, so its layout is fixed for good.
 
 ```sh
 uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
@@ -26,7 +26,7 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 ### Today's state
 
-`symbols`, `symbol-changes` and `id-mapping` have no past: the provider only says how things are now.
+`symbols`, `symbol-changes`, `earnings-calendar` and `id-mapping` have no past: the provider only says how things are now.
 
 - **Their session is the day in New York on which the run began,** weekends included. A run that passes midnight keeps the day it began with.
 - **That day is not a trading day whose data they hold.** `bars` of a session are fetched the day after it or later, and today's state on the day itself. The manifest says when it was known.
@@ -220,6 +220,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `dividends` | The same, with `type=dividends` | The whole US market's dividends for one session, [field by field](#a-dividend) below |
 | `symbols` | EODHD `/exchange-symbol-list/US` with `fmt=json` | [Today's state](#todays-state): every US code that is listed now, about 50,000 rows, [field by field](#who-is-who) below |
 | `symbol-changes` | EODHD `/symbol-change-history` with `from` 30 days before today, `to` today, and `fmt=json` | The codes that were replaced by another in those days. Captures overlap, so that a change the provider adds late is still caught |
+| `earnings-calendar` | EODHD `/calendar/earnings` with `from` 30 days before today, `to` 120 days after it, `fmt=json`, and no `symbols` | [Today's state](#todays-state): the report days of every market's companies in those days, [as below](#the-earnings-calendar) |
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
 | `fundamentals` | EODHD `/fundamentals/{code}.US` with `fmt=json`, 10 call units | What the provider says today of one company or fund, when [a seat asked](#fundamentals): one JSON object of named sections |
@@ -245,6 +246,15 @@ The answer is a JSON list with one object for each dividend whose `date` is the 
 | `period` | A word such as `Semiannual`, or null, as in about four rows of five |
 
 **A day without any dividend** lands like any other, as a capture whose response is the empty list, `[]`. That is assumed from how splits answer. No such day has been asked for yet.
+
+### The earnings calendar
+
+One request gives every market's rows. The provider only tells how the calendar stands now, so a report day that was moved cannot be had again as it stood. The 30 days before today bring what was reported and late corrections of it, and the 120 days after it the report days to come. Nothing loads or reads it yet.
+
+The answer is one object with `type`, `description`, `from`, `to` and `earnings`, a list of rows. In a row: `code`, `report_date`, `date` (the period's end), `before_after_market`, `currency`, `actual`, `estimate`, `difference` and `percent`. [What was seen](data-quality.md#earnings-calendar) of them.
+
+- **An answer that is no object with a list of rows under `earnings` is not landed.** The capture fails with `the answer is not a list of rows`.
+- **An answer that was cut short cannot be told from a whole one.** It gives no total and no pages, and it is [not known](data-quality.md#not-checked-yet) whether the provider cuts a long one.
 
 ### Who is who
 

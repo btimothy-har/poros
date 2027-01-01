@@ -81,3 +81,18 @@ def listed_rows(page: bytes, *, limit: int) -> int:
     if not isinstance(answer, list) or len(answer) > limit:
         raise EodhdError("the answer is not a page")
     return len(answer)
+
+
+def check_rows_under(content: bytes, name: str) -> None:
+    """Check that an answer is an object with a list of rows under `name`.
+
+    It cannot tell a list that was cut short: the answer gives no total.
+    """
+    try:
+        answer = json.loads(content)
+    except (ValueError, RecursionError):
+        answer = None
+    # Raised out here, because the JSON error holds the whole answer.
+    rows = answer.get(name) if isinstance(answer, dict) else None
+    if not isinstance(rows, list) or not all(isinstance(row, dict) for row in rows):
+        raise EodhdError("the answer is not a list of rows")
