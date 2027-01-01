@@ -11,6 +11,7 @@ sources:
       - name: exchange_holidays
       - name: exchange_early_closes
       - name: earnings_calendar
+      - name: economic_events
   - name: reference
     schema: "{{ target.schema[:-('market_data' | length)] }}reference"
     tables:

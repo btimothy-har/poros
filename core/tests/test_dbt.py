@@ -29,6 +29,8 @@ from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
 from tests.test_identity_command import land_mapping
 from tests.test_load_earnings import landed as landed_calendar
 from tests.test_load_earnings import report as calendar_row
+from tests.test_load_events import landed as landed_releases
+from tests.test_load_events import release
 from tests.test_load_news import article, landed
 
 PROJECT = Path(__file__).parents[2] / "dbt"
@@ -654,6 +656,132 @@ def test_the_checks_of_the_reports_fail_on_their_bad_row(
     assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
 
 
+RELEASES = "release_id, actual, first_captured_at, has_actual_since, actual_since, last_captured_at"
+# When each capture of the releases arrives: half a second after it was asked for, as
+# `landed_releases` has it.
+ARRIVALS = [datetime(2027, 1, day, 13, 0, 0, 500000) for day in (4, 5, 6)]  # noqa: DTZ001
+
+
+def releases_built(
+    client: Client, archive: Path, folder: Path, *captures: tuple[date, list[Any]]
+) -> None:
+    """Land each day's releases as one page, load them all, and build the model."""
+    create_tables(client)
+    for day, rows in captures:
+        landed_releases(archive, day, rows)
+    call_command("load", "economic-events")
+    build(folder)
+
+
+def releases(client: Client, columns: str = RELEASES) -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.economic_releases ORDER BY release_id"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
+def test_a_release_that_gets_its_actual_later_says_since_when_it_has_had_it(
+    clickhouse: Client, archive: Path, tmp_path: Path
+) -> None:
+    first = [release(), release("invented-2")]
+    came = [release(actual=3), release("invented-2")]
+    corrected = [release(actual=3.5)]
+    releases_built(
+        clickhouse,
+        archive,
+        tmp_path,
+        (MONDAY, first),
+        (TUESDAY, came),
+        (WEDNESDAY, corrected),
+    )
+    monday, tuesday, wednesday = ARRIVALS
+    assert releases(clickhouse) == [
+        # Had an actual from Tuesday on, and the present one from Wednesday.
+        ("invented-1", Decimal("3.5"), monday, tuesday, wednesday, wednesday),
+        # Wednesday's capture no longer holds it, which keeps what it had.
+        ("invented-2", None, monday, None, None, tuesday),
+    ]
+
+
+def test_a_revised_previous_figure_is_the_newest_captures(
+    clickhouse: Client, archive: Path, tmp_path: Path
+) -> None:
+    revised = release(previous=2.5, previous_revised_from=2, actual=4)
+    releases_built(
+        clickhouse,
+        archive,
+        tmp_path,
+        (MONDAY, [release(actual=4)]),
+        (TUESDAY, [revised]),
+    )
+    monday = ARRIVALS[0]
+    columns = "previous, previous_revised_from, has_actual_since, actual_since"
+    assert releases(clickhouse, columns) == [(Decimal("2.5"), Decimal(2), monday, monday)]
+
+
+def test_a_row_without_estimate_has_its_row_with_whole_numbers_and_others_exact(
+    clickhouse: Client, archive: Path, tmp_path: Path
+) -> None:
+    # Written into the text itself, because a float of Python's would lose its last digits.
+    exact = json.dumps(release(estimate=None, previous=7, actual="HERE", importance=None)).replace(
+        '"HERE"', "0.123456789012345678"
+    )
+    undated = release("invented-2", date=None)
+    releases_built(clickhouse, archive, tmp_path, (MONDAY, [exact, undated]))
+    columns = "name, estimate, previous, actual, release_at"
+    assert releases(clickhouse, columns) == [
+        (
+            "Invented Index",
+            None,
+            Decimal(7),
+            Decimal("0.123456789012345678"),
+            # Written as 13:30 without a zone, and taken as UTC.
+            datetime(2027, 1, 13, 13, 30),  # noqa: DTZ001
+        ),
+        # Without a day and a time it is still a release.
+        ("Invented Index", Decimal("1.5"), Decimal(2), None, None),
+    ]
+
+
+def test_a_release_twice_in_one_capture_is_one_row_with_the_one_updated_last(
+    clickhouse: Client, archive: Path, tmp_path: Path
+) -> None:
+    older, newer = release(actual=1, updated_at=1), release(actual=2, updated_at=2)
+    releases_built(clickhouse, archive, tmp_path, (MONDAY, [newer, older]))
+    assert releases(clickhouse, "actual") == [(Decimal(2),)]
+
+
+@pytest.mark.parametrize(
+    ("bad", "check"),
+    [
+        pytest.param("release_id", "one_row_for_each_release", id="twice"),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS first_captured_at",
+            "release_first_captured_at_is_there",
+            id="first",
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS last_captured_at",
+            "release_last_captured_at_is_there",
+            id="last",
+        ),
+        pytest.param(
+            "NULL AS has_actual_since", "has_actual_since_is_there_with_an_actual", id="had"
+        ),
+        pytest.param("NULL AS actual_since", "actual_since_is_there_with_an_actual", id="since"),
+    ],
+)
+def test_the_checks_of_the_releases_fail_on_their_bad_row(
+    clickhouse: Client, archive: Path, tmp_path: Path, bad: str, check: str
+) -> None:
+    releases_built(clickhouse, archive, tmp_path, (MONDAY, [release(actual=1)]))
+    # The model's own query cannot make such a row, so one is put into the table that it made.
+    table = f"{MARKET_DATA}.economic_releases"
+    query = f"* REPLACE ({bad})" if " AS " in bad else "*"
+    clickhouse.command(f"INSERT INTO {table} SELECT {query} FROM {table}")
+    run = dbt("test", tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
 # Good, and as odd as good rows are: a zero volume, or one with decimals, and no adjusted close.
 GOOD = {"open": 3, "high": 4, "low": 2, "close": 3, "adjusted_close": None, "volume": 0}
 
@@ -760,7 +888,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 5,
+        "models": 6,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

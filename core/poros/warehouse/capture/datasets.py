@@ -91,6 +91,21 @@ DATASETS = {
             days_ahead=120,
             rows_under="earnings",
         ),
+        # The economic releases of the United States, as they stand today: the days before bring
+        # what came out and its late corrections, and the days after what is scheduled. It answers
+        # in pages without a total, and takes no offset above 1000, so two pages are all.
+        Dataset(
+            "economic-events",
+            "eodhd",
+            "/economic-events",
+            {"country": "US", "fmt": "json"},
+            today_only=True,
+            days_back=30,
+            days_ahead=60,
+            page_size=1000,
+            page_params=("limit", "offset"),
+            most_pages=2,
+        ),
         # The exchange's holidays and early closes, as the calendar stands today: one request for
         # the whole span. In 2027 it is 31 years, and 12 is the widest that was ever tried.
         Dataset(

@@ -31,6 +31,8 @@ _EXACT = Context(prec=38, traps=[Inexact, InvalidOperation])
 _LAST_PLACE = Decimal("1e-18")
 # A number that is sent as a text: digits, with at most a sign and a point.
 _PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
+# A day and a time of day, as the provider writes them where it names no time zone.
+_CLOCK = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}")
 
 # What ClickHouse's Date can hold.
 _FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(2149, 6, 6)
@@ -44,6 +46,7 @@ type Row = tuple[Any, ...]
 _NOTHING: dict[str, Any] = {
     "code": "",
     "Code": "",
+    "id": "",
     "old_symbol": "",
     "new_symbol": "",
     "symbols": [],
@@ -245,6 +248,36 @@ def optional_moment(number: int, name: str, value: Any) -> datetime | None:
     if found is None or found.tzinfo is None or not _FIRST_YEAR <= found.year < _LAST_YEAR:
         raise UnloadableError(f"row {number}: {name} is not a moment with a time zone")
     return found.astimezone(UTC)
+
+
+def optional_clock(number: int, name: str, value: Any) -> str | None:
+    """A day and a time of day without a time zone, as `2027-01-04 13:30:00`. It stays a text,
+    since which moment it is depends on the zone."""
+    if value is None:
+        return None
+    written = text(number, name, value)
+    try:
+        found = datetime.fromisoformat(written) if _CLOCK.fullmatch(written) else None
+    except ValueError:
+        found = None
+    if found is None or not _FIRST_YEAR <= found.year < _LAST_YEAR:
+        raise UnloadableError(f"row {number}: {name} is not a day and a time of day")
+    return written
+
+
+def optional_whole(number: int, name: str, value: Any) -> int | None:
+    """A JSON number without a fraction, which an Int64 holds."""
+    if value is None:
+        return None
+    # The range comes first, and by comparisons alone: arithmetic on a number with a huge
+    # exponent, even `abs`, raises an error that nothing here would catch.
+    if not (
+        isinstance(value, Decimal)
+        and -(2**63) <= value < 2**63
+        and value == value.to_integral_value()
+    ):
+        raise UnloadableError(f"row {number}: {name} is not a whole number that the table holds")
+    return int(value)
 
 
 def texts(number: int, name: str, value: Any) -> list[str]:
