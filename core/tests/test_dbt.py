@@ -616,7 +616,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 3,
+        "models": 4,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

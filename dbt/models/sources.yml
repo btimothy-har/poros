@@ -8,6 +8,8 @@ sources:
       - name: symbols
       - name: news
       - name: symbol_changes
+      - name: exchange_holidays
+      - name: exchange_early_closes
   - name: reference
     schema: "{{ target.schema[:-('market_data' | length)] }}reference"
     tables:

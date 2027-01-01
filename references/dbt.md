@@ -41,10 +41,10 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 
 1. A `.yml` file of the same name, for its description and its tests.
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
-   are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
+   are all the tables that the model and its checks read, but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
-3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news` and
-   `symbol_changes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
+3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news`,
+   `symbol_changes`, `exchange_holidays` and `exchange_early_closes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
 No alert changes. **With more than one signal, a DAG waits until each has come.** Models that listen to the same signal start at the same
@@ -86,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, and `market_data.news` one for each article, with the securities that it names. What is in them and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, `market_data.news` one for each article, with the securities that it names, and `market_data.trading_days` one for each calendar day, with whether it is a session. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -194,6 +194,13 @@ of uncompressed blocks were emptied before each.
 
 **Why the model's query has settings.** Left to itself ClickHouse may hold the texts in memory for the join, and not the
 narrow rows with the IDs. With the model's first shape that took 4.5 GiB for the heavier year.
+
+### `market_data.trading_days`
+
+Measured on 1 January 2027 on the same Mac, with an invented calendar and 20 million invented bars. The model has about
+11,300 rows, and its build is a fraction of a second. Each of its two checks against SPY scans the code and the date of
+every bar: 21 ms and 3 MiB of ClickHouse's memory over 20 million, so under a second is expected for the server's 217
+million. A Mac cannot say how fast the server's disk is.
 
 ## What is fixed, and where it comes from
 

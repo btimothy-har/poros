@@ -26,6 +26,7 @@ The samples named below:
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
 - **1 Jan 2027, earnings calendar:** one request, for 2027-01-01 to 2027-03-31.
+- **1 Jan 2027, exchange details:** five requests for `US`, looked at for their shapes and counts alone.
 - **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
@@ -125,7 +126,7 @@ The samples named below:
 
 - **Seen:** 28 Dec 2026, one holiday; 31 Dec 2026, the 1,041 sessions from 6 Dec 2022 to 28 Dec 2026 that the server had loaded, for the 503 codes of the S&P 500 list.
 - **Detail:** 25 Dec 2026 had 3,675 rows, against about 49,000 on a trading day. On 28 of the 1,041 sessions fewer than 400 of the 503 codes had a row, and on each of those none had one. Most of these files hold 1 or 2 rows, and that of 25 Dec 2026 had 3,065 when it was counted again.
-- **Means:** a file with rows does not show that the market traded. Silver has no calendar to leave a holiday out by, and in these years gets no row for one. Counted later that day over all loaded days since 3 Jan 2005, for 504 codes: 54 days have no row of a member, and no day has some but under 90% of its year's usual number.
+- **Means:** a file with rows does not show that the market traded. Silver's prices are not left out by a calendar, and in these years get no row for a holiday. Counted later that day over all loaded days since 3 Jan 2005, for 504 codes: 54 days have no row of a member, and no day has some but under 90% of its year's usual number.
 
 ### The members' prices held together since 2005
 
@@ -291,6 +292,14 @@ The samples named below:
 - **Detail:** `before_after_market` and `estimate` are missing on many rows. The provider's page says that `difference` is 0 when the estimate is missing, and names no field for a confirmed day.
 - **Means:** a `difference` of 0 does not show that the estimate was met, and a report day may still move.
 
+## Exchange details
+
+### The calendar reaches far, its early closes do not
+
+- **Seen:** 1 Jan 2027, five requests with windows of up to 12 years.
+- **Detail:** holidays from 2005 to at least 2035, 9 to 12 rows a year, one-off closures among them, and some rows on a weekend beside the row of the day observed. Early closes only for 2026 to 2028, five rows. Without a window the answer has about six months each way. The hours in UTC are fixed, and so wrong in summer.
+- **Means:** when a session before 2026 closed early is not known. [`market_data.trading_days`](silver.md#market_datatrading_days) says so in `close_known`, and works the UTC close out itself.
+
 ## News
 
 ### The whole market's news can be asked for without a ticker, by day
@@ -395,6 +404,8 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
+- **Whether the calendar agrees with SPY's prices.** [The check](silver.md#what-is-checked-3) has run on invented rows only.
+- **Whether one request of the exchange details may span 31 years,** as the [capture](landing.md#the-exchange-details) asks. 12 years worked. What form `EarlyClose` has, and whether past years keep their early closes, were not looked at.
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**

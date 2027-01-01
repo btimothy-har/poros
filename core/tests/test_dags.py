@@ -273,6 +273,14 @@ def test_each_model_has_a_dag_that_listens_to_what_the_model_reads(
         for name, node in manifest["nodes"].items()
         if node["resource_type"] == "model"
     }
+    # A model's build runs its checks, so it waits for what they read besides the model itself.
+    for node in manifest["nodes"].values():
+        if node["resource_type"] == "test":
+            checked = [name for name in node["depends_on"]["nodes"] if tables.get(name) in reads]
+            for name in checked:
+                reads[tables[name]] |= {
+                    tables[parent] for parent in node["depends_on"]["nodes"] if parent != name
+                }
     del dags["daily"], dags["engine"]
     # `daily` fills `reference` just before the raw prices, and it has no signal of its own.
     assert {name: set(dag.options["schedule"]) for name, dag in dags.items()} == {
