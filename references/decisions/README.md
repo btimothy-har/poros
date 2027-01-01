@@ -101,6 +101,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 64. [A seat finds a security in one model of the admitted securities](064-a-seat-finds-a-security-in-one-model.md): `dbt`, `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `airflow`
 - 72. [The trading calendar is one table of days, checked against SPY](072-the-calendar-is-one-table-of-days.md): `core/poros/warehouse/capture`, `core/poros/warehouse/raw`, `dbt`, `airflow`
 - 73. [One model says when each of our companies reports](073-one-model-says-when-our-companies-report.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
+- 74. [The adjusted close is our own, from the row's close or from the provider's value](074-the-adjusted-close-is-our-own.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 - 75. [The economic releases are captured, and one model says what is released when](075-one-model-says-what-is-released-when.md): `dbt`, `core/poros/warehouse/capture`, `core/poros/warehouse/raw`, `airflow`
 
 ### The two sides and the server

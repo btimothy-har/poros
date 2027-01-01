@@ -2,9 +2,9 @@
 
 "The spine" is our word for what ties a price to a security and a security to a universe. In ClickHouse it is the database `reference`.
 
-The [register](identity.md) and the [universes](universe.md) live in Postgres, where dbt cannot reach them. So `daily` copies what a model needs of them into four tables in ClickHouse, once a day. Three answer two questions about a bronze row: which security is it, and is that security in universe X on the row's day? The fourth says which securities there are today, for [`market_data.securities`](silver.md#market_datasecurities). The code is in `core/poros/warehouse/universe/copying.py`. Why it is like this is in decision [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
+The [register](identity.md) and the [universes](universe.md) live in Postgres, where dbt cannot reach them. So `daily` copies what a model needs of them into four tables in ClickHouse, once a day. A fifth, [`provider_adjustments`](#provider_adjustments), is no copy. Three answer two questions about a bronze row: which security is it, and is that security in universe X on the row's day? The fourth says which securities there are today, for [`market_data.securities`](silver.md#market_datasecurities). The code is in `core/poros/warehouse/universe/copying.py`. Why it is like this is in decision [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
 
-**Postgres stays the truth.** The copy can be made again at any time, and nothing else writes these tables.
+**Postgres stays the truth.** The copy can be made again at any time, and nothing else writes the four.
 
 ## The query
 
@@ -69,7 +69,22 @@ Where there is none, `sector` is an empty text, or null when the setting `join_u
 - **No FIGI and no CIK is here,** and no reason of a flag. A model needs the ID and the doubt alone.
 - **The days are `Date32`,** because `Date` starts in 1970, and some members have been in the S&P 500 for longer.
 
-They are defined by the numbered files 007 to 009 and 013 in `core/poros/warehouse/raw/tables`, [as the bronze tables are](bronze.md#how-the-tables-are-defined).
+### `provider_adjustments`
+
+From which moment on the provider's adjusted close of a security held the split or dividend of a day. Only
+[`market_data.daily_prices`](silver.md#an-event-in-doubt) reads it, for events of the 14 days before old prices were fetched.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `security_id` | `Int64` | The security |
+| `ex_day` | `Date` | The day of the split or dividend |
+| `held_since` | `DateTime64(6, 'UTC')` | A price that arrived at this moment or later holds it, and an earlier one does not. |
+| `settled_at` | `DateTime64(6, 'UTC')` | When the answer was written. Of two answers the newer counts |
+
+**It is not in Postgres, and `copy` does not touch it.** It is an answer about the provider's data and not about who a
+security is. [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series) alone writes it, and can find it out again.
+
+All five are defined by the numbered files 007 to 009, 013 and 020 in `core/poros/warehouse/raw/tables`, [as the bronze tables are](bronze.md#how-the-tables-are-defined).
 
 ## The copy
 
