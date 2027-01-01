@@ -29,7 +29,8 @@ chose the window, the names and what follows. How it works is in [silver](../sil
 
 **Cost:**
 
-- **The time zone is an assumption** until a release whose hour is public was compared.
+- **The time zone is an assumption** until a release whose hour is public was compared. Seen since, on 1 January 2027: UTC
+  [fits in winter](../data-quality.md#a-releases-date-names-no-time-zone), and a day in summer is still to be seen.
 - **If the provider gives a moved or renamed release a new `id`,** the old row stays, and only `last_captured_at` shows it.
 - **An answer of 2,000 rows or more lands nothing,** until the window is cut.
 - **`load_news` is a name for four loads,** one of which is news.

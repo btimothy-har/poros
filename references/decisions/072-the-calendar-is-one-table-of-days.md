@@ -12,7 +12,7 @@ claim's due day in decision [65](065-a-thesis-has-claims-that-another-seat-rules
 
 The agent who built it settled the rest:
 
-- **One request for the whole span,** from 2005 to the end of the eighth year ahead. 31 years in one request were not tried:
+- **One request for the whole span,** from 2005 to the end of the eighth year ahead. 31 years in one request were not tried when this was decided, and [came whole since](../data-quality.md#the-whole-span-comes-in-one-answer):
   the width is one line, and a short answer fails a check.
 - **The capture is today's state,** so the newest one is the calendar, and a late closure turns its day. The earlier ones
   stay in landing and bronze.
