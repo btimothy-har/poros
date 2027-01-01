@@ -252,7 +252,8 @@ def test_a_copy_with_nothing_new_leaves_the_same_and_nothing_beside(clickhouse: 
     copy()
     assert everything(clickhouse) == before
     tables = {row[0] for row in clickhouse.query(f"SHOW TABLES FROM {REFERENCE}").result_rows}
-    assert tables == set(TABLES)
+    # The last one is no copy, and is only made here.
+    assert tables == {*TABLES, "provider_adjustments"}
 
 
 def test_a_table_is_emptied_when_the_only_security_falls_in_doubt(clickhouse: Client) -> None:

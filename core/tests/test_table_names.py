@@ -57,6 +57,7 @@ LATER = {
     f"{EODHD_RAW}.earnings_calendar",
     f"{EODHD_RAW}.economic_events",
     f"{REFERENCE}.securities",
+    f"{REFERENCE}.provider_adjustments",
 }
 EVERY = {*NEW.values(), *LATER}
 MONDAY, ARRIVED = date(2027, 1, 4), datetime(2027, 1, 5, 1, 30, tzinfo=UTC)

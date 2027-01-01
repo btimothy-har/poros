@@ -1,6 +1,6 @@
 # Landing
 
-Landing is where every provider response is kept, unchanged. `poros capture` writes it, and a seat's [lookup](#fundamentals) does too. The capture reads a response's content for three things only: whether [the key is in it](#what-counts-as-a-capture), where [an answer of many pages](#a-capture-of-many-pages) ends, and whether [the earnings calendar](#the-earnings-calendar) is one. Everything downstream is rebuilt from it, so its layout is fixed for good.
+Landing is where every provider response is kept, unchanged. `poros capture` writes it, and a seat's [lookup](#fundamentals) and [`poros adjusted`](#the-price-series-of-one-security) do too. The capture reads a response's content for three things only: whether [the key is in it](#what-counts-as-a-capture), where [an answer of many pages](#a-capture-of-many-pages) ends, and whether [the earnings calendar](#the-earnings-calendar) is one. Everything downstream is rebuilt from it, so its layout is fixed for good.
 
 ```sh
 uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
@@ -65,6 +65,13 @@ fundamentals/
     20270105T150000.123456Z.manifest.json
 ```
 
+### The price series of one security
+
+`price-series` is never captured by `poros capture` either. [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series)
+asks for it when somebody runs that command: one request for each security, at 1 call unit. It is a `SecurityDataset` like
+`fundamentals`, its folders are securities in the same way, and nothing loads it. Every run asks anew, because the answer is as of
+its own moment.
+
 ## Layout
 
 A capture of one response is two files under `POROS_ARCHIVE_DIR`, side by side:
@@ -111,7 +118,7 @@ Only an answer of HTTP 200 is landed. A refused request or a failed connection l
 
 ## Manifest
 
-**Look at `manifest_version` first.** Version 1 is a capture of one response, version 2 one of many pages, and version 3 one response about one security. `id-mapping` and `news` have version 2, `fundamentals` version 3, and every other dataset version 1.
+**Look at `manifest_version` first.** Version 1 is a capture of one response, version 2 one of many pages, and version 3 one response about one security. `id-mapping` and `news` have version 2, `fundamentals` and `price-series` version 3, and every other dataset version 1.
 
 ### Version 1, one response
 
@@ -226,6 +233,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
 | `fundamentals` | EODHD `/fundamentals/{code}.US` with `fmt=json`, 10 call units | What the provider says today of one company or fund, when [a seat asked](#fundamentals): one JSON object of named sections |
+| `price-series` | EODHD `/eod/{code}.US` with `from=2005-01-01` and `fmt=json`, 1 call unit | The daily prices of one security up to now, with the provider's adjusted close of each day as it stands at that moment, when [somebody compares](#the-price-series-of-one-security): a JSON list with `date`, `open`, `high`, `low`, `close`, `adjusted_close` and `volume`. From the provider's page: no real answer was looked at |
 
 A dataset with a past that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
 

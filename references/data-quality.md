@@ -120,7 +120,32 @@ The samples named below:
 
 - **Seen:** 30 Dec 2026, 144 sessions.
 - **Detail:** 17 rows, all in sessions from June to December 2026.
-- **Means:** bronze keeps them as they are. Silver cannot take an adjusted close as a usable price without a check.
+- **Means:** bronze keeps them as they are, and so does silver's `provider_adjusted_close`. [Our own](silver.md#the-adjusted-close) starts from it only for old rows, and a check refuses one that is not above zero.
+
+### `adjusted_close` is right only up to the day it was fetched
+
+- **Seen:** 1 Jan 2027, by what the column is: the provider adjusts at the moment of the answer, and a row that we hold does not change.
+- **Detail:** after a split or a dividend, rows fetched before it and after it no longer line up in that column, and nothing in them says so.
+- **Means:** **fixed in silver** since decision [74](decisions/074-the-adjusted-close-is-our-own.md): `adjusted_close` there is ours and is made new each day, and the provider's is beside it. What stays:
+  - **An event that the provider posts late.** A day's splits and dividends are asked for once, on the day after or soon after, and `--missing` does not ask again. One that the provider adds to a day later is missing from ours until somebody captures that day again with `--session`.
+  - **A day whose splits or dividends were never captured,** as after more than 10 weekdays without a daily run. Nothing in ClickHouse tells such a day from one without an event.
+  - **What is neither a split nor a dividend,** such as a spin-off. Whether the provider sends one as either is not known.
+
+### The provider applies some dividends days after their ex-day
+
+- **Seen:** 1 Jan 2027, on the server, counts only: members with an ex-day in the last days of December 2026. A very small sample.
+- **Detail:** whether the provider's `adjusted_close` of a session before the ex-day was adjusted for that dividend:
+
+  | The row's session | Fetched, New York time | Adjusted already |
+  | --- | --- | --- |
+  | The day before the ex-day | 08:00 on the ex-day | 1 of 2 |
+  | The day before the ex-day | 06:26 on the ex-day | 8 of 18 |
+  | Two days before the ex-day | 08:00 on the day before it | 0 of 18 |
+  | Before the ex-day | 22:18 on the ex-day | 2 of 2 |
+
+- **Later the same day,** in the whole table of prices: of 17 members with an ex-day from 23 to 29 Dec, the provider's value of 21 Dec, fetched by 30 Dec, held the dividend for 16. For one, with its ex-day on 24 Dec, it did not, six days after. Whether the provider has taken it up since is not known.
+- **Ours and the provider's reckon alike:** for 501 of 504 members, the adjusted close over the close of 21 Dec, from the provider's value, and of 22 Dec, from the close, agree to better than 1 in 100,000. Of the three others, one is the dividend above, one a dividend of the day of the fetch, and one has its ex-day on 22 Dec, where the two have to differ.
+- **Means:** the moment of a fetch does not say what the value holds, for an event of that day or of some days before. So a fresh row of ours starts from its own close, and for the history [each such event is in doubt](silver.md#an-event-in-doubt) until it is settled. No member had a split in these days, so how the provider times one was not seen.
 
 ### A holiday is not empty, but had no row of a member
 
@@ -161,7 +186,8 @@ The samples named below:
 
 - **Seen:** 30 Dec 2026, 7 captures with 1,383 rows, and one session of December 2026 with 2,152 rows.
 - **Detail:** none of the 3,535 rows lacked `dividend`, `unadjustedValue`, `code`, `exchange`, `date` or `currency`. In the 1,383, every row had exactly the ten fields of [landing](landing.md#a-dividend), `dividend` had at most 5 digits before the point and 5 after, `unadjustedValue` 3 and 10, none was negative, `currency` had 3 letters and `date` was the session. Each date that was there had the form `YYYY-MM-DD`. Whether each is a real day was not checked.
-- **Means:** the amounts fit bronze's `Decimal(38, 18)` with much room.
+- **On 1 Jan 2027,** in the 4,191 rows on the server for the days since 22 Dec 2026, `date` was the session in each.
+- **Means:** the amounts fit bronze's `Decimal(38, 18)` with much room, and the session asked for is the ex-day.
 
 ### Known old payments were all there
 
@@ -423,6 +449,8 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **The high is the highest of the four, and the low the lowest.** A price that the provider adjusted alone, without the others, would break this.
 - **A capture has a member's code once,** and no member has two codes at one moment.
 - **The newest capture is the best one.** No check tells when a later answer is worse than the one before.
+- **The provider's adjusted close of a member is above zero in every old row,** since ours starts from it there. In the rows of today's members none was missing or zero where it was looked at.
+- **A member's dividend is in USD,** and a day has one split at most.
 
 ## Not checked yet
 
@@ -442,6 +470,10 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**
+- **Whether the provider's own adjustment of the history is right.** Ours starts from it.
+- **Whether a dividend on the day of a split is paid on a new share or an old one.** [Ours](silver.md#the-adjusted-close) takes it as paid on a new one.
+- **How late the provider adds a split or a dividend to a day.**
+- **How long the provider takes at most to apply a dividend,** and whether its own series ever leaves out one that its list has. [Silver](silver.md#an-event-in-doubt) takes one from more than 14 days before a fetch as applied.
 - **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
 - **Whether the provider counts a request for fundamentals that failed,** such as one for a code that it does not know. Poros counts it.

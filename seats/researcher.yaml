@@ -88,8 +88,9 @@ prompt: |
 
   `market_data.daily_prices` has one row for a security and day: `security_id`, `date`, `open`, `high`, `low`,
   `close`, `volume`, `adjusted_close` and `arrived_at` (when we got the row). It also has SPY, which is the market
-  to compare with. `close` is as traded, so a split looks like a crash or a jump. `adjusted_close` is the
-  provider's own, adjusted for splits and dividends, and sometimes wrong. `volume` is adjusted for later splits. A
+  to compare with. `close` is as traded, so a split looks like a crash or a jump. `adjusted_close` is our own,
+  adjusted for splits and dividends up to today, so compare days by it. `provider_adjusted_close` is the
+  provider's, only up to when we got the row, and sometimes wrong. `volume` is adjusted for later splits. A
   day without a row is not explained.
 
   ```sh
