@@ -73,14 +73,21 @@ In this order. `<server>` is the server's name on the tailnet, and `<app>` the n
 makes the other names from it: the account is `app-<app>`, its folder `/data/<app>`, and its env file
 `/run/drydock/secrets/app-<app>/secrets.env`.
 
-1. **The app's account on the server.** `drydock app add <server> <app> --private --port 18080` makes the account, its
-   folder and its login key, which goes into 1Password as `login key <server> <app>`. The port is the one that Airflow's
-   screen gets.
-2. **The app's Environment.** 1Password has two for Poros: `poros-production` for the server's app, and
-   `poros-development` for Brian's Mac. `poros-production` holds the names in [the table below](#where-each-value-lives),
-   with `POROS_ROOT` set to `/data/<app>` and `AIRFLOW_PORT` to the port of step 1. Giving it to the app is
+**The names follow one pattern: repository, environment, service.** The app on the server is `poros-production`, and that
+name is meant for [the pages](#the-pages). Airflow's screen is its second service, `poros-production-airflow`. Each is an
+address of its own on the tailnet, and leads to a port of the server's loopback that comes from the env file:
+`POROS_PAGES_PORT` for the pages, and `AIRFLOW_PORT` for Airflow.
+
+1. **The app's account on the server.** `drydock app add <server> <app> --private --port 18090` makes the account, its
+   folder and its login key, which goes into 1Password as `login key <server> <app>`. The port is the pages'. Then
+   `drydock app address <server> <app> --service airflow --private --port 18080` adds
+   [the service](https://github.com/btimothy-har/drydock/blob/main/docs/apps/addresses.md#services-of-an-app) for Airflow's
+   screen, with drydock 0.11 or newer. Both ports are examples.
+2. **The app's environment,** which is its settings and secrets. `poros-production` has one on the server, and
+   `poros-development` is the one for Brian's Mac. The app's holds the names in [the table below](#where-each-value-lives),
+   with `POROS_ROOT` set to `/data/<app>`, and `AIRFLOW_PORT` to the service's port of step 1. `POROS_PAGES_PORT` is the app's, and is needed only when the pages run. Giving it to the app is
    [drydock's own steps](https://github.com/btimothy-har/drydock/blob/main/docs/secrets.md), with drydock 0.6.0 or newer:
-   on the app's page, choose the Environment, then give the token of a service account that may read this Environment and
+   on the app's page, choose the environment, then give the token of a service account that may read this one and
    no other. The server then writes the env file, and drydock lists the names in it. To see them again:
 
    ```sh
@@ -114,7 +121,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
    touches the server, and names the package. Open `poros` or `poros-dbt` on GitHub, **Package settings**, **Change
    visibility**, **Public**, and run the deploy again. The images hold only what is in this repository. A server that ran
    before dbt was on it meets this once more, for `poros-dbt`.
-8. **Look.** Airflow's screen is at the app's private address, login `admin`. When the deploy ended within 2 hours and
+8. **Look.** Airflow's screen is at the address of the app's service `airflow`, login `admin`. When the deploy ended within 2 hours and
    24 minutes after 08:00 in New York, a run of `daily` has started by itself. Otherwise start one with **Trigger**, or
    wait for the next 08:00.
 
@@ -128,7 +135,7 @@ socket on itself, and puts the unit in place.
 | --- | --- |
 | `TS_OAUTH_ID`, `TS_OAUTH_SECRET` | Secrets of the repository on GitHub |
 | `DEPLOY_SSH_KEY`, `DEPLOY_HOST`, `DEPLOY_SSH_USER`, `ENVIRONMENT_CONFIG_FILE` | Secrets of GitHub's environment `production` |
-| `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `POROS_ROOT`, `AIRFLOW_PORT` (8080 when left out) | The 1Password Environment `poros-production`, which drydock writes to the env file on the server |
+| `EODHD_API_KEY`, `LOGFIRE_TOKEN` (may be left out), `POROS_DATABASE_PASSWORD`, `POROS_CLICKHOUSE_PASSWORD`, `AIRFLOW_DATABASE_PASSWORD`, `AIRFLOW_ADMIN_PASSWORD`, `AIRFLOW_SECRET_KEY`, `POROS_ROOT`, `AIRFLOW_PORT` (8080 when left out) | The environment of the app `poros-production`, which drydock writes to the env file on the server |
 | When the daily run starts, and how many requests it may make | [`airflow/dags/daily.py`](../airflow/dags/daily.py). A change is a new version |
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
 | How many days `daily` looks after, weekdays or for news calendar days, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
@@ -138,12 +145,12 @@ socket on itself, and puts the unit in place.
 | `POROS_PAGES_SECRET_KEY`, `POROS_PAGES_PORT` (8090 when left out), `POROS_PAGES_ORIGIN` (may be left out) | Nowhere yet, and nothing needs them until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag, and writes them down for [the unit](#the-unit) |
-| `COMPOSE_PROFILES` | Nowhere yet. In the app's Environment it [switches a profile on](#switching-a-profile-on) |
+| `COMPOSE_PROFILES` | Nowhere yet. In the app's environment it [switches a profile on](#switching-a-profile-on) |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
 ### Changing a setting
 
-Change it in `poros-production` in the 1Password app, have the server read it again, and deploy the version that runs
+Change it in the app's environment, which the owner does in the 1Password app, have the server read it again, and deploy the version that runs
 already. What runs keeps the old value until that deploy, or until the stack starts again for another reason, such as a reboot. No new version is needed.
 
 ```sh
@@ -174,14 +181,14 @@ Three Airflow containers are the fewest that Airflow 3 runs with, each doing one
 (the LocalExecutor), so there is no queue and no worker. Nothing here waits for an outside event, so there is no
 triggerer.
 
-**Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`. The login is `admin`. With the profile `thinking`, [the pages](#the-pages) are published there too.
+**Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`, for the address `poros-production-airflow`. The login is `admin`. With the profile `thinking`, [the pages](#the-pages) are published there too, at `POROS_PAGES_PORT`, for the address `poros-production`, which leads to nothing until then.
 
 ## The pages
 
 [The pages](thinking.md#the-pages) on which a person reads what the seats did come with the profile `thinking`, as the service `pages`, **on `127.0.0.1` at `POROS_PAGES_PORT`, 8090 when left out.** No deploy
-starts it. Nothing opens it to a network: how it is reached over the tailnet is settled when the thinking side is switched on.
+starts it. Poros opens it to no network: over the tailnet it is to be reached at the app's own address, `poros-production`.
 
-**The loopback port stays the only one that is published.** Something on the machine can serve it under another name, as drydock is to do on the tailnet, on a second port of the machine's name, with TLS ended there.
+**The loopback port stays the only one that is published.** Something on the machine can serve it under another name, as drydock does on the tailnet, with TLS ended there.
 The pages then get a request for another host, with an `Origin` of `https://<name>:<port>`, over plain HTTP, and refuse it. `POROS_PAGES_ORIGIN`, set to that address as the browser has it, adds the host to those
 that they answer to, and the origin to those that the login's form takes. Without a port it is `https://<name>`. Left empty, which it is by default, nothing changes. Another form of value stops the service.
 
@@ -251,7 +258,7 @@ When the stack is up again, Airflow tries a task of `daily` that was cut off onc
 
 ### Switching a profile on
 
-Put `COMPOSE_PROFILES` into the app's Environment, such as `COMPOSE_PROFILES=thinking`, with a comma between two, [as any setting](#changing-a-setting). podman-compose reads it from the env file. The unit then starts the profile's services with the
+Put `COMPOSE_PROFILES` into the app's environment, such as `COMPOSE_PROFILES=thinking`, with a comma between two, [as any setting](#changing-a-setting). podman-compose reads it from the env file. The unit then starts the profile's services with the
 rest, waits until they are healthy and stops them too. A service that ends by itself, as the waker does without `POROS_WAKER=on`, counts as a start that failed. Nothing is edited on the server. The profile's own images and values have to be there first, and an image that a deploy names belongs in the list with which `switch-version.sh` writes `stack.env`: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
 
 ### The first deploy with the unit
@@ -602,7 +609,7 @@ shows the run as failed after a while. `podman ps --filter name=poros-backfill` 
 The compose file takes its values from the file that `podman-compose --env-file` names, and from the shell, which wins.
 [`server.env.example`](../server.env.example) has every name, for a trial.
 
-- **On the server** drydock writes it, from the app's Environment. The deploy gets its path from the secret
+- **On the server** drydock writes it, from the app's environment. The deploy gets its path from the secret
   `ENVIRONMENT_CONFIG_FILE`. It is gone after a reboot until drydock writes it again.
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
 - **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing. [The unit](#the-unit) waits for it.

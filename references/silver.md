@@ -385,18 +385,19 @@ to a day after it came out.
 ### The time zone is assumed
 
 The provider writes a day and a time, and [names no zone](data-quality.md#a-releases-date-names-no-time-zone). **The model
-takes it to be UTC,** in one place: `provider_zone` at the top of `dbt/models/economic_releases.sql`.
+takes it to be UTC,** in one place: `provider_zone` at the top of `dbt/models/economic_releases.sql`. In two real answers of
+1 January 2027, releases whose hour is public fitted UTC. They were all in winter.
 
-**To see whether that holds,** take a release from the first real capture whose hour is public, such as the consumer price
-index, which comes out at 08:30 in New York:
+**To see whether that holds in summer,** take a release whose hour is public, such as the consumer price index, which comes
+out at 08:30 in New York, on a day of New York's summer time. In 2027 that begins on 14 March:
 
 ```sql
 SELECT name, release_at, toTimeZone(release_at, 'America/New_York')
 FROM market_data.economic_releases WHERE name ILIKE '%consumer price%' OR name ILIKE '%CPI%';
 ```
 
-08:30 in the last column means that the assumption holds. 13:30 or 12:30 there means that the provider writes New York's
-time, and another hour that it writes something else. Then change `provider_zone` and rebuild: bronze has what was written.
+08:30 in the last column means that the assumption holds. 09:30 on a summer day means that the provider stays five hours
+ahead of New York all year, and another hour that it writes something else. Then change `provider_zone` and rebuild: bronze has what was written.
 
 ### What is known now, and no more
 

@@ -126,7 +126,7 @@ engine's names. For the engine to run there, a later version has to bring:
 
 1. **Its image:** the deploy workflow builds and publishes `trade`, as it does `dbt`, and `switch-version.sh` sets `POROS_TRADE_IMAGE` and writes it into `stack.env` for [the unit](deploying.md#the-unit). The
    new package has to be made public once.
-2. **Three values in `poros-production`:** `POROS_API_TOKEN` (`openssl rand -hex 32`), `POROS_ENGINE_CLICKHOUSE_PASSWORD`, of letters and digits
+2. **Three values in the environment of the app `poros-production`:** `POROS_API_TOKEN` (`openssl rand -hex 32`), `POROS_ENGINE_CLICKHOUSE_PASSWORD`, of letters and digits
    only, and `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256`.
 3. **The API started with the stack:** the profile `engine` [switched on](deploying.md#switching-a-profile-on). Then the unit starts it and waits until it is healthy. The container `poros-engine` is removed at each stop already.
 

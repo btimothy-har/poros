@@ -237,6 +237,12 @@ The samples named below:
 - **Detail:** the exchange now called NYSE American is `AMEX` for 237 common stocks, and `NYSE MKT` for 17.
 - **Means:** a check that names an exchange needs both.
 
+### A common stock on a main exchange can be a warrant or a temporary ticker
+
+- **Seen:** 1 Jan 2027, the three newcomers that were admitted that day. A very small sample.
+- **Detail:** all three were typed `Common Stock`. One had the ticker of a company that had just been renamed, with a fifth letter `W`, as a warrant has. Another had a fifth letter `D`, as a ticker has for a while after a corporate action.
+- **Means:** [an admission](identity.md#admitting-a-security) gives such a code a security ID, so admitted is not the same as a plain share. A universe has to be chosen by more than type and exchange.
+
 ## ID mapping
 
 ### It repeats rows, always with the same values
@@ -319,7 +325,7 @@ The samples named below:
 ## Economic events
 
 Seen in two real answers for the United States, 1 Jan 2027, with `limit=1000`. Both answered with a plain list of objects,
-about 240 KB and 200 KB. Only their shape and counts were looked at.
+about 240 KB and 200 KB. Only their shape and counts were looked at, and the hours of a few releases.
 
 ### A month has a few hundred releases, most without an estimate
 
@@ -336,8 +342,8 @@ about 240 KB and 200 KB. Only their shape and counts were looked at.
 ### A release's date names no time zone
 
 - **Seen:** 1 Jan 2027, the same answers.
-- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`.
-- **Means:** which moment it is has to be assumed. Compare a release whose hour is public, such as the consumer price index, which comes out at 08:30 in New York.
+- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`. Releases whose hour is public, at 08:30 and at 16:30 in New York, were written five hours later. In winter that is UTC.
+- **Means:** UTC fits what was seen, and [the model](silver.md#the-time-zone-is-assumed) takes it to be that. A day in summer was not seen: there UTC is four hours later, and a clock that stays at five would be an hour off.
 
 ## Exchange details
 
@@ -453,7 +459,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
-- **Economic events:** the time zone of `date`; the values of `importance`, `status`, `category`, `unit` and `scale`, and
+- **Economic events:** whether `date` is UTC [in summer too](#a-releases-date-names-no-time-zone); the values of `importance`, `status`, `category`, `unit` and `scale`, and
   whether the last two are texts; the unit of `updated_at`; how far back the provider goes; whether a release keeps its `id`
   when it is moved or renamed; whether an answer of more than 1,000 rows is continued by `offset` as the provider's page
   says, and in what order; what a request costs.
