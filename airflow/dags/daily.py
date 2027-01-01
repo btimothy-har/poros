@@ -28,9 +28,10 @@ SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
 # EODHD's call units each. News takes 5 units a request: today so far and yesterday take 2 to 4
 # requests, and a first start, with 10 days, about 20. The others cost about 1 unit each: the symbol
 # list, the symbol changes, the earnings calendar, the economic events, which take 2 requests at
-# most, and the ID mapping, which had 111 pages in December 2026. That is about 168 at a first
-# start. The mapping has room for 155 pages even when today's news takes the 10 that it can take at
-# most. Past news comes after it, and what does not fit waits for the next run.
+# most, the exchange details, and the ID mapping, which had 111 pages in December 2026. That is
+# about 169 at a first start. The mapping has room for 154 pages even when today's news takes the
+# 10 that it can take at most. Past news comes after it, and what does not fit waits for the next
+# run.
 MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold
 # it up without end, and the load waits for it.
@@ -150,9 +151,24 @@ with DAG(
             Asset("eodhd_raw.economic_events"),
         ],
     )
+    # The trading calendar has a load of its own as well, and for the same reason a job of its own.
+    load_calendar = PorosOperator(
+        task_id="load_calendar",
+        container_name="poros-load-calendar",
+        command=["load", "exchange-details", "--job", "daily-calendar"],
+        passed_on=TO_LOAD,
+        trigger_rule="all_done",
+    )
+    # As `news_done`: a refused capture is left out, and the model is built from the others.
+    calendar_done = EmptyOperator(
+        task_id="calendar_done",
+        trigger_rule="all_done",
+        outlets=[Asset("eodhd_raw.exchange_holidays"), Asset("eodhd_raw.exchange_early_closes")],
+    )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
     # the load, a run in which another task failed would count as a success.
     all_ended_well = EmptyOperator(task_id="all_ended_well")
     # One after another, because podman on a Mac cannot always start two containers together.
     capture >> observe >> admit >> copy >> load >> load_symbols >> load_news >> news_done
-    [capture, observe, admit, copy, load, load_symbols, load_news] >> all_ended_well
+    news_done >> load_calendar >> calendar_done
+    [capture, observe, admit, copy, load, load_symbols, load_news, load_calendar] >> all_ended_well

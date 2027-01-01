@@ -1,7 +1,7 @@
 # Silver
 
 Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
-database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has five tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports) and [`economic_releases`](#market_dataeconomic_releases).
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has six tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports), [`economic_releases`](#market_dataeconomic_releases) and [`trading_days`](#market_datatrading_days).
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
@@ -36,8 +36,8 @@ filled in, and nothing is rounded.
 - **Of a day that was captured more than once, the newest capture's row.** That goes by security: when the newest capture
   lacks the member, or arrived while its code was in doubt, the row of the capture before stays.
 - **Every build starts from nothing.** When the register takes a code or a member back, its rows are gone with the next build.
-- **A missing row does not say why.** The market was closed, the member was not listed yet, its code was in doubt, or the
-  provider had none.
+- **A missing row does not say why.** The market was closed, which [`trading_days`](#market_datatrading_days) says, the member was
+  not listed yet, its code was in doubt, or the provider had none.
 
 ### What is checked
 
@@ -327,3 +327,81 @@ moment that is replayed, and of those the newest of each `id`.
 | `one_row_for_each_release` | No `id` has two rows |
 | `release_first_captured_at_is_there`, `release_last_captured_at_is_there` | No such moment is empty |
 | `has_actual_since_is_there_with_an_actual`, `actual_since_is_there_with_an_actual` | A row with an actual says since when |
+
+## `market_data.trading_days`
+
+One row for each calendar day: whether the market traded, and when it closed. The seat's and the engine's users may read
+it. It is built from the newest capture of the [exchange details](landing.md#the-exchange-details), which is the calendar
+of the US exchanges as EODHD has it. Why it is like this is in decision
+[72](decisions/072-the-calendar-is-one-table-of-days.md).
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `date` | `Date` | The day |
+| `is_session` | `Nullable(Bool)` | The market trades: a weekday that is no holiday. **Null when the capture has nothing of the day's year** |
+| `holiday` | `String` | The name of the holiday that closes a weekday. Empty otherwise, also on a weekend |
+| `early_close` | `Bool` | The session closes before 16:00 |
+| `close_known` | `Nullable(Bool)` | `closes_at` is the provider's word. **False: 16:00 is assumed, and the day may have closed early.** Null when it is no session |
+| `closes_at` | `Nullable(DateTime('UTC'))` | When the session closes. Null when it is no session |
+| `calendar_arrived_at` | `DateTime64(6, 'UTC')` | When the capture arrived that the calendar is from |
+
+**Counting sessions.** The sessions after one day up to and with another, and the third session after a day:
+
+```sql
+SELECT countIf(is_session) FROM market_data.trading_days WHERE date > '2027-01-14' AND date <= '2027-01-20';
+
+SELECT date FROM market_data.trading_days WHERE date > '2027-01-14' AND is_session ORDER BY date LIMIT 1 OFFSET 2;
+```
+
+Both step over a null `is_session` without a word. A null fails the build, so read the table only after a good one.
+
+### Which days are in it
+
+- **From 3 January 2005,** the first session of 2005, **to 31 December of the last year that the capture has.** A year is
+  there with at least 7 holidays on weekdays: the US exchanges close for 8 or more. Years after the last such one are left
+  out, and one before it that has fewer is in the table with a null `is_session`.
+- **A row of the capture on a weekend changes nothing.** The provider has a second row for the day observed.
+- **Every row on a weekday closes the market,** whatever its `Type`. Only `official` was seen.
+- **Every build starts from nothing,** from the newest capture alone. A holiday that the provider adds late, such as a day of
+  mourning, turns that day at the next build.
+
+### Closes
+
+- **16:00 in New York, or the early close,** which is turned into UTC for that day. So a close in summer is an hour earlier
+  in UTC than one in winter. The provider's own UTC hours are fixed, and are not read.
+- **A year is known when the capture lists an early close in it.** On 1 January 2027 those were 2026 to 2028. Every year
+  before, and every year after, has `close_known` false.
+- **An early close is read as a time from 10:00 to 15:59,** as `13:00` or `13:00:00`. Anything else leaves `closes_at` null
+  and fails the build: its form on real answers was not looked at.
+- **A year that the provider stops listing becomes unknown again,** since only the newest capture is read. The earlier
+  captures stay in bronze.
+
+### It is no record of what was announced
+
+The table has the calendar as it stands now, for past and coming days alike. A replay of an earlier moment would know of a
+closure that was announced after it. Nothing replays yet.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `no_day_is_twice` | No day has two rows |
+| `no_year_of_the_calendar_lacks_its_holidays` | No `is_session` is null |
+| `calendar_reaches_the_year_of_its_capture` | The table has sessions in the year in which the capture was made, so an answer that was cut short shows |
+| `every_early_close_of_a_session_can_be_read` | Each session has its `closes_at` |
+| `the_newest_calendar_has_every_day_and_time_typed` | No `Date` or `EarlyClose` of the newest capture is [untyped](bronze.md#a-value-that-cannot-be-typed) |
+| `calendar_agrees_with_spy_lately` | Over the last 30 days that were captured, no session lacks a price of SPY, and no day that is no session has one |
+| `calendar_agreed_with_spy_before` | The same for all days before. **It warns and does not fail** |
+
+**The cross-check with SPY** is over the days from the first session that bronze has bars of to the last, whether the
+calendar or a capture has them. It reads `eodhd_raw.daily_prices`, and not silver, which has SPY only once the universe of
+benchmarks is loaded. **Each day that disagrees is printed** in the build's output, as in
+`2027-03-02: a session without a price of SPY`. Logfire's record has the check's name alone.
+
+- **Why the last 30 days fail the build:** a fresh disagreement means a price that did not arrive or a closure that the
+  calendar lacks, and somebody has to look. A warning reaches nobody.
+- **Why the older ones only warn:** nobody can put an old one right, and a build that failed for good on it would hide the
+  fresh ones.
+- **A failed check does not take the table back:** as for every model, [it is already in place](dbt.md#what-a-reader-sees-during-a-build).
+- **On real data it has not run yet** ([data quality](data-quality.md#not-checked-yet)).
+

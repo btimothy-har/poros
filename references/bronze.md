@@ -1,6 +1,6 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news, the earnings calendar and the economic events. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news, the earnings calendar, the economic events, and the exchange's holidays and early closes. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
@@ -56,7 +56,7 @@ None of its rows go in. The command prints its file and the reason, loads the ot
 A capture of any dataset is refused when, on any of its pages:
 
 - The files are damaged or missing, or the body does not match its manifest.
-- The body is empty, is not JSON, or is not a list. The earnings calendar's is an object, which has to have one list under `earnings`.
+- The body is empty, is not JSON, or is not a list. The earnings calendar's is an object, which has to have one list under `earnings`. For the exchange details, it has no object under `ExchangeHolidays` or `ExchangeEarlyCloseDays`.
 - A row is not an object, or has a field twice or one that is not among its dataset's.
 
 **A capture of many pages, as news are, goes in with all its pages or not at all.** The message names the page at fault, and
@@ -79,6 +79,7 @@ What has to be there:
 | Dividends | `code`, `exchange`, `date`, `dividend`, `unadjustedValue`, `currency` | `declarationDate`, `recordDate`, `paymentDate`, `period` |
 | Symbol lists | `Code` | `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin` |
 | Symbol changes | `old_symbol`, `new_symbol` | `company_name`, `effective`, `exchange` |
+| Holidays and early closes | `Date` | `Holiday`, `Type`, `EarlyClose` |
 | Earnings calendar | `code` | `report_date`, `date`, `before_after_market`, `currency`, `actual`, `estimate`, `difference`, `percent` |
 | Economic events | `id` | All the others |
 | News | Nothing | `date`, `title`, `content`, `link`, `symbols`, `tags`, `sentiment`. A missing list is empty |
@@ -115,7 +116,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, `earnings-calendar` in `earnings_calendar`, `economic-events` in `economic_events`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset but for `exchange-details`, which has two. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, `earnings-calendar` in `earnings_calendar`, `economic-events` in `economic_events`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -234,6 +235,24 @@ A replay reads this table by `arrived_at`, and a reader who wants what is known 
 | `updated_at` | `Nullable(Int64)` | A whole number of the provider's, whose unit is not known |
 
 On the server the news, the symbol changes, the earnings calendar and the economic events have [a task of their own](deploying.md#the-daily-news).
+
+### `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`
+
+The two parts of one answer of the [exchange details](landing.md#the-exchange-details), `ExchangeHolidays` and
+`ExchangeEarlyCloseDays`. The rows are the values of each object, and an empty list there has none. Every capture has the
+whole calendar, so a day is there once for each capture. [`market_data.trading_days`](silver.md#market_datatrading_days)
+reads the newest. The rest of the answer stays in landing.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `Date` | `Nullable(Date)` | The day |
+| `Holiday` | `Nullable(String)` | Its name |
+| `Type` | `LowCardinality(Nullable(String))` | As sent, such as `official` |
+| `EarlyClose` | `Nullable(String)` | Only in `exchange_early_closes`: when the day closes, as the text that was sent. Bronze does not read it |
+
+- **A capture that one of the two refuses is in neither,** for both are read before either is written.
+- **A run that stops between the two is finished by the next,** which loads the one that lacks the capture.
+- On the server the calendar has [a task of its own](deploying.md#the-daily-calendar).
 
 ## How the tables are defined
 

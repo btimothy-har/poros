@@ -8,6 +8,8 @@ sources:
       - name: symbols
       - name: news
       - name: symbol_changes
+      - name: exchange_holidays
+      - name: exchange_early_closes
       - name: earnings_calendar
       - name: economic_events
   - name: reference

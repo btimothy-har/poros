@@ -84,7 +84,7 @@ def test_a_run_that_lands_two_captures_sends_a_record_for_each_and_one_for_itsel
             "still_missing": {
                 **{"bars": 1, "splits": 1, "dividends": 2},
                 **{"symbols": 0, "symbol-changes": 0, "earnings-calendar": 0, "economic-events": 0},
-                **{"news": 0, "id-mapping": 0},
+                **{"exchange-details": 0, "news": 0, "id-mapping": 0},
             },
             "result": "ok",
         },
@@ -159,7 +159,7 @@ def test_without_a_token_nothing_is_sent_and_the_command_says_the_same(
     assert capture("--missing").endswith(
         "landed 2, sessions still missing: 1 of bars, 1 of splits, 2 of dividends"
         ", 0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of economic-events"
-        ", 0 of news, 0 of id-mapping\n"
+        ", 0 of exchange-details, 0 of news, 0 of id-mapping\n"
     )
     provider(refuses)
     assert capture("--missing") == "dividends for 2027-01-08: HTTP 403"
