@@ -118,23 +118,27 @@ with DAG(
         trigger_rule="all_done",
         outlets=[Asset("eodhd_raw.symbols")],
     )
-    # The news and the symbol changes that the news model reads have a load of their own too, so
-    # that a page that is refused holds back no price. Its job is its own: the alert for a day
+    # The news, the symbol changes that the news model reads and the earnings calendar have a load
+    # of their own too, so that a page or a calendar that is refused holds back no price. Its job is its own: the alert for a day
     # without a good run counts the loads of `daily`, so this one can neither fail it nor stand in
     # for one of them. When it fails, the alert for a failed run says so.
     load_news = PorosOperator(
         task_id="load_news",
         container_name="poros-load-news",
-        command=["load", "symbol-changes", "news", "--job", "daily-news"],
+        command=["load", "symbol-changes", "earnings-calendar", "news", "--job", "daily-news"],
         passed_on=TO_LOAD,
         trigger_rule="all_done",
     )
-    # The signals of the two tables, also when the load failed: a refused capture is left out, and
-    # the others are in the tables, so the news model is built from them. It does nothing else.
+    # The signals of the three tables, also when the load failed: a refused capture is left out, and
+    # the others are in the tables, so the models are built from them. It does nothing else.
     news_done = EmptyOperator(
         task_id="news_done",
         trigger_rule="all_done",
-        outlets=[Asset("eodhd_raw.news"), Asset("eodhd_raw.symbol_changes")],
+        outlets=[
+            Asset("eodhd_raw.news"),
+            Asset("eodhd_raw.symbol_changes"),
+            Asset("eodhd_raw.earnings_calendar"),
+        ],
     )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
     # the load, a run in which another task failed would count as a success.

@@ -31,7 +31,7 @@ BODIES = {
     "dividends": "[]",
 }
 # The datasets of which `all_landed` lands nothing.
-NONE = {"symbols": 0, "symbol-changes": 0, "news": 0}
+NONE = {"symbols": 0, "symbol-changes": 0, "news": 0, "earnings-calendar": 0}
 
 
 def landed(archive: Path, dataset: str, content: str, session: date = MONDAY) -> Capture:
@@ -190,7 +190,7 @@ def daily(
         "copy": ["universe", "copy"],
         "load": ["load", "bars", "splits", "dividends"],
         "load_symbols": ["load", "symbols"],
-        "load_news": ["load", "symbol-changes", "news"],
+        "load_news": ["load", "symbol-changes", "earnings-calendar", "news"],
     }
     clickhouse = settings.CLICKHOUSE
     for name, command in commands.items():
