@@ -56,6 +56,11 @@ def earnings_calendar(asked: dict[str, str]) -> dict[str, object]:
     return {"type": "Earnings", "from": asked["from"], "to": asked["to"], "earnings": [row]}
 
 
+def economic_events(asked: dict[str, str]) -> list[dict[str, object]]:
+    release = {"id": "invented-1", "type": "Invented Index", "country": "US", "actual": None}
+    return [{**release, "date": f"{asked['to']} 13:30:00", "estimate": 1.5}]
+
+
 def exchange_details(asked: dict[str, str]) -> dict[str, object]:
     """Eight invented holidays a year of the span that was asked for, and one early close."""
     years = range(int(asked["from"][:4]), int(asked["to"][:4]) + 1)
@@ -107,6 +112,8 @@ def answer(path: str, asked: dict[str, str]) -> object:
         return symbol_changes(asked)
     if path.endswith("/calendar/earnings"):
         return earnings_calendar(asked)
+    if path.endswith("/economic-events"):
+        return economic_events(asked)
     if path.endswith("/exchange-details/US"):
         return exchange_details(asked)
     if path.endswith("/news"):

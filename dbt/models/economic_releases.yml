@@ -1,0 +1,60 @@
+models:
+  - name: economic_releases
+    description: >
+      One row for each release of the United States' economic events, by the provider's id, as the
+      newest capture that held it has it: what it is, when it is due or came out, and its figures.
+      It says what is known now, and no replay may read it as what was known earlier.
+      references/silver.md says more.
+    data_tests:
+      - unique:
+          name: one_row_for_each_release
+          arguments:
+            column_name: release_id
+      # A null that is inserted into such a column becomes the first moment of 1970.
+      - holds:
+          name: release_first_captured_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(first_captured_at), 0) > 0"
+      - holds:
+          name: release_last_captured_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(last_captured_at), 0) > 0"
+      - holds:
+          name: has_actual_since_is_there_with_an_actual
+          arguments:
+            condition: "actual IS NULL OR ifNull(toUnixTimestamp64Micro(has_actual_since), 0) > 0"
+      - holds:
+          name: actual_since_is_there_with_an_actual
+          arguments:
+            condition: "actual IS NULL OR ifNull(toUnixTimestamp64Micro(actual_since), 0) > 0"
+    columns:
+      - name: release_id
+        description: The provider's key of the release.
+      - name: name
+        description: The release's name, as sent.
+      - name: category
+      - name: importance
+        description: As the provider sends it. Nothing is left out by it.
+      - name: period
+        description: The period that the figures are about, as text.
+      - name: comparison
+        description: Such as mom or yoy, as sent. Often null.
+      - name: release_at
+        description: >
+          When it is due or came out, in UTC, on the assumption that the provider writes UTC. Null
+          when the provider gave no day and time that could be read.
+      - name: estimate
+      - name: previous
+      - name: previous_revised_from
+      - name: actual
+        description: Null until the figure is in the calendar.
+      - name: unit
+      - name: scale
+      - name: first_captured_at
+        description: When the first capture that held the release arrived.
+      - name: has_actual_since
+        description: When the first of the captures arrived that have had an actual without a gap.
+      - name: actual_since
+        description: When the first of the captures arrived that have had the present actual without a change.
+      - name: last_captured_at
+        description: When the newest capture that held the release arrived.

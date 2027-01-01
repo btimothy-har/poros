@@ -27,11 +27,11 @@ SCHEDULE = CronTriggerTimetable("0 8 * * *", timezone="America/New_York")
 # In one run. Prices take 30 at most, three datasets for each of the last weekdays, at 100 of
 # EODHD's call units each. News takes 5 units a request: today so far and yesterday take 2 to 4
 # requests, and a first start, with 10 days, about 20. The others cost about 1 unit each: the symbol
-# list, the symbol changes, the earnings calendar, the exchange details, and the ID mapping, which
-# had 111 pages in December 2026. That is about 167 at a first start. The mapping has room for 156
-# pages even when
-# today's news takes the 10 that
-# it can take at most. Past news comes after it, and what does not fit waits for the next run.
+# list, the symbol changes, the earnings calendar, the economic events, which take 2 requests at
+# most, the exchange details, and the ID mapping, which had 111 pages in December 2026. That is
+# about 169 at a first start. The mapping has room for 154 pages even when today's news takes the
+# 10 that it can take at most. Past news comes after it, and what does not fit waits for the next
+# run.
 MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold
 # it up without end, and the load waits for it.
@@ -123,11 +123,11 @@ with DAG(
         trigger_rule="all_done",
         outlets=[Asset("eodhd_raw.symbols")],
     )
-    # The news, the symbol changes that the news model reads and the earnings calendar have a load
-    # of their own too, so that a page or a calendar that is refused holds back no price. Its job is
-    # its own: the alert for a day without a good run counts the loads of `daily`, so this one can
-    # neither fail it nor stand in for one of them. When it fails, the alert for a failed run says
-    # so.
+    # The news, the symbol changes that the news model reads, the earnings calendar and the economic
+    # events have a load of their own too, so that one that is refused holds back no price. Its job
+    # is its own: the alert for a day without a good run counts the loads of `daily`, so this one
+    # can neither fail it nor stand in for one of them. When it fails, the alert for a failed run
+    # says so.
     load_news = PorosOperator(
         task_id="load_news",
         container_name="poros-load-news",
@@ -135,6 +135,7 @@ with DAG(
             "load",
             "symbol-changes",
             "earnings-calendar",
+            "economic-events",
             "news",
             "--job",
             "daily-news",
@@ -142,7 +143,7 @@ with DAG(
         passed_on=TO_LOAD,
         trigger_rule="all_done",
     )
-    # The signals of the three tables, also when the load failed: a refused capture is left out, and
+    # The signals of the four tables, also when the load failed: a refused capture is left out, and
     # the others are in the tables, so the models are built from them. It does nothing else.
     news_done = EmptyOperator(
         task_id="news_done",
@@ -151,6 +152,7 @@ with DAG(
             Asset("eodhd_raw.news"),
             Asset("eodhd_raw.symbol_changes"),
             Asset("eodhd_raw.earnings_calendar"),
+            Asset("eodhd_raw.economic_events"),
         ],
     )
     # The trading calendar has a load of its own as well, and for the same reason a job of its own.

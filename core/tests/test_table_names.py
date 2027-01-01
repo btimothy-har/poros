@@ -55,6 +55,7 @@ LATER = {
     f"{EODHD_RAW}.exchange_holidays",
     f"{EODHD_RAW}.exchange_early_closes",
     f"{EODHD_RAW}.earnings_calendar",
+    f"{EODHD_RAW}.economic_events",
     f"{REFERENCE}.securities",
     f"{REFERENCE}.provider_adjustments",
 }

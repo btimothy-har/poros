@@ -190,6 +190,11 @@ clickhouse(
     " ORDER BY (report_date, security_id)"
 )
 clickhouse("INSERT INTO market_data.earnings_reports VALUES (1, '2027-02-10')")
+clickhouse(
+    "CREATE TABLE market_data.economic_releases (name String, importance String)"
+    " ORDER BY name"
+)
+clickhouse("INSERT INTO market_data.economic_releases VALUES ('Invented Index', 'Invented')")
 clickhouse("CREATE DATABASE eodhd_raw")
 clickhouse("CREATE TABLE eodhd_raw.news (title String) ORDER BY title")
 clickhouse("CREATE TABLE reference.securities (security_id Int64) ORDER BY security_id")
@@ -310,6 +315,7 @@ same(
         "read the calendar": "2027-01-04 21:00:00",
         "read the news in bronze": "ACCESS_DENIED",
         "read the report days": "1\t2027-02-10",
+        "read the releases": "Invented Index\tInvented",
         "read the register's copy": "ACCESS_DENIED",
         "write": "ACCESS_DENIED",
         "create": "ACCESS_DENIED",
