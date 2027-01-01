@@ -3,6 +3,7 @@ import signal
 import sys
 import time
 from argparse import ArgumentParser
+from collections import Counter
 from pathlib import Path
 from typing import Any, NoReturn
 
@@ -10,19 +11,24 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from poros.thinking import sandbox
-from poros.thinking.models import Turn
+from poros.thinking.models import Turn, Update, Version
+from poros.thinking.seats import DefinitionError, names, newest_version, read
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
 
 
 class Command(BaseCommand):
-    help = "The waker: run it, leave it an update, or show what the agent did with one."
+    help = "The waker: run it, leave a seat an update, or show what became of one, and the seats."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         actions = parser.add_subparsers(dest="action", required=True)
-        actions.add_parser("run", help="give the agent each update as it comes, until stopped")
-        actions.add_parser("tell", help="leave an update, and print its number").add_argument(
-            "file", metavar="FILE", help="a text file, or - for the input"
+        actions.add_parser("run", help="give each seat its updates as they come, until stopped")
+        tell = actions.add_parser("tell", help="leave a seat an update, and print its number")
+        tell.add_argument("seat", metavar="SEAT", help="a seat that has a file")
+        tell.add_argument("file", metavar="FILE", help="a text file, or - for the input")
+        actions.add_parser("seats", help="print each seat, and why it waits if it does")
+        actions.add_parser("versions", help="print each version of a seat").add_argument(
+            "seat", metavar="SEAT"
         )
         actions.add_parser("show", help="print a turn and its messages").add_argument(
             "turn", metavar="TURN", type=int, help="the turn's number"
@@ -32,7 +38,11 @@ class Command(BaseCommand):
         if options["action"] == "run":
             self._run()
         elif options["action"] == "tell":
-            self._tell(options["file"])
+            self._tell(options["seat"], options["file"])
+        elif options["action"] == "seats":
+            self._seats()
+        elif options["action"] == "versions":
+            self._versions(options["seat"])
         else:
             self._show(options["turn"])
 
@@ -45,15 +55,14 @@ class Command(BaseCommand):
             seconds=_cap("POROS_WAKER_TURN_SECONDS"),
             steps=_cap("POROS_WAKER_TURN_STEPS"),
         )
-        if not settings.WAKER_MODEL:
-            raise CommandError("the waker does not run without POROS_WAKER_MODEL")
+        folder = _folder()
         configure_logfire()
         # Without this a stop would kill the waker, and leave the agent running unwatched.
         signal.signal(signal.SIGTERM, _stop)
         waker = Waker(
             sandbox.configured(caps.seconds),
             caps,
-            settings.WAKER_MODEL,
+            folder,
             sandbox.secrets(),
             self.stdout.write,
         )
@@ -62,13 +71,49 @@ class Command(BaseCommand):
         except ProgramError as error:
             raise CommandError(str(error)) from error
 
-    def _tell(self, source: str) -> None:
+    def _tell(self, seat: str, source: str) -> None:
         try:
             text = sys.stdin.read() if source == "-" else Path(source).read_text()
-            update = add_update(text)
+            update = add_update(_folder(), seat, text)
         except (OSError, ValueError) as error:
             raise CommandError(str(error)) from error
         self.stdout.write(str(update.id))
+
+    def _seats(self) -> None:
+        """Every seat that has a file or an update, one on a line."""
+        folder = _folder()
+        waiting = Counter(Update.objects.filter(turn=None).values_list("seat", flat=True))
+        for seat in sorted({*names(folder), *waiting}):
+            try:
+                read(folder, seat)
+            except DefinitionError as error:
+                state = f"waits: {error}"
+            else:
+                state = "ready"
+            newest = newest_version(seat)
+            shown = {
+                "seat": seat,
+                "version": newest.number if newest else None,
+                "updates": waiting[seat],
+                "state": state,
+            }
+            self.stdout.write(json.dumps(shown))
+
+    def _versions(self, seat: str) -> None:
+        versions = Version.objects.filter(seat=seat).order_by("number")
+        if not versions:
+            raise CommandError(f"there is no version of a seat {seat}")
+        for version in versions:
+            shown = {
+                "seat": version.seat,
+                "version": version.number,
+                "recorded_at": version.recorded_at.isoformat(),
+                "model": version.model,
+                "effort": version.effort,
+                "resume": version.resume,
+                "prompt": version.prompt,
+            }
+            self.stdout.write(json.dumps(shown, indent=2))
 
     def _show(self, number: int) -> None:
         turn = Turn.objects.filter(id=number).first()
@@ -76,6 +121,8 @@ class Command(BaseCommand):
             raise CommandError(f"there is no turn {number}")
         shown = {
             "turn": turn.id,
+            "seat": turn.version.seat,
+            "version": turn.version.number,
             "update": turn.update_id,
             "conversation": str(turn.conversation_id),
             "state": turn.state,
@@ -87,6 +134,13 @@ class Command(BaseCommand):
         self.stdout.write(json.dumps(shown, indent=2))
         for message in turn.messages.order_by("number"):
             self.stdout.write(f"{message.number} {message.arrived_at.isoformat()} {message.line}")
+
+
+def _folder() -> Path:
+    folder = Path(settings.SEATS_DIR)
+    if not settings.SEATS_DIR or not folder.is_dir():
+        raise CommandError("the waker does not work without POROS_SEATS_DIR, a folder")
+    return folder
 
 
 def _cap(name: str) -> int:

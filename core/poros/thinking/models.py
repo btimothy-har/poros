@@ -1,15 +1,39 @@
 """The queue of updates, and what the agent did with each: its turns and every message of them.
 
-The waker alone writes turns and messages. The agent never opens this database.
+The waker alone writes versions, turns and messages. The agent never opens this database.
 """
 
 from django.db import models
 from django.db.models import Q
 
+from poros.trading.models import Plan
+
+
+class Version(models.Model):
+    """What a seat's file said from some turn on. The migration has a trigger that refuses to change
+    or delete one."""
+
+    seat = models.TextField()
+    # Counted from 1 for each seat.
+    number = models.PositiveIntegerField()
+    model = models.TextField()
+    effort = models.TextField()
+    # Whether its turns go on with one conversation.
+    resume = models.BooleanField()
+    prompt = models.TextField()
+    recorded_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "thinking_version"
+        constraints = [
+            models.UniqueConstraint(fields=["seat", "number"], name="thinking_version_number")
+        ]
+
 
 class Update(models.Model):
-    """Something that the agent is to hear of. Each gets one turn, in the order they came."""
+    """Something that a seat is to hear of. Each gets one turn, in the order they came."""
 
+    seat = models.TextField()
     text = models.TextField()
     added_at = models.DateTimeField(auto_now_add=True)
 
@@ -31,7 +55,7 @@ class Conversation(models.Model):
 
 
 class Turn(models.Model):
-    """One run of the agent's program."""
+    """One run of the agent's program, for a seat as one version defines it."""
 
     class State(models.TextChoices):
         RUNNING = "running"
@@ -40,6 +64,9 @@ class Turn(models.Model):
 
     update = models.OneToOneField(Update, models.PROTECT, related_name="turn")
     conversation = models.ForeignKey(Conversation, models.PROTECT, related_name="turns")
+    version = models.ForeignKey(Version, models.PROTECT, related_name="turns")
+    # SHA-256 of what the sandbox proves itself with. The pass itself is kept nowhere.
+    pass_hash = models.TextField(unique=True)
     state = models.TextField(choices=State, default=State.RUNNING)
     # Of a failed turn.
     reason = models.TextField(null=True)
@@ -80,3 +107,13 @@ class Message(models.Model):
         constraints = [
             models.UniqueConstraint(fields=["turn", "number"], name="thinking_message_number")
         ]
+
+
+class Submission(models.Model):
+    """Which turn submitted a plan. `trading` knows nothing of turns, so it is kept here."""
+
+    plan = models.OneToOneField(Plan, models.PROTECT, related_name="+")
+    turn = models.ForeignKey(Turn, models.PROTECT, related_name="submissions")
+
+    class Meta:
+        db_table = "thinking_submission"
