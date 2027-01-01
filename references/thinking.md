@@ -2,14 +2,15 @@
 
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
 there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
-[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md) and [61](decisions/061-a-seat-keeps-notes-through-django.md).
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md) and
+[63](decisions/063-fundamentals-are-looked-up-not-captured.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
                                    │                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, to submit a plan and keep notes
+                                                                                      ├──────▶ Django's API, to submit a plan, keep notes and look up a company
                                                                                       └──────▶ the model's host
 ```
 
@@ -138,7 +139,7 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | To | What |
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
-| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, and the three requests for [notes](#notes). Nothing else |
+| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
@@ -153,9 +154,48 @@ In both, the words of a web search go on from there to a search service.
 | Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
 | `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
 
-**While the sandbox holds the login, a seat can put it into a note or a plan's thesis, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
+**While the sandbox holds the login, a seat can put it into a note, a plan's thesis or the part that it names in a lookup, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
 
 In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
+
+## Looking up a company
+
+`POST /seats/fundamentals`, with the pass of the turn. Django asks the provider, files the whole answer in [landing](landing.md#fundamentals), and gives the seat a part of it. The seat never has the
+provider's address or key, and never names a code: Django takes the one that the security has now.
+
+```sh
+curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"security": 1, "part": ["Financials", "Income_Statement", "quarterly"], "newest": 4}'
+```
+
+| Field | Is |
+| --- | --- |
+| `security` | [Poros's own ID](identity.md) of an admitted security |
+| `part` | The keys that lead to the part, from the outside in, as the lists name them. An entry of a list goes by its place, from `"0"`. Left out, the seat gets the list of all there is |
+| `newest` | Only the last so many periods, the newest first. For a part whose keys are all dates, or whose entries all have a `date`. A year or a month is a date too |
+
+| The answer has | Is |
+| --- | --- |
+| `fetched_at` | When the provider's answer arrived. It is [today's state](data-quality.md#fundamentals) of that moment |
+| `characters` | The size of what was asked for |
+| `content` | The part |
+| `parts` | In place of `content` when no part was named, or when the part has over 100,000 characters and parts of its own: each with its `name`, its `characters`, and its `periods` if it has any, as `count`, `newest` and `oldest` |
+
+- **Every number is a text,** with the provider's own characters, also where the provider sent a JSON number. So the seat cannot tell the two apart.
+- **No code knows a section by name,** so a fund's answer works like a company's.
+- **An answer younger than 12 hours is not bought again.** The part is cut from the archive's capture, and no request is made. One that was asked for by another code than today's is passed over, and so is one that cannot be read.
+- **A day's budget of call units is `POROS_LOOKUP_UNITS_A_DAY`.** A request costs 10, and one that failed counts too, because nobody knows whether the provider counted it. The day begins at midnight GMT, as the provider's does.
+  The setting has no default: **without it only the archive answers.**
+- **A failure is an answer:** status 422 with a short `detail`, and `fetched_at` when there is an answer that lacks the part. So it is when the security is not admitted, its code is [in doubt](identity.md#flags), the budget is used up, or the provider fails or does not know it.
+- **Every lookup is a row in `thinking_lookup`,** also one that failed: the turn, the security, the part, `provider` or `archive`, the units, the capture, when, and the reason. A question that the API cannot read, or one without a valid pass, is none.
+- **Lookups go one at a time,** over all seats, so that two cannot buy one answer twice or go over the budget together. Up to four are taken at once, of which three wait. **A fifth is refused,** with a reason, so that they cannot use up the API's threads.
+
+`poros lookups` prints today's, one on a line, and the units used today. `--day 2027-01-04` prints another day's, and `--seat SEAT` one seat's, of all days unless one is named. Days are GMT's.
+
+### What the API service holds
+
+The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** It already had Poros's database and the engine's token.
+Nothing of the agent's runs in it, and the gate lets only a seat's own requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
 
 ## What is checked, and where
 
@@ -164,6 +204,7 @@ In the second way the sandbox can still use the login through the gate, but not 
 | The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
 | Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
+| What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
 | All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
 `reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
@@ -231,6 +272,13 @@ Three turns of two seats were then run with notes, and all ended well:
 - **A conversation begins with the notes.** A seat that does not resume wrote a note in one turn, and in its next one quoted it before running anything, struck it and got an empty list.
 - **Of `/instructions`,** which held `CLAUDE.md` and `update.txt`, it took its instructions from the first: each seat knew what only its own prompt says.
 
+Three turns of two seats looked companies up that day, with the real provider. Of nine lookups three were requests, one for each security, and the archive served the rest or the lookup was refused before a request:
+
+- **The parts of a large company's answer can be read.** The list came first. A small part came as content, four quarters of a deep one as about 4,800 characters, and the largest as the list of its own parts. What the answers hold is in [data quality](data-quality.md#fundamentals).
+- **A failure is an answer:** a code that the provider does not know, a security that is not admitted and a part that is not there each gave status 422 with its reason, and a record.
+- **The records** had the right source, units and capture for each lookup.
+- **The key stayed in Django.** The sandbox's environment had nothing of the provider, and the gate refused the provider's host. The key was in no manifest, answer, record, stored turn or log.
+
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
 1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
@@ -238,11 +286,12 @@ Three turns of two seats were then run with notes, and all ended well:
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
 5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns. Its [notes](#notes) it is told of in every turn.
+6. **Lookups with the real provider:** the day's budget running out, an answer that is bought again after 12 hours, a provider that fails, and four lookups at once. Tests with a made-up provider cover these.
 
 ## What the server will need
 
-A deploy brings seven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+A deploy brings eight empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above, the lookups' budget and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
 
 ## Open with notes
 

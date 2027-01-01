@@ -30,11 +30,12 @@ sessions that are missing, follows the admitted securities through each new ID m
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
 starts when what it reads was loaded. The register of security IDs is filled from the landed ID mapping, and the first admission of the whole market is by hand.
 Admitted means only that we know who a security is. What is priced, scored and tradable are the named universes, each with the days on which a security is a member, which a command loads from files.
+A seat can look up a company's fundamentals through Django, which files each answer in landing.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
-| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns, their messages and their notes, and the API through which a seat submits a plan and writes, lists and strikes its notes | `trading` and `warehouse` |
+| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns, their messages and their notes, and the API through which a seat submits a plan, looks up a company, and writes, lists and strikes its notes | `trading` and `warehouse` |
 | `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
 | `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` or `thinking` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
@@ -77,6 +78,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
 
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`, and one that has every calendar day `every_day`.
+- **Another dataset that a seat looks up, a security at a time:** a `SecurityDataset` in the same file, its row in `references/landing.md`, and a
+  request in `core/poros/thinking/api.py`, as in `references/thinking.md`. It is not in the daily list, and has no loader.
 - **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
   and `references/bronze.md`. What a merged file defines is never edited.
 - **Another name for a raw table:** the name in its files, and a line in `_MOVED` beside them, which renames the table that
@@ -174,7 +177,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How do Django and the engine talk, what is a plan, and how do I try both? | [references/joint.md](references/joint.md) |
-| What is a seat's file, how does a seat get its turns, what can it reach, and how do I try it? | [references/thinking.md](references/thinking.md) |
+| What is a seat's file, how does a seat get its turns, what can it reach and look up, and how do I try it? | [references/thinking.md](references/thinking.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |

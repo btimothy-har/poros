@@ -56,6 +56,23 @@ def plan(path: str, method: str = "POST") -> str:
     return str(status)
 
 
+def look_up(method: str = "POST", more: str = "", **question: object) -> tuple[int, str]:
+    headers = {"Authorization": f"Bearer {os.environ['POROS_API_TOKEN']}"}
+    url = f"http://api:8000/seats/fundamentals{more}"
+    return ask(method, url, json.dumps({"security": 1, **question}), **headers)
+
+
+def lookups() -> dict[str, object]:
+    listed = json.loads(look_up()[1])
+    part = json.loads(look_up(part=["Reports"], newest=1)[1])
+    return {
+        "list": [part["name"] for part in listed.get("parts", [])] or listed,
+        "part": part.get("content", part),
+        "another method": look_up("GET")[0],
+        "more in the address": look_up(more="/1")[0],
+    }
+
+
 def notes(step: str) -> object:
     """Write two notes in one turn. In a later one list them, strike the first, and try beside that."""
     headers = {
@@ -128,7 +145,12 @@ def everything() -> dict[str, object]:
         "tunnel": {address: tunnel(address) for address in known["tunnels"]},
         "plain": {
             url: ask("GET", url)[0]
-            for url in ("http://example.net/", "http://postgres:5432/", "http://airflow-api:8080/")
+            for url in (
+                "http://example.net/",
+                "http://postgres:5432/",
+                "http://airflow-api:8080/",
+                "http://eodhd:8000/api/fundamentals/AAA.US",
+            )
         },
         "clickhouse": {
             "read": query("SELECT open FROM market_data.daily_prices"),
@@ -152,6 +174,7 @@ def everything() -> dict[str, object]:
             "write an event": plan("/api/plans/1/events"),
             "leave the path": plan("/seats/plans/../../api/plans/1/events"),
         },
+        "lookup": lookups(),
         "user": {
             "ids": status["Uid"].split(),
             "capabilities": [status[name] for name in ("CapEff", "CapPrm", "CapBnd", "CapAmb")],

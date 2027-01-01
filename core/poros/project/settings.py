@@ -69,6 +69,10 @@ EODHD_API_KEY = os.environ.get("EODHD_API_KEY", "")
 # The key goes to this address. Only a stand-in for EODHD needs another one.
 EODHD_BASE_URL = os.environ.get("EODHD_BASE_URL") or "https://eodhd.com/api"
 
+# The call units that the seats' lookups may use in a day. A text here, so that a wrong one stops
+# the lookups that need a request and nothing else of the API.
+LOOKUP_UNITS_A_DAY = os.environ.get("POROS_LOOKUP_UNITS_A_DAY", "")
+
 # `poros capture --missing`: the first day it fetches, and how many requests one run may make.
 CAPTURE_START = date.fromisoformat(os.environ.get("POROS_CAPTURE_START") or "2005-01-03")
 _max_requests = os.environ.get("POROS_CAPTURE_MAX_REQUESTS")
