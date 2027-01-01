@@ -110,17 +110,29 @@ def signals(dag: Dag) -> list[str]:
     return [name for task in dag.tasks.values() for name in task.options.get("outlets", [])]
 
 
-def test_daily_ends_with_the_load_which_gives_a_signal_and_is_judged_by_its_five_steps(
+def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its_six_steps(
     dags: dict[str, Dag],
 ) -> None:
     daily = dags["daily"]
-    steps = ["capture", "observe", "admit", "copy", "load"]
+    steps = ["capture", "observe", "admit", "copy", "load", "load_symbols"]
     assert list(daily.tasks) == [*steps, "all_ended_well"]
     assert daily.tasks["load"].after == ["copy"]
-    assert daily.tasks["load"].options["outlets"] == ["eodhd_raw.daily_prices"]
-    assert signals(daily) == ["eodhd_raw.daily_prices"]
+    assert daily.tasks["load_symbols"].after == ["load"]
+    assert signals(daily) == ["eodhd_raw.daily_prices", "eodhd_raw.symbols"]
     assert daily.tasks["all_ended_well"].after == steps
     assert "trigger_rule" not in daily.tasks["all_ended_well"].options
+
+
+def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag]) -> None:
+    """The prices' load does not read the lists, and gives the prices' signal by itself."""
+    load, symbols = (dags["daily"].tasks[name].options for name in ("load", "load_symbols"))
+    assert load["command"] == ["load", "bars", "splits", "dividends", "--job", "daily"]
+    assert load["outlets"] == ["eodhd_raw.daily_prices"]
+    assert symbols["command"] == ["load", "symbols", "--job", "daily"]
+    assert symbols["outlets"] == ["eodhd_raw.symbols"]
+    assert symbols["trigger_rule"] == "all_done"
+    assert dags["market_data.securities"].options["schedule"] == ["eodhd_raw.symbols"]
+    assert dags["market_data.daily_prices"].options["schedule"] == ["eodhd_raw.daily_prices"]
 
 
 def test_the_daily_admission_has_a_ceiling_and_gets_the_database_and_nothing_else(

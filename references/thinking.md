@@ -142,6 +142,8 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
+**A seat finds a security's ID by its ticker,** or the ticker and name by the ID, in [`market_data.securities`](silver.md#market_datasecurities).
+
 **What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
 
 **What stays open:** with the tunnel, what the agent can read can go to the model's host under any account. With the gate holding the login, only under ours.

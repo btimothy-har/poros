@@ -2,7 +2,7 @@
 
 "The spine" is our word for what ties a price to a security and a security to a universe. In ClickHouse it is the database `reference`.
 
-The [register](identity.md) and the [universes](universe.md) live in Postgres, where dbt cannot reach them. So `daily` copies what a model needs of them into three tables in ClickHouse, once a day. They answer two questions about a bronze row: which security is it, and is that security in universe X on the row's day? The code is in `core/poros/warehouse/universe/copying.py`. Why it is like this is in decision [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
+The [register](identity.md) and the [universes](universe.md) live in Postgres, where dbt cannot reach them. So `daily` copies what a model needs of them into four tables in ClickHouse, once a day. Three answer two questions about a bronze row: which security is it, and is that security in universe X on the row's day? The fourth says which securities there are today, for [`market_data.securities`](silver.md#market_datasecurities). The code is in `core/poros/warehouse/universe/copying.py`. Why it is like this is in decision [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
 
 **Postgres stays the truth.** The copy can be made again at any time, and nothing else writes these tables.
 
@@ -54,17 +54,19 @@ Where there is none, `sector` is an empty text, or null when the setting `join_u
 
 | Table | Columns | A row says |
 | --- | --- | --- |
+| `reference.securities` | `security_id`, `code`, `code_in_doubt`, `register_known_at` | The security is admitted. It holds this code at the moment of the copy |
 | `reference.security_codes` | `code`, `security_id`, `arrived_since`, `arrived_until` | In captures that arrived between these moments, the code surely was this security's |
 | `reference.universe_members` | `universe`, `security_id`, `day_since`, `day_until` | The security is in the universe between these days |
 | `reference.security_sectors` | `security_id`, `sector`, `day_since`, `day_until` | The security is in this sector between these days |
 
 - **The start is included and the end is not,** as in Postgres. **What still holds ends on 2200-01-01,** and is never null.
-- **There are no flags here.** The moments of a flag that no person has closed are cut out of the code's period, so a code can have a gap, or no row at all. When a person closes the flag, the next copy gives those moments back.
+- **`reference.securities` is today's state,** one row for each admitted security. `code` is empty when it holds none, and also while in doubt it is there, with `code_in_doubt` true, which is so when a lookup by the ID is refused. `register_known_at` is the newest moment of capture that the register knows.
+- **There are no flags in the other three.** The moments of a flag that no person has closed are cut out of the code's period, so a code can have a gap, or no row at all. When a person closes the flag, the next copy gives those moments back.
 - **What was taken back,** and so never held, is not copied.
-- **No FIGI and no CIK is here,** and no reason of a flag. A model needs the ID alone.
+- **No FIGI and no CIK is here,** and no reason of a flag. A model needs the ID and the doubt alone.
 - **The days are `Date32`,** because `Date` starts in 1970, and some members have been in the S&P 500 for longer.
 
-They are defined by the numbered files 007 to 009 in `core/poros/warehouse/raw/tables`, [as the bronze tables are](bronze.md#how-the-tables-are-defined).
+They are defined by the numbered files 007 to 009 and 013 in `core/poros/warehouse/raw/tables`, [as the bronze tables are](bronze.md#how-the-tables-are-defined).
 
 ## The copy
 
@@ -72,12 +74,12 @@ They are defined by the numbered files 007 to 009 in `core/poros/warehouse/raw/t
 uv run --project core --env-file .env poros universe copy
 ```
 
-It prints how many rows each table has. `security_codes` has every admitted security, and most are in no universe. With 5,800 invented ones a copy took 0.1 seconds on a Mac. On the server `daily` runs it ([deploying](deploying.md#the-daily-copy)). By hand, run it when a decision or a newer list should count before the next day.
+It prints how many rows each table has. `securities` and `security_codes` have every admitted security, and most are in no universe. With 5,800 invented ones a copy took 0.1 seconds on a Mac. On the server `daily` runs it ([deploying](deploying.md#the-daily-copy)). By hand, run it when a decision or a newer list should count before the next day.
 
 1. **It reads Postgres,** the codes with their flags in one statement, so that both are of one moment.
 2. **It writes each table beside the old one,** as `reference.security_codes_new` and so on. A run that stops here has changed nothing. What it left behind is replaced by the next.
 3. **It puts each new one in place of the old in one step.** A reader sees all the old rows or all the new ones, also when there are no new ones.
 
-- **The three are not replaced in one instant.** A run that is stopped between two of them leaves, for example, today's codes with yesterday's members, until the next one. No row can go to a wrong security by it, because the codes are always of one moment, and an ID is never issued again and so means the same security in all three.
+- **The four are not replaced in one instant.** A run that is stopped between two of them leaves, for example, today's codes with yesterday's members, until the next one. No price can go to a wrong security by it, because the codes are always of one moment, and an ID is never issued again and so means the same security in all four.
 - **Two at once are kept apart by a lock in Postgres.** The second stops with `another copy is running, so this one did nothing`.
 - **It needs both stores, and not the archive.** `resolve` reads the tables in Postgres alone, and so does the copy. A change that is on file and not yet in the database is [applied by the next `observe`](identity.md#when-a-file-is-written), and until then both answer without it.

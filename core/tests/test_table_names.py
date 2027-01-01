@@ -47,6 +47,9 @@ NEW = {
     "spine_member": f"{REFERENCE}.universe_members",
     "spine_sector": f"{REFERENCE}.security_sectors",
 }
+# The tables that came after the move, and had no old name.
+LATER = {f"{EODHD_RAW}.symbols", f"{REFERENCE}.securities"}
+EVERY = {*NEW.values(), *LATER}
 MONDAY, ARRIVED = date(2027, 1, 4), datetime(2027, 1, 5, 1, 30, tzinfo=UTC)
 RAW = ("bronze_bars", "bronze_splits", "bronze_dividends")
 # Later files change these two, which rewrites them once. The others stay as they were made.
@@ -110,7 +113,7 @@ def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_ba
     assert [found[1] for found in parts(clickhouse)] == [2, 2, 2]
     old_bars = parts(clickhouse, "bronze_bars", "daily_prices")
     daily()
-    assert tables(clickhouse) == set(NEW.values())
+    assert tables(clickhouse) == EVERY
     for name in RAW:
         added: tuple[dict[str, str], ...] = ({},) if name in CHANGED else ()  # `untyped`.
         assert rows(clickhouse, NEW[name]) == [(*row, *added) for row in old_rows[name]]
@@ -118,7 +121,7 @@ def test_the_daily_run_renames_the_old_tables_with_their_rows_and_rewrites_no_ba
     moved = parts(clickhouse)
     for _ in range(2):
         daily()
-        assert tables(clickhouse) == set(NEW.values())
+        assert tables(clickhouse) == EVERY
         assert parts(clickhouse) == moved
 
 
@@ -126,7 +129,7 @@ def test_a_fresh_store_gets_the_new_tables_alone_defined_as_the_old_ones_were(
     clickhouse: Client,
 ) -> None:
     daily()
-    assert tables(clickhouse) == set(NEW.values())
+    assert tables(clickhouse) == EVERY
     make_old_tables(clickhouse)
     for old, new in NEW.items():
         if old in CHANGED:
@@ -155,7 +158,7 @@ def test_a_move_that_is_cut_off_is_finished_by_the_next_run(
     left = set(OLD) - {"bronze_bars", "bronze_splits"}
     assert tables(clickhouse) == left | {NEW["bronze_bars"], NEW["bronze_splits"]}
     daily()
-    assert tables(clickhouse) == set(NEW.values())
+    assert tables(clickhouse) == EVERY
     assert parts(clickhouse, "bronze_bars", "daily_prices") == old_bars
 
 
