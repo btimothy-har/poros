@@ -200,8 +200,7 @@ Each capture has the changes of the 30 days before it, so one change is there on
 
 **Every row of every capture,** for every market. A capture has the report days from 30 days before its own day to 120
 after it, so one period is there once for each capture that holds it, as the provider had it then. **A replay reads this
-table by `arrived_at`.** A reader who wants our companies as known now takes
-[`market_data.earnings_reports`](silver.md#market_dataearnings_reports).
+table by `arrived_at`.**
 
 | Column | Type | Holds |
 | --- | --- | --- |
