@@ -263,7 +263,7 @@ rest, waits until they are healthy and stops them too. A service that ends by it
 
 ### The first deploy with the unit
 
-**For whoever deploys the first version after 0.8.0. Its release notes take these points from here.**
+**0.9.0 is the first version with the unit.** These points are in [its release notes](../docs/releases/0.9.0.md) too.
 
 - **Nothing has to be done by hand before it,** and no setting is new. A server that runs the old way is moved over by the deploy itself: it stops the old containers, switches `podman-restart.service` off, puts the unit in place, enables it and starts it.
 - **Choose a day on which nothing else is tried,** and a time when neither `daily` nor a backfill runs. The stack is down for a minute or two, as in any deploy.
