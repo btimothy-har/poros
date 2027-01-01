@@ -106,11 +106,15 @@ def secrets_in(values: list[str]) -> set[str]:
 
 def seats_of(compose_file: str) -> tuple[list[str], list[str]]:
     """What a waker of this compose file has of seats' files when no folder is named, and the seats
-    that it lists."""
-    command = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(ENV_FILE), "-f", compose_file]
+    that it lists. The env file lacks the name, which is not the same as an empty value."""
+    unnamed = ROOT / "unnamed.env"
+    lines = ENV_FILE.read_text().splitlines()
+    unnamed.write_text("\n".join(x for x in lines if not x.startswith("POROS_SEATS_DIR=")) + "\n")
+    os.environ.pop("POROS_SEATS_DIR", None)
+    command = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(unnamed), "-f", compose_file]
     command += ["--profile", "thinking", "run", "--rm", "--no-deps", "-T"]
-    files = run(*command, "--entrypoint", "ls", "waker", "/definitions", POROS_SEATS_DIR="")
-    listed = run(*command, "waker", "waker", "seats", POROS_SEATS_DIR="")
+    files = run(*command, "--entrypoint", "ls", "waker", "/definitions")
+    listed = run(*command, "waker", "waker", "seats")
     return files.split(), [json.loads(line)["seat"] for line in listed.splitlines()]
 
 

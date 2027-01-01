@@ -16,7 +16,7 @@ FROM docker.io/library/python:3.13-slim-trixie
 RUN useradd --uid 1000 --create-home poros
 COPY --from=build /opt/poros /opt/poros
 # Unbuffered, so that a task's log shows each line as it is printed.
-ENV PATH=/opt/poros/bin:$PATH PYTHONUNBUFFERED=1 POROS_ARCHIVE_DIR=/archive
+ENV PATH=/opt/poros/bin:$PATH PYTHONUNBUFFERED=1 POROS_ARCHIVE_DIR=/archive POROS_SEATS_DIR=/definitions
 USER poros
 WORKDIR /home/poros
 ENTRYPOINT ["poros"]
