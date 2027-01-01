@@ -119,9 +119,10 @@ with DAG(
         outlets=[Asset("eodhd_raw.symbols")],
     )
     # The news, the symbol changes that the news model reads and the earnings calendar have a load
-    # of their own too, so that a page or a calendar that is refused holds back no price. Its job is its own: the alert for a day
-    # without a good run counts the loads of `daily`, so this one can neither fail it nor stand in
-    # for one of them. When it fails, the alert for a failed run says so.
+    # of their own too, so that a page or a calendar that is refused holds back no price. Its job is
+    # its own: the alert for a day without a good run counts the loads of `daily`, so this one can
+    # neither fail it nor stand in for one of them. When it fails, the alert for a failed run says
+    # so.
     load_news = PorosOperator(
         task_id="load_news",
         container_name="poros-load-news",
