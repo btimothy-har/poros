@@ -14,7 +14,13 @@ from typing import Any
 
 from clickhouse_connect.driver.client import Client
 
-from poros.warehouse.capture.landing import Capture, LandingError, load
+from poros.warehouse.capture.landing import (
+    Capture,
+    LandingError,
+    load,
+    load_pages,
+    requested_at,
+)
 from poros.warehouse.raw.tables import EODHD_RAW, full_name
 
 # A number's type is Decimal(38, 18). ClickHouse and its client both cut off further decimals
@@ -26,11 +32,22 @@ _PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 
 # What ClickHouse's Date can hold.
 _FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(2149, 6, 6)
+# What its DateTime64 surely holds, with room to spare.
+_FIRST_YEAR, _LAST_YEAR = 1970, 2200
 
 type Row = tuple[Any, ...]
 # What a column holds for a value that could not be typed, when it is not null. The code is in every
-# table's sorting key, which cannot take null. The symbol list names it `Code`.
-_NOTHING = {"code": "", "Code": ""}
+# table's sorting key, which cannot take null. The symbol list names it `Code`. A list and a map
+# cannot take null either.
+_NOTHING: dict[str, Any] = {
+    "code": "",
+    "Code": "",
+    "old_symbol": "",
+    "new_symbol": "",
+    "symbols": [],
+    "tags": [],
+    "sentiment": {},
+}
 # Takes the row's number, the field's name and its value, None when it is missing, and returns
 # what the column takes, or raises UnloadableError.
 type Rule = Callable[[int, str, Any], Any]
@@ -46,11 +63,15 @@ class Table:
 
     With `keeps_untyped`, a value that its rule refuses is left out of its column, and a last
     column, `untyped`, names the field and what was written.
+
+    With `paged`, a capture is many pages, whose rows are all its rows. The capture's two columns
+    are then followed by `requested_at`, when its first page was asked for.
     """
 
     name: str
     fields: Mapping[str, Rule]
     keeps_untyped: bool = False
+    paged: bool = False
 
     def held(self, client: Client) -> set[tuple[date, datetime]]:
         """The session and arrival of every capture in the table, the only record of them."""
@@ -72,14 +93,13 @@ class Table:
 
     def rows_landed(self, capture: Capture) -> int:
         """How many rows a capture's file has, or raise UnloadableError."""
-        return len(_answer(capture))
+        return len(_answer(capture, paged=self.paged))
 
     def read(self, capture: Capture) -> list[Row]:
         """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
-        return [
-            (capture.session, capture.arrived_at, *self._values(number, pairs))
-            for number, pairs in enumerate(_answer(capture), start=1)
-        ]
+        answer = _answer(capture, paged=self.paged)
+        first = (capture.session, capture.arrived_at, *self._requested(capture))
+        return [(*first, *self._values(number, pairs)) for number, pairs in enumerate(answer, 1)]
 
     def insert(self, client: Client, rows: list[Row]) -> None:
         """Write one capture's rows in one insert, so that all of them are in the table or none.
@@ -94,13 +114,27 @@ class Table:
         client.insert(
             self._in(client),
             rows,
-            column_names=("session", "arrived_at", *self.fields, *extra),
+            column_names=(
+                "session",
+                "arrived_at",
+                *(("requested_at",) if self.paged else ()),
+                *self.fields,
+                *extra,
+            ),
             settings={"async_insert": 0},
         )
 
     def untyped_in(self, rows: list[Row]) -> int:
         """How many values of the rows that `read` returned could not be typed."""
         return sum(len(row[-1]) for row in rows) if self.keeps_untyped else 0
+
+    def _requested(self, capture: Capture) -> tuple[datetime, ...]:
+        if not self.paged:
+            return ()
+        try:
+            return (requested_at(capture),)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            raise _unreadable(error) from error
 
     def _in(self, client: Client) -> str:
         return full_name(client, EODHD_RAW, self.name)
@@ -175,6 +209,46 @@ def decimal_text(number: int, name: str, value: Any) -> Decimal:
     return _exact(number, name, Decimal(value))
 
 
+def optional_moment(number: int, name: str, value: Any) -> datetime | None:
+    """A moment with its time zone, as `2027-01-04T13:00:00+00:00`, in UTC."""
+    if value is None:
+        return None
+    written = text(number, name, value)
+    try:
+        found = datetime.fromisoformat(written)
+    except ValueError:
+        found = None
+    if found is None or found.tzinfo is None or not _FIRST_YEAR <= found.year < _LAST_YEAR:
+        raise UnloadableError(f"row {number}: {name} is not a moment with a time zone")
+    return found.astimezone(UTC)
+
+
+def texts(number: int, name: str, value: Any) -> list[str]:
+    """A list of texts. None and a missing one are empty."""
+    if value is None:
+        return []
+    if not (isinstance(value, list) and all(isinstance(item, str) for item in value)):
+        raise UnloadableError(f"row {number}: {name} is not a list of texts")
+    return [_whole_characters(number, name, item) for item in value]
+
+
+def scores(number: int, name: str, value: Any) -> dict[str, Decimal]:
+    """An object of numbers, under the names that were sent. A null one is left out."""
+    if value is None:
+        return {}
+    wrong = UnloadableError(f"row {number}: {name} is not an object of numbers")
+    if not isinstance(value, tuple) or len(dict(value)) != len(value):
+        raise wrong
+    found = {}
+    for key, item in value:
+        if item is None:
+            continue
+        if not isinstance(item, Decimal):
+            raise wrong
+        found[_whole_characters(number, name, key)] = _exact(number, name, item)
+    return found
+
+
 def _written(value: Any) -> str:
     """A value as JSON, for `untyped`. A number keeps its value, not always its spelling."""
     if isinstance(value, Decimal):
@@ -185,16 +259,23 @@ def _written(value: Any) -> str:
     return json.dumps(value)
 
 
-def _answer(capture: Capture) -> list[Any]:
-    """The capture's list, with each JSON number as a Decimal and each object as its pairs."""
+def _answer(capture: Capture, *, paged: bool) -> list[Any]:
+    """The capture's list, with each JSON number as a Decimal and each object as its pairs. Of a
+    capture of many pages it is the rows of all of them, and one bad page refuses them all."""
     try:
-        content = load(capture)
+        pages = load_pages(capture) if paged else [load(capture)]
     except LandingError as error:
         raise UnloadableError(str(error)) from error
     except (OSError, ValueError, KeyError, TypeError) as error:
-        raise UnloadableError(
-            f"its files cannot be read ({type(error).__name__}: {error})"
-        ) from error
+        raise _unreadable(error) from error
+    return [row for content in pages for row in _rows(content)]
+
+
+def _unreadable(error: Exception) -> UnloadableError:
+    return UnloadableError(f"its files cannot be read ({type(error).__name__}: {error})")
+
+
+def _rows(content: bytes) -> list[Any]:
     if not content:
         raise UnloadableError("the body is empty")
     try:

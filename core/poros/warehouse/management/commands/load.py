@@ -15,7 +15,7 @@ from django.core.management.base import BaseCommand, CommandError
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
-from poros.warehouse.raw import bars, dividends, splits, symbols
+from poros.warehouse.raw import bars, dividends, news, splits, symbol_changes, symbols
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import EODHD_RAW, create_tables, move_old_tables
 
@@ -24,6 +24,8 @@ _TABLES = {
     "splits": splits.TABLE,
     "dividends": dividends.TABLE,
     "symbols": symbols.TABLE,
+    "symbol-changes": symbol_changes.TABLE,
+    "news": news.TABLE,
 }
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 

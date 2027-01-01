@@ -30,6 +30,8 @@ BODIES = {
     "splits": '[{"code":"AAA","exchange":"US","date":"2027-01-04","split":"2.0/1.0"}]',
     "dividends": "[]",
 }
+# The datasets of which `all_landed` lands nothing.
+NONE = {"symbols": 0, "symbol-changes": 0, "news": 0}
 
 
 def landed(archive: Path, dataset: str, content: str, session: date = MONDAY) -> Capture:
@@ -74,9 +76,9 @@ def test_a_load_of_all_datasets_sends_one_record_with_what_it_added(sent: Logfir
         "name": "load run",
         "environment": "dev",
         "job": "daily",
-        "captures": {"bars": 1, "splits": 1, "dividends": 0, "symbols": 0},
-        "rows": {"bars": 2, "splits": 1, "dividends": 0, "symbols": 0},
-        "untyped": {"bars": 0, "splits": 0, "dividends": 0, "symbols": 0},
+        "captures": {"bars": 1, "splits": 1, "dividends": 0, **NONE},
+        "rows": {"bars": 2, "splits": 1, "dividends": 0, **NONE},
+        "untyped": {"bars": 0, "splits": 0, "dividends": 0, **NONE},
         "result": "ok",
     }
 
@@ -90,7 +92,7 @@ def test_a_capture_that_cannot_be_loaded_is_in_the_record_by_its_file_and_the_re
     found = record(sent)
     assert (found["job"], found["result"]) == ("by hand", "failed")
     assert found["error"] == f"1 captures not loaded: bars/2027-01-05/{bad.response.name}"
-    assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0, "symbols": 0}
+    assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0, **NONE}
     assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.splits") == 1
     assert b"own words" not in b"".join(sent.bodies())
 
@@ -108,7 +110,7 @@ def test_the_record_counts_the_values_that_were_not_typed_and_the_run_ends_well(
     call_command("load")
     found = record(sent)
     assert (found["result"], found["rows"]["dividends"]) == ("ok", 3)
-    assert found["untyped"] == {"bars": 0, "splits": 0, "dividends": 3, "symbols": 0}
+    assert found["untyped"] == {"bars": 0, "splits": 0, "dividends": 3, **NONE}
     assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.dividends") == 3
     assert b"1969" not in b"".join(sent.bodies())
 
@@ -146,9 +148,7 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
     break_clickhouse(settings, how)
     with pytest.raises(CommandError) as failure:
         call_command("load")
-    message = "; ".join(
-        f"{name} not loaded: ClickHouse failed {kind}" for name in [*BODIES, "symbols"]
-    )
+    message = "; ".join(f"{name} not loaded: ClickHouse failed {kind}" for name in [*BODIES, *NONE])
     assert str(failure.value) == message
     assert record(sent)["error"] == message
 
@@ -172,7 +172,7 @@ def daily(
     *failing: str,
     built: bool = True,
 ) -> None:
-    """Run the six commands of `daily`, and the builds as the models' DAGs do, of which the
+    """Run the seven commands of `daily`, and the builds as the models' DAGs do, of which the
     `failing` ones cannot end well. A failing "build" is that of the prices alone. Without `built`,
     no build starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
@@ -190,13 +190,14 @@ def daily(
         "copy": ["universe", "copy"],
         "load": ["load", "bars", "splits", "dividends"],
         "load_symbols": ["load", "symbols"],
+        "load_news": ["load", "symbol-changes", "news"],
     }
     clickhouse = settings.CLICKHOUSE
     for name, command in commands.items():
         port = 1 if name in failing else clickhouse["port"]
         settings.CLICKHOUSE = {**clickhouse, "port": port}
         try:
-            call_command(*command, "--job", job)
+            call_command(*command, "--job", "daily-news" if name == "load_news" else job)
         except CommandError:
             assert name in failing
         if name == "observe":  # Somebody has put the files right.
@@ -221,6 +222,7 @@ def daily(
         pytest.param(
             ["load_symbols"], "daily", "prod", 1, [(5, 2, 2)], id="only the lists' load failed"
         ),
+        pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
         pytest.param(["build"], "daily", "prod", 1, [(6, 1, 2)], id="only one build failed"),
         pytest.param([], "backfill", "prod", 1, [(0, 2, 2)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
@@ -296,6 +298,7 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
         pytest.param(
             ["load_symbols"], "prod", {"load run": "symbols not loaded"}, id="the lists' load"
         ),
+        pytest.param(["load_news"], "prod", {"load run": "news not loaded"}, id="the news' load"),
         pytest.param(
             ["build"], "prod", {"build run": "daily_prices: dbt build ended with 1"}, id="the build"
         ),
