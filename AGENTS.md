@@ -46,7 +46,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
-| `dbt` | The dbt project, with the models `market_data.daily_prices`, `market_data.securities`, `market_data.news` and `market_data.trading_days`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
+| `dbt` | The dbt project, with the models `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.trading_days` and `market_data.price_gaps`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
 | `trade` | The engine, one Rust program, `poros-trade`, with its image. `api.json` in it is the API's description, and `build.rs` makes its types from that. `core/tests/test_engine.py` runs it against Django | Nothing of `poros` |
 | `sandbox` | What the agent runs in: its image, the gate, which is its only way out, a stand-in for the agent, and the script that tries all it can reach. On trial, and off | Nothing of `poros` |
 | `seats` | The seats' files, one YAML file for each seat, which a deploy brings to the server: the Researcher and the judge. `core/tests/test_seats_folder.py` reads each | Nothing of `poros` |

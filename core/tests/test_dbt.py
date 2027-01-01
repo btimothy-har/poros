@@ -160,7 +160,8 @@ def test_every_universe_of_the_project_is_built_with_one_row_for_each_security_a
     for session in (long_before, MONDAY):
         bars = [(code, *[1] * 6) for code in ("AAA", "FUND", "BENCH")]
         add_bars(store, session, *bars, arrived=NEWER)
-    build(tmp_path)
+    # The years between the two are gaps, so the check of the newest days fails.
+    assert failed_checks(tmp_path) == ["no_security_lacks_a_session_lately"]
     assert [row[:2] for row in prices(store)] == [
         (number, day) for number in (1, 4) for day in (long_before, MONDAY)
     ]
@@ -760,7 +761,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 5,
+        "models": 6,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

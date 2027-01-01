@@ -367,7 +367,7 @@ gives the signals `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_cl
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are five, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports` and `market_data.trading_days`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are six, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports`, `market_data.trading_days` and `market_data.price_gaps`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 

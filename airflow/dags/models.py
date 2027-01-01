@@ -34,6 +34,7 @@ MODELS = {
         "eodhd_raw.exchange_early_closes",
         "eodhd_raw.daily_prices",
     ],
+    "market_data.price_gaps": ["market_data.daily_prices", "market_data.trading_days"],
     "market_data.earnings_reports": ["eodhd_raw.earnings_calendar"],
 }
 
