@@ -125,7 +125,14 @@ with DAG(
     load_news = PorosOperator(
         task_id="load_news",
         container_name="poros-load-news",
-        command=["load", "symbol-changes", "earnings-calendar", "news", "--job", "daily-news"],
+        command=[
+            "load",
+            "symbol-changes",
+            "earnings-calendar",
+            "news",
+            "--job",
+            "daily-news",
+        ],
         passed_on=TO_LOAD,
         trigger_rule="all_done",
     )
