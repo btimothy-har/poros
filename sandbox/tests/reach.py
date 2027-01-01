@@ -478,5 +478,6 @@ same("nor a pass or a prompt", [t for t in (*passes, "You are") if t in logs], [
 if failures:
     sys.exit(f"FAILED: {failures} of the checks above")
 print(
-    "ok: the sandbox reaches the prices, a seat's own requests of the API and the model's host, and no more"
+    "ok: the sandbox reaches the prices, a seat's requests of the API and the model's host, "
+    "and no more"
 )
