@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -19,8 +20,8 @@ from django.core.management import CommandError, call_command
 from django.db import IntegrityError, connection, transaction
 from pytest_django.fixtures import Settings
 
-from poros.thinking import sandbox, turns
-from poros.thinking.models import Conversation, Message, Turn, Update, Version
+from poros.thinking import notes, sandbox, turns
+from poros.thinking.models import Conversation, Message, Note, Turn, Update, Version
 from poros.thinking.seats import Definition, version_of
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
@@ -55,6 +56,7 @@ class Process:
 
     def __init__(self, own: Path, api_pass: str, arguments: list[str]) -> None:
         self.asked = False
+        text = (own / "instructions" / sandbox.TEXT).open("rb")
         self.process = subprocess.Popen(
             [sys.executable, STAND_IN, *arguments, "--add-dir", str(own / "instructions")],
             cwd=own / "permanent",
@@ -64,11 +66,13 @@ class Process:
                 "LOGIN": SECRET,
                 "PASS": api_pass,
             },
+            stdin=text,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
             start_new_session=True,
         )
+        text.close()
 
     def lines(self) -> Iterator[str]:
         assert self.process.stdout
@@ -95,8 +99,8 @@ class Processes:
         self.passes: list[str] = []
         self.cleared = 0
 
-    def start(self, version: Version, api_pass: str, arguments: list[str]) -> Process:
-        own = sandbox.prepare(self.folder, version)
+    def start(self, version: Version, api_pass: str, arguments: list[str], text: str) -> Process:
+        own = sandbox.prepare(self.folder, version, text)
         self.passes.append(api_pass)
         self.started.append(Process(own, api_pass, arguments))
         return self.started[-1]
@@ -209,8 +213,13 @@ def test_updates_of_two_seats_get_their_turns_in_the_order_they_came(run: Run) -
     assert last_answer(four) == "I was told before: nothing"
 
 
-def test_the_program_gets_the_model_the_effort_and_the_prompt_of_its_seat(run: Run) -> None:
+def test_the_program_gets_the_model_the_effort_and_the_prompt_of_its_seat(
+    run: Run, program: Processes
+) -> None:
     run(("steady", "1"), ("fresh", "2"))
+    # Of these the program reads only CLAUDE.md by itself.
+    instructions = program.folder / "steady" / "instructions"
+    assert sorted(file.name for file in instructions.iterdir()) == ["CLAUDE.md", "update.txt"]
     got = [begun(turn) for turn in Turn.objects.order_by("id")]
     assert [(line["model"], line["effort"], line["instructions"]) for line in got] == [
         ("model-a", "low", "You are steady.\nInvented."),
@@ -618,3 +627,39 @@ def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     listed = json.loads(versions.getvalue())
     del listed["recorded_at"]
     assert listed == {"seat": "steady", "version": 1, **STEADY}
+
+
+def received(turn: Turn) -> str:
+    """The text that the program got on its input, without the line of the update's number."""
+    text = str(begun(turn)["received"])
+    assert text == turn.given
+    return re.sub(r"Update [0-9]+, .* UTC", "Update", text)
+
+
+def noted(note: Note) -> str:
+    return f"Note {note.id}, {note.written_at:%Y-%m-%d %H:%M} UTC\n{note.text}"
+
+
+def test_a_conversation_begins_with_the_standing_notes_and_goes_on_with_their_number(
+    run: Run, seats: Path
+) -> None:
+    run(("steady", "1"), ("fresh", "2"))
+    steady, fresh = Turn.objects.order_by("id")
+    none = "## Your standing notes\n\nNone.\n\nUpdate\n\n"
+    assert [received(steady), received(fresh)] == [none + "1", none + "2"]
+    kept = notes.write(steady, "An invented note")
+    notes.strike(steady, notes.write(steady, "A struck one").id, "Invented")
+    own = notes.write(fresh, "Of the fresh seat")
+
+    run(("steady", "3"), ("fresh", "4"), ("fresh", "5"))
+    define(seats, "steady", STEADY | {"prompt": "You are another."})
+    run(("steady", "6"))
+
+    third, fourth, fifth, sixth = Turn.objects.order_by("id")[2:]
+    line = "Standing notes: 1. GET $POROS_API_URL/seats/notes lists them."
+    assert received(third) == f"{line}\n\nUpdate\n\n3"
+    listed = "## Your standing notes\n\n{}\n\nUpdate\n\n{}"
+    assert received(fourth) == listed.format(noted(own), "4")
+    assert received(fifth) == listed.format(noted(own), "5")
+    assert (sixth.version.number, received(sixth)) == (2, listed.format(noted(kept), "6"))
+    assert [turn.update.text for turn in (third, fourth, fifth, sixth)] == ["3", "4", "5", "6"]

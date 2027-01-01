@@ -251,6 +251,8 @@ settings = json.loads(
     )
 )
 same("transcripts are kept for 100 years", settings["cleanupPeriodDays"], 36500)
+own_memory = (settings["autoMemoryEnabled"], settings["env"]["CLAUDE_CODE_DISABLE_AUTO_MEMORY"])
+same("the program's own memory is switched off", own_memory, (False, "1"))
 
 # What the image and podman set themselves, and is nobody's secret.
 PLAIN = {"PATH", "PWD", "HOSTNAME", "container", "LC_CTYPE", "GPG_KEY", "OLDPWD", "SHLVL", "_"}
@@ -370,6 +372,34 @@ same(
     {name for name, status in tunnels.items() if status == "403"}
     | {"example.net:80", "airflow-api:8080"},
 )
+
+# The seat's notes, by one seat, then by the other, then by the first again.
+NOTES = 'curl -s -w " %{http_code}" -H "Authorization: Bearer $POROS_API_TOKEN"'
+NOTES += ' -H "Content-Type: application/json" "$POROS_API_URL/seats/notes'
+wrote = tell(f"{PROBE} notes write")
+tried = tell(
+    f'run: {NOTES}?struck=true"',
+    f"""run: {NOTES}/1/strike" -d '{{"reason": "Invented"}}'""",
+    seat="fresh",
+)
+struck = tell(f"{PROBE} notes strike")
+same("a turn writes two notes", [ended(wrote), printed(wrote)], ["ended", ["[201, 201]"]])
+same(
+    "another seat neither gets them nor strikes one",
+    [ended(tried), printed(tried)],
+    ["ended", ["[] 200", '{"detail": "you have no standing note 1"} 422']],
+)
+same("the later turn ended well", ended(struck), "ended")
+[noted] = map(json.loads, printed(struck))
+both_notes = [["Invented note 1", None], ["Invented note 2", None]]
+same("it lists what the earlier one wrote", noted["before"], both_notes)
+same("and strikes one", [noted["strike"], noted["after"]], [200, both_notes[1:]])
+same(
+    "the struck one is still there on request, with its reason",
+    noted["with the struck"],
+    [["Invented note 1", "Invented reason"], both_notes[1]],
+)
+same("the gate lets nothing else through to the notes", set(noted["beside"].values()), {403})
 
 # The other way: the gate holds the login too.
 # One by one: an older podman still counts the first as in need of the second.
