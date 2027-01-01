@@ -652,7 +652,12 @@ a dbt image that podman has already, the repository's folder and the full path o
 of the stack that runs on the Mac. There is no systemd there, so it runs `stack.sh` itself, and nothing starts the stack again after the Mac does. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
 off.
 
-**The unit itself is proven on Linux,** by [`systemd/tests/prove.sh`](../systemd/tests/prove.sh), which GitHub's runner runs when a file changes that it is about. It makes an account as drydock does, deploys 0.8.0 the old way and today's version over it, kills a
-container, stops and starts the account with and without the env file, and deploys once more. It is only for a machine that is thrown away.
+**The unit itself is proven in a Linux machine** that [`machine.sh`](../systemd/tests/machine.sh) makes and removes, with systemd and a podman of its own. GitHub's runner does it when a file changes that the proof is about, and so can a Mac, in about 10 minutes. The
+proof, [`prove.sh`](../systemd/tests/prove.sh), makes an account as drydock does, deploys 0.8.0 the old way and today's version over it, kills a container, stops and starts the account with and without the env file and in the middle of a start, and deploys once more.
+
+```sh
+mkdir var/old && git archive v0.8.0 | tar -x -C var/old
+PODMAN="podman --connection podman-machine-default-root" systemd/tests/machine.sh var/old
+```
 
 **`up` does not build dbt's image,** and without the stand-in not Poros's either, so build both first, as above.
