@@ -252,8 +252,21 @@ waits until the owner has said yes to the wide admission too:
    poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look
    ```
 
-3. **Admit them,** with the same line without `--look`.
-4. **See that the next `daily` ends well,** and then change the query of "No good daily run in 26 hours". The other two alerts' can be
+3. **Admit the codes first that the earlier start is not true for,** by name and without `--since`, so that they start at the mapping's
+   moment. Otherwise a ticker that changed hands since then gets the rows that were fetched under it for the company before, for good.
+   They are the codes that
+
+   - the landed symbol changes name since that moment, as the old code or the new one,
+   - or the first ID mapping that landed after that moment shows with another FIGI than the newest one, or does not show.
+
+   ```sh
+   poros identity admit --file changed.txt
+   ```
+
+   A code among them that fails a check is listed and ends the command with an error, and the others are admitted all the same.
+
+4. **Admit the rest,** with the line of the look without `--look`. It leaves the ones of step 3 as they are.
+5. **See that the next `daily` ends well,** and then change the query of "No good daily run in 26 hours". The other two alerts' can be
    [changed](observability.md#creating-them) right after the deploy.
 
 ### The daily copy

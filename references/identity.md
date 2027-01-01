@@ -126,7 +126,7 @@ poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look   
 poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…"          # the same codes, for good
 ```
 
-`--since` is for bars that were fetched before. The daily run never gives one, so its codes start at the moment of their mapping.
+`--since` is for bars that were fetched before. **It is only true for a code that was the same security's from that moment to the mapping.** A ticker that changed hands in between would get the rows that were fetched under it for the company before, for good. So admit such codes first, by name and without `--since`: the wide run leaves a code alone that a security holds with that FIGI, its start too. How to find them is in [the order of the first wide run](deploying.md#the-daily-admission). The daily run never gives one, so its codes start at the moment of their mapping.
 
 On a Mac, a list of 60,800 invented codes of which 5,800 could be admitted took half a second to look at and 7 seconds to admit, and its file had 3.4 MB. The next day, with five new ones, took under a second.
 

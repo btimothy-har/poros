@@ -340,6 +340,16 @@ def test_more_new_shares_than_the_run_may_admit_wait_for_a_run_by_hand(
     assert "admitted 0, already there 3" in identity(*DAILY)
 
 
+def test_a_wide_run_with_an_earlier_start_leaves_the_start_of_a_code_admitted_before_it(
+    archive: Path,
+) -> None:
+    land_symbols(archive, day(5))
+    land_mapping(archive, day(5), ("AAA", "FIGI-A"), ("BBB", "FIGI-B"), ELSE)
+    identity("admit", "BBB")
+    identity("admit", "--all", "--since", "2026-03-02T01:00:00Z", "--reason", "fetched before")
+    assert codes() == [(2, "AAA", day(2), None), (1, "BBB", day(5), None)]
+
+
 def test_a_look_shows_what_the_run_then_admits_and_changes_nothing(archive: Path) -> None:
     land_symbols(archive, day(1), **LISTED)
     land_mapping(archive, day(1), *MARKET)
