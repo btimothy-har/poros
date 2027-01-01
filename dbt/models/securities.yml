@@ -1,0 +1,45 @@
+models:
+  - name: securities
+    description: >
+      One row for each admitted security, as it is today: its ID, the code it holds, what the newest
+      symbol list says of that code, and the universes it is a member of today. It is no record of an
+      earlier day, and no replay may read it as one. references/silver.md says more.
+    data_tests:
+      - unique:
+          name: one_row_for_each_security
+          arguments:
+            column_name: security_id
+      - unique:
+          name: no_code_is_on_two_securities
+          arguments:
+            # A security without a code stands for itself.
+            column_name: "if(code = '', toString(security_id), code)"
+      - holds:
+          name: security_id_is_there
+          arguments:
+            condition: "security_id > 0"
+      - holds:
+          name: a_code_in_doubt_has_no_name
+          arguments:
+            condition: "not code_in_doubt or (name = '' and type = '' and exchange = '')"
+    columns:
+      - name: security_id
+        description: Poros's own number for the security, which never changes hands.
+      - name: code
+        description: The provider's code that it holds now, also while in doubt. Empty when it holds none.
+      - name: code_in_doubt
+        description: A flag stands on the security, so a lookup by its ID is refused.
+      - name: listed
+        description: The symbol list that the row is built from has the code.
+      - name: name
+        description: The company's or fund's name in that list. Empty while in doubt or not listed.
+      - name: type
+        description: Such as Common Stock, as the list has it. Empty as the name is.
+      - name: exchange
+        description: As the list has it. Empty as the name is.
+      - name: universes
+        description: The universes that it is a member of today.
+      - name: list_arrived_at
+        description: When the symbol list arrived that the row is built from.
+      - name: register_known_at
+        description: The newest moment of capture that the register knew when it was copied.

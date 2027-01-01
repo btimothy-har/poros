@@ -15,11 +15,16 @@ from django.core.management.base import BaseCommand, CommandError
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
-from poros.warehouse.raw import bars, dividends, splits
+from poros.warehouse.raw import bars, dividends, splits, symbols
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import EODHD_RAW, create_tables, move_old_tables
 
-_TABLES = {"bars": bars.TABLE, "splits": splits.TABLE, "dividends": dividends.TABLE}
+_TABLES = {
+    "bars": bars.TABLE,
+    "splits": splits.TABLE,
+    "dividends": dividends.TABLE,
+    "symbols": symbols.TABLE,
+}
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 
 
@@ -28,7 +33,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         parser.add_argument(
-            "dataset", nargs="?", choices=list(_TABLES), help="all of them, when left out"
+            "datasets", nargs="*", choices=list(_TABLES), help="all of them, when left out"
         )
         parser.add_argument(
             "--check",
@@ -40,7 +45,7 @@ class Command(BaseCommand):
         )
 
     def handle(self, *_args: Any, **options: Any) -> None:
-        names = [options["dataset"]] if options["dataset"] else list(_TABLES)
+        names = list(dict.fromkeys(options["datasets"])) or list(_TABLES)
         if options["check"]:
             self._check(names)
             return

@@ -16,13 +16,17 @@ from typing import Any
 import pytest
 from clickhouse_connect.driver.client import Client
 from django.conf import settings
+from django.core.management import call_command
 from pytest_django.fixtures import Settings
 
+from poros.warehouse.capture.datasets import DATASETS
+from poros.warehouse.capture.landing import land
 from poros.warehouse.identity.register import admit
 from poros.warehouse.raw.tables import create_tables
 from poros.warehouse.universe.copying import copy
 from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
+from tests.test_identity_command import land_mapping
 
 PROJECT = Path(__file__).parents[2] / "dbt"
 MONDAY, TUESDAY, WEDNESDAY = (date(2027, 1, day) for day in (4, 5, 6))
@@ -194,6 +198,98 @@ def test_a_row_is_gone_once_the_register_takes_its_code_or_member_back(
     assert [row[0] for row in prices(store)] == [1]
 
 
+# Days of capture, at the time of day that `daily` runs, so that each is the same day in New York.
+FIRST, SECOND, THIRD = (datetime(2026, 3, day, 13, tzinfo=UTC) for day in (2, 3, 4))
+SECURITIES = "security_id, code, name, type, exchange, universes, listed, code_in_doubt"
+
+
+def land_list(archive: Path, at: datetime, **named: str) -> None:
+    """Land a symbol list of common stocks on the NYSE, each code with its company's name."""
+    rows = [
+        {"Code": code, "Name": name, "Type": "Common Stock", "Exchange": "NYSE"}
+        for code, name in named.items()
+    ]
+    land(
+        archive,
+        DATASETS["symbols"],
+        at.date(),
+        params={},
+        requested_at=at,
+        arrived_at=at,
+        content=json.dumps(rows).encode(),
+    )
+
+
+def daily_run(folder: Path) -> None:
+    """What `daily` does after its capture, in its order, and then the models."""
+    for command in (
+        ["identity", "observe"],
+        ["identity", "admit", "--all"],
+        ["universe", "copy"],
+        ["load", "bars", "splits", "dividends"],
+        ["load", "symbols"],
+    ):
+        call_command(*command)
+    build(folder)
+
+
+def securities(client: Client, columns: str = SECURITIES) -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.securities ORDER BY security_id"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
+def first_day(archive: Path, folder: Path) -> None:
+    """Four companies are listed and admitted, and then AAA joins the universe."""
+    land_list(archive, FIRST, AAA="Alpha", BBB="Beta", CCC="Gamma", DDD="Delta")
+    land_mapping(
+        archive, FIRST, ("AAA", "FIGI-A"), ("BBB", "FIGI-B"), ("CCC", "FIGI-C"), ("DDD", "FIGI-D")
+    )
+    daily_run(folder)
+    universe = Universe.objects.create(name="sp-500", first_day=MONDAY, last_day=MONDAY)
+    Member.objects.create(universe=universe, security_id=1, since=FIRST.date(), written_at=FIRST)
+    daily_run(folder)
+
+
+@pytest.mark.django_db
+def test_every_admitted_security_has_a_row_with_its_code_name_and_universes(
+    archive: Path, clickhouse: Client, tmp_path: Path
+) -> None:
+    first_day(archive, tmp_path)
+    assert securities(clickhouse) == [
+        (1, "AAA", "Alpha", "Common Stock", "NYSE", ["sp-500"], True, False),
+        (2, "BBB", "Beta", "Common Stock", "NYSE", [], True, False),
+        (3, "CCC", "Gamma", "Common Stock", "NYSE", [], True, False),
+        (4, "DDD", "Delta", "Common Stock", "NYSE", [], True, False),
+    ]
+    known = FIRST.replace(tzinfo=None)
+    assert set(securities(clickhouse, "list_arrived_at, register_known_at")) == {(known, known)}
+
+
+@pytest.mark.django_db
+def test_a_new_code_a_security_that_is_gone_and_one_in_doubt_can_be_told_apart(
+    archive: Path, clickhouse: Client, tmp_path: Path
+) -> None:
+    """AAA is renamed, BBB leaves the list, and CCC shows another company's FIGI."""
+    first_day(archive, tmp_path)
+    land_list(archive, SECOND, NEWX="Alpha Renamed", CCC="Another Company", DDD="Delta")
+    land_mapping(
+        archive, SECOND, ("NEWX", "FIGI-A"), ("BBB", "FIGI-B"), ("CCC", "FIGI-N"), ("DDD", "FIGI-D")
+    )
+    daily_run(tmp_path)
+    expected = [
+        (1, "NEWX", "Alpha Renamed", "Common Stock", "NYSE", ["sp-500"], True, False),
+        (2, "BBB", "", "", "", [], False, False),
+        (3, "CCC", "", "", "", [], True, True),
+        (4, "DDD", "Delta", "Common Stock", "NYSE", [], True, False),
+    ]
+    assert securities(clickhouse) == expected
+
+    # A list of a day whose mapping did not land is newer than the register, and waits.
+    land_list(archive, THIRD, NEWX="A Later Name", DDD="A Later Name")
+    daily_run(tmp_path)
+    assert securities(clickhouse) == expected
+
+
 # Good, and as odd as good rows are: a zero volume, or one with decimals, and no adjusted close.
 GOOD = {"open": 3, "high": 4, "low": 2, "close": 3, "adjusted_close": None, "volume": 0}
 
@@ -300,7 +396,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 1,
+        "models": 2,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }
