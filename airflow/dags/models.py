@@ -17,9 +17,9 @@ from datetime import timedelta
 from airflow.sdk import DAG, Asset
 from poros_operator import BuildOperator
 
-# Each model's table, and the signals that its DAG listens to: every table that the model reads, but
-# for those in `reference`. They have no signal, because `daily` fills them just before the load,
-# which gives the others. A model that reads nothing else would need one.
+# Each model's table, and the signals that its DAG listens to: every table that the model or one of
+# its checks reads, but for those in `reference`. They have no signal, because `daily` fills them
+# just before the load, which gives the others. A model that reads nothing else would need one.
 MODELS = {
     "market_data.daily_prices": ["eodhd_raw.daily_prices"],
     "market_data.securities": ["eodhd_raw.symbols"],
@@ -28,6 +28,13 @@ MODELS = {
         "eodhd_raw.symbol_changes",
         "eodhd_raw.daily_prices",
     ],
+    # The prices are read by a check alone, which holds the calendar against SPY's.
+    "market_data.trading_days": [
+        "eodhd_raw.exchange_holidays",
+        "eodhd_raw.exchange_early_closes",
+        "eodhd_raw.daily_prices",
+    ],
+    "market_data.earnings_reports": ["eodhd_raw.earnings_calendar"],
 }
 
 # For one try, a model and its checks together. The first model took seconds on a Mac, and nothing

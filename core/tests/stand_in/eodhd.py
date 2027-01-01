@@ -56,6 +56,25 @@ def earnings_calendar(asked: dict[str, str]) -> dict[str, object]:
     return {"type": "Earnings", "from": asked["from"], "to": asked["to"], "earnings": [row]}
 
 
+def exchange_details(asked: dict[str, str]) -> dict[str, object]:
+    """Eight invented holidays a year of the span that was asked for, and one early close."""
+    years = range(int(asked["from"][:4]), int(asked["to"][:4]) + 1)
+    days = [
+        f"{year}-{month:02}-{day:02}"
+        for year in years
+        for month in (2, 5, 8, 11)
+        for day in (10, 20)
+    ]
+    holidays = [{"Date": day, "Holiday": "Invented Day", "Type": "official"} for day in days]
+    early = {"Date": "2026-03-13", "Holiday": "Invented Eve", "Type": "official"}
+    return {
+        "Code": "US",
+        "Timezone": "America/New_York",
+        "ExchangeHolidays": {str(number): row for number, row in enumerate(holidays)},
+        "ExchangeEarlyCloseDays": {"0": {**early, "EarlyClose": "13:00:00"}},
+    }
+
+
 def news(asked: dict[str, str]) -> list[dict[str, object]]:
     limit, offset, day = int(asked["limit"]), int(asked["offset"]), asked["from"]
     return [
@@ -88,6 +107,8 @@ def answer(path: str, asked: dict[str, str]) -> object:
         return symbol_changes(asked)
     if path.endswith("/calendar/earnings"):
         return earnings_calendar(asked)
+    if path.endswith("/exchange-details/US"):
+        return exchange_details(asked)
     if path.endswith("/news"):
         return news(asked)
     return rows(asked)

@@ -216,9 +216,15 @@ def everything() -> dict[str, object]:
                 "SELECT security_id, name FROM market_data.securities WHERE code = 'AAA'"
             ),
             "read the news": query(
-                "SELECT title FROM market_data.news WHERE security_id = 1 ORDER BY published_at"
+                "SELECT title FROM market_data.news WHERE has(security_ids, 1) ORDER BY published_at"
+            ),
+            "read the calendar": query(
+                "SELECT closes_at FROM market_data.trading_days WHERE is_session"
             ),
             "read the news in bronze": query("SELECT title FROM eodhd_raw.news"),
+            "read the report days": query(
+                "SELECT security_id, report_date FROM market_data.earnings_reports"
+            ),
             "read the register's copy": query("SELECT * FROM reference.securities"),
             "write": query("INSERT INTO market_data.daily_prices VALUES (2)"),
             "create": query("CREATE TABLE market_data.new (a Int8) ORDER BY a"),

@@ -1,7 +1,7 @@
 # Silver
 
 Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
-database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has three tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities) and [`news`](#market_datanews).
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has five tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports) and [`trading_days`](#market_datatrading_days).
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
@@ -36,8 +36,8 @@ filled in, and nothing is rounded.
 - **Of a day that was captured more than once, the newest capture's row.** That goes by security: when the newest capture
   lacks the member, or arrived while its code was in doubt, the row of the capture before stays.
 - **Every build starts from nothing.** When the register takes a code or a member back, its rows are gone with the next build.
-- **A missing row does not say why.** The market was closed, the member was not listed yet, its code was in doubt, or the
-  provider had none.
+- **A missing row does not say why.** The market was closed, which [`trading_days`](#market_datatrading_days) says, the member was
+  not listed yet, its code was in doubt, or the provider had none.
 
 ### What is checked
 
@@ -94,30 +94,37 @@ SELECT code, name, universes FROM market_data.securities WHERE security_id = 7;
 
 ## `market_data.news`
 
-One row for each article and admitted security that it names: what a seat reads to know what was written about a company.
+One row for each article: what a seat reads to know what was written about a company, or on some days, or about a subject.
 The seat's and the engine's users may read it. Why it is like this is in decision
-[69](decisions/069-a-seat-reads-the-news-by-security.md).
+[71](decisions/071-the-news-has-one-row-for-each-article.md).
 
 ```sql
-SELECT published_at, title, content, link, tied_by
+-- A company's news
+SELECT published_at, title, link, substringUTF8(content, 1, 500)
 FROM market_data.news
-WHERE security_id = 7 AND published_at >= '2027-01-01'
-ORDER BY published_at DESC;
+WHERE has(security_ids, 7) AND published_at >= '2027-01-01'
+ORDER BY published_at DESC LIMIT 20;
+
+-- A search for a word or a phrase, in any case
+SELECT published_at, title, security_ids
+FROM market_data.news
+WHERE published_at >= '2027-01-01' AND (title ILIKE '%central bank%' OR content ILIKE '%central bank%')
+ORDER BY published_at DESC LIMIT 20;
 ```
 
 | Column | Type | Is |
 | --- | --- | --- |
-| `security_id` | `Int64` | [Poros's own number](identity.md) |
+| `article_id` | `UInt64` | The article |
 | `published_at` | `DateTime64(6, 'UTC')` | When the provider says the article was published |
 | `first_captured_at` | `DateTime64(6, 'UTC')` | When the first capture that held it arrived. **Nothing of the row was had before** |
-| `tied_by` | `String` | How the article got this security: [below](#how-an-article-is-tied-to-a-security) |
-| `article_id` | `UInt64` | The same for one article on each of its securities, so that it can be counted once |
 | `title`, `content`, `link` | `Nullable(String)` | As sent. `content` is the full text |
-| `symbols`, `tags` | `Array(String)` | The provider's codes that the article names, with their exchange, and its subjects |
+| `symbols` | `Array(String)` | The provider's codes that the article names, with their exchange |
+| `security_ids` | `Array(Int64)` | [Poros's own numbers](identity.md) for those of them that [could be matched](#which-securities-an-article-gets), each once. It can be empty |
+| `tags` | `Array(String)` | Its subjects |
 | `sentiment_polarity`, `_neg`, `_neu`, `_pos` | `Nullable(Decimal(38, 18))` | The provider's own, as sent. Null where it gave none |
 
-The table is sorted by `security_id` and `published_at`, so the news of one security over some days is read without reading the
-rest.
+The table is sorted by `published_at`, so a read of some days does not read the rest. What the reads cost is in
+[dbt](dbt.md#market_datanews). In `ILIKE`, `%` and `_` are wildcards, and an apostrophe in SQL is written twice.
 
 ### No replay without `first_captured_at`
 
@@ -126,8 +133,8 @@ when an article came out, and not that Poros had it. A seat that reads live need
 
 - **Most of 2026 was fetched on 1 January 2027,** months after it was published. With the filter, a replay of 2026 sees none
   of it. That is right: Poros did not have it then. What the provider changed in those months cannot be seen either.
-- **The other columns are as of the last build, not as of the article.** The tie is made from what the register, the bars and
-  the symbol changes say at the build.
+- **The other columns are as of the last build, not as of the article.** `security_ids` is made from what the register, the bars
+  and the symbol changes say at the build.
 
 ### One article once
 
@@ -139,26 +146,27 @@ Every day is captured twice, as today so far and once it is over, so most articl
 makes later is in [bronze](bronze.md#eodhd_rawnews) and not in what a seat reads. So is a ticker that it adds later. Whether
 it does either is [not checked](data-quality.md#not-checked-yet).
 
-### How an article is tied to a security
+### Which securities an article gets
 
-Only a code that ends in `.US` can be ours. **An article that names no admitted security has no row,** so news about the
-market as a whole, or about companies we do not know, cannot be read here. It is in bronze.
+Only a code that ends in `.US` can be ours. **The matching is best effort, and no column says how it went.** An article that
+names no admitted security, as news about the market as a whole does, has its row with `security_ids` empty. It is not put
+on SPY or an index that it does not name.
 
-| `tied_by` | When | How |
-| --- | --- | --- |
-| `code_at_publication` | It was published after the register first knew the code | By whoever held the code at that moment, as [the spine](spine.md#the-tables) has it. A gap in the register, as while a code is in doubt, ties it to nobody. This is the exact way |
-| `earlier_than_register` | It was published before | To the first holder that the register knows for the code, and only when that security has a bar under the code on or before the article's day in New York, and no landed [symbol change](bronze.md#eodhd_rawsymbol_changes) names the code. Without any landed change, nothing is tied this way |
+| A code of an article | Gets |
+| --- | --- |
+| Published after the register first knew the code | Whoever held the code at that moment, as [the spine](spine.md#the-tables) has it. A gap in the register, as while a code is in doubt, gives nobody. This is the exact way |
+| Published before | The first holder that the register knows for the code, and only when that security has a bar under the code on or before the article's day in New York, and no landed [symbol change](bronze.md#eodhd_rawsymbol_changes) names the code. Without any landed change, nobody |
 
-**How many that is on real news is not known.** Of 2,400 invented articles of a day before the register, 36 in 100 had no
-row: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. That comes from
-the invented data, and is only something to hold the first real load against:
+**Every article published before 30 December 2026 was matched the second, weaker way,** because the register began then. That
+is nearly all of 2026.
+
+**How many articles get no ID on real news is not known.** Of 2,400 invented articles of a day before the register, 36 in
+100 got none: 30 in 100 named nobody by how they were made, and the rest named only a code that a symbol change names. That
+comes from the invented data, and is only something to hold the first real load against:
 
 ```sql
-SELECT 1 - (SELECT uniqExact(article_id) FROM market_data.news) / (SELECT uniqExact(link) FROM eodhd_raw.news);
+SELECT countIf(empty(security_ids)) / count() FROM market_data.news;
 ```
-
-**The register began on about 30 December 2026,** so nearly all of 2026 is tied the second way, which is not exact. To leave
-those rows out, filter on `tied_by = 'code_at_publication'`.
 
 - **It can put an article on the wrong company.** The provider's news mostly keeps the ticker of the day it was published
   ([what was seen](data-quality.md#news-mostly-keeps-the-ticker-of-its-day)). A company that took a ticker over by a rename
@@ -166,7 +174,7 @@ those rows out, filter on `tied_by = 'code_at_publication'`.
   codes. So an article about the ticker's earlier holder goes to it. Seen: of 28 articles that named the old ticker of a
   change or its new one before the change was effective, 3 named the new one. Some of those may be about the coming change
   itself. The sample is small and of forty days.
-- **A renamed company's articles from before its rename are tied to nobody.** They are under its old ticker, which the
+- **A renamed company's articles from before its rename do not get its ID.** They are under its old ticker, which the
   symbol change names.
 - **A ticker that a new listing took over is safe:** the new company has no bar before it was listed.
 
@@ -174,6 +182,144 @@ those rows out, filter on `tied_by = 'code_at_publication'`.
 
 | Check | Says |
 | --- | --- |
-| `no_article_is_twice_for_a_security` | No security has two rows of one `article_id` |
-| `news_security_id_is_there` | The ID is there and is not 0 |
+| `no_article_is_twice` | No `article_id` has two rows |
+| `no_security_id_is_zero`, `no_security_id_is_twice_in_a_row` | No ID of `security_ids` is 0, or there twice |
 | `published_at_is_there`, `first_captured_at_is_there` | Neither moment is empty. A row of bronze without a moment of publication is left out |
+
+## `market_data.earnings_reports`
+
+One row for each of our securities and each period that it reports: what a seat reads to know when a company reports, and
+who reports in some days. The seat's and the engine's users may read it. Why it is like this is in decision
+[73](decisions/073-one-model-says-when-our-companies-report.md).
+
+```sql
+-- One company's report days
+SELECT period_end, report_date, before_after_market, estimate, actual
+FROM market_data.earnings_reports WHERE security_id = 7 ORDER BY period_end;
+
+-- Who of a universe reports in a span of days. Without `has`, everybody
+SELECT report_date, before_after_market, security_id
+FROM market_data.earnings_reports
+WHERE report_date BETWEEN '2027-02-01' AND '2027-02-07' AND has(universes, 'sp-500')
+ORDER BY report_date, security_id;
+```
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `security_id` | `Int64` | [Poros's own number](identity.md) for the security |
+| `period_end` | `Date` | The end of the period that is reported |
+| `report_date` | `Date` | The day of the report, past or to come |
+| `before_after_market` | `LowCardinality(Nullable(String))` | As sent, such as `BeforeMarket`. Often null |
+| `currency` | `LowCardinality(Nullable(String))` | As sent |
+| `estimate`, `actual` | `Nullable(Decimal(38, 18))` | The provider's numbers as sent. `actual` is null until the calendar has it |
+| `universes` | `Array(String)` | The universes that the security is a member of **today**, not on the report day |
+| `first_captured_at` | `DateTime64(6, 'UTC')` | When the first capture that held the period arrived |
+| `report_day_since` | `DateTime64(6, 'UTC')` | When the first capture arrived of those that have had the present report day without a change. Later than `first_captured_at` when the day has moved |
+| `last_captured_at` | `DateTime64(6, 'UTC')` | When the newest capture that held the period arrived |
+
+### What is known now, and no more
+
+**No replay may read this table.** It says what the newest capture of each period says. A replay reads
+[`eodhd_raw.earnings_calendar`](bronze.md#eodhd_rawearnings_calendar) by capture: the rows with `arrived_at` at or
+before the moment that is replayed, and of those the newest.
+
+### Which rows are in it
+
+- **A row of bronze whose code ends in `.US` and was surely a security's when its capture arrived,**
+  [as the spine tells it](spine.md#the-query). A code that is not ours, or was in doubt, has no row here and stays in
+  bronze. A security keeps its periods when its code changes, and a code that changes hands gives each holder its own.
+- **One without a period's end or a report day is left out.** A value that [could not be typed](bronze.md#a-value-that-cannot-be-typed) counts as none.
+- **Each value is the newest capture's,** also when that one has none where an older one had it.
+- **A period twice in one capture is one row,** the one with an actual number, and then with the later report day.
+- **A period that newer captures no longer hold keeps its row.** The [capture](landing.md#the-earnings-calendar) starts 30
+  days back, so every past report drops out of it. A report day to come whose `last_captured_at` is older than the newest
+  calendar was withdrawn, or its period's end was changed, and may not be true any more.
+- **The provider does not say whether a report day is confirmed or its own guess.**
+- **Every build starts from nothing,** from every capture in bronze.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `one_row_for_each_security_and_period` | No security has two rows for a period |
+| `report_security_id_is_there` | The ID is there and is not 0 |
+| `no_report_day_is_before_1970` | There is a report day, after 1 January 1970 |
+| `report_first_captured_at_is_there`, `report_day_since_is_there`, `last_captured_at_is_there` | No moment is empty |
+
+## `market_data.trading_days`
+
+One row for each calendar day: whether the market traded, and when it closed. The seat's and the engine's users may read
+it. It is built from the newest capture of the [exchange details](landing.md#the-exchange-details), which is the calendar
+of the US exchanges as EODHD has it. Why it is like this is in decision
+[72](decisions/072-the-calendar-is-one-table-of-days.md).
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `date` | `Date` | The day |
+| `is_session` | `Nullable(Bool)` | The market trades: a weekday that is no holiday. **Null when the capture has nothing of the day's year** |
+| `holiday` | `String` | The name of the holiday that closes a weekday. Empty otherwise, also on a weekend |
+| `early_close` | `Bool` | The session closes before 16:00 |
+| `close_known` | `Nullable(Bool)` | `closes_at` is the provider's word. **False: 16:00 is assumed, and the day may have closed early.** Null when it is no session |
+| `closes_at` | `Nullable(DateTime('UTC'))` | When the session closes. Null when it is no session |
+| `calendar_arrived_at` | `DateTime64(6, 'UTC')` | When the capture arrived that the calendar is from |
+
+**Counting sessions.** The sessions after one day up to and with another, and the third session after a day:
+
+```sql
+SELECT countIf(is_session) FROM market_data.trading_days WHERE date > '2027-01-14' AND date <= '2027-01-20';
+
+SELECT date FROM market_data.trading_days WHERE date > '2027-01-14' AND is_session ORDER BY date LIMIT 1 OFFSET 2;
+```
+
+Both step over a null `is_session` without a word. A null fails the build, so read the table only after a good one.
+
+### Which days are in it
+
+- **From 3 January 2005,** the first session of 2005, **to 31 December of the last year that the capture has.** A year is
+  there with at least 7 holidays on weekdays: the US exchanges close for 8 or more. Years after the last such one are left
+  out, and one before it that has fewer is in the table with a null `is_session`.
+- **A row of the capture on a weekend changes nothing.** The provider has a second row for the day observed.
+- **Every row on a weekday closes the market,** whatever its `Type`. Only `official` was seen.
+- **Every build starts from nothing,** from the newest capture alone. A holiday that the provider adds late, such as a day of
+  mourning, turns that day at the next build.
+
+### Closes
+
+- **16:00 in New York, or the early close,** which is turned into UTC for that day. So a close in summer is an hour earlier
+  in UTC than one in winter. The provider's own UTC hours are fixed, and are not read.
+- **A year is known when the capture lists an early close in it.** On 1 January 2027 those were 2026 to 2028. Every year
+  before, and every year after, has `close_known` false.
+- **An early close is read as a time from 10:00 to 15:59,** as `13:00` or `13:00:00`. Anything else leaves `closes_at` null
+  and fails the build: its form on real answers was not looked at.
+- **A year that the provider stops listing becomes unknown again,** since only the newest capture is read. The earlier
+  captures stay in bronze.
+
+### It is no record of what was announced
+
+The table has the calendar as it stands now, for past and coming days alike. A replay of an earlier moment would know of a
+closure that was announced after it. Nothing replays yet.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `no_day_is_twice` | No day has two rows |
+| `no_year_of_the_calendar_lacks_its_holidays` | No `is_session` is null |
+| `calendar_reaches_the_year_of_its_capture` | The table has sessions in the year in which the capture was made, so an answer that was cut short shows |
+| `every_early_close_of_a_session_can_be_read` | Each session has its `closes_at` |
+| `the_newest_calendar_has_every_day_and_time_typed` | No `Date` or `EarlyClose` of the newest capture is [untyped](bronze.md#a-value-that-cannot-be-typed) |
+| `calendar_agrees_with_spy_lately` | Over the last 30 days that were captured, no session lacks a price of SPY, and no day that is no session has one |
+| `calendar_agreed_with_spy_before` | The same for all days before. **It warns and does not fail** |
+
+**The cross-check with SPY** is over the days from the first session that bronze has bars of to the last, whether the
+calendar or a capture has them. It reads `eodhd_raw.daily_prices`, and not silver, which has SPY only once the universe of
+benchmarks is loaded. **Each day that disagrees is printed** in the build's output, as in
+`2027-03-02: a session without a price of SPY`. Logfire's record has the check's name alone.
+
+- **Why the last 30 days fail the build:** a fresh disagreement means a price that did not arrive or a closure that the
+  calendar lacks, and somebody has to look. A warning reaches nobody.
+- **Why the older ones only warn:** nobody can put an old one right, and a build that failed for good on it would hide the
+  fresh ones.
+- **A failed check does not take the table back:** as for every model, [it is already in place](dbt.md#what-a-reader-sees-during-a-build).
+- **On real data it has not run yet** ([data quality](data-quality.md#not-checked-yet)).
+

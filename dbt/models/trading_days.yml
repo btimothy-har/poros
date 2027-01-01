@@ -1,0 +1,37 @@
+models:
+  - name: trading_days
+    description: >
+      One row for each calendar day from the first session of 2005 to the end of the last year that the
+      newest capture of the exchange details has: whether it is a session, and when it closes. It is the
+      calendar as the provider has it at that capture, and no record of what was announced by an earlier
+      day. references/silver.md says more.
+    data_tests:
+      - unique:
+          name: no_day_is_twice
+          arguments:
+            column_name: date
+      - holds:
+          name: no_year_of_the_calendar_lacks_its_holidays
+          arguments:
+            condition: "is_session IS NOT NULL"
+      - holds:
+          name: every_early_close_of_a_session_can_be_read
+          arguments:
+            condition: "not ifNull(is_session, 0) or closes_at IS NOT NULL"
+    columns:
+      - name: date
+        description: The day.
+      - name: is_session
+        description: The market trades. Null when the capture has nothing of the day's year.
+      - name: holiday
+        description: The name of the holiday that closes a weekday. Empty otherwise.
+      - name: early_close
+        description: The session closes early.
+      - name: close_known
+        description: >
+          The capture lists early closes for the day's year, so closes_at is the provider's word. False
+          means that 16:00 is assumed, and the day may have closed early. Null when it is no session.
+      - name: closes_at
+        description: When the session closes, in UTC. Null when it is no session.
+      - name: calendar_arrived_at
+        description: When the capture arrived that the calendar is from.

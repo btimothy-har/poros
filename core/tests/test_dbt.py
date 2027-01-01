@@ -27,6 +27,8 @@ from poros.warehouse.universe.copying import copy
 from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
 from tests.test_identity_command import land_mapping
+from tests.test_load_earnings import landed as landed_calendar
+from tests.test_load_earnings import report as calendar_row
 from tests.test_load_news import article, landed
 
 PROJECT = Path(__file__).parents[2] / "dbt"
@@ -326,32 +328,50 @@ def news_built(archive: Path, folder: Path, *captures: tuple[datetime, list[Any]
     build(folder)
 
 
-def news(client: Client, columns: str = "security_id, title, tied_by") -> list[tuple[Any, ...]]:
-    query = f"SELECT {columns} FROM {MARKET_DATA}.news ORDER BY security_id, title"
+def news(client: Client, columns: str = "title, security_ids") -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.news ORDER BY title"
     return [tuple(row) for row in client.query(query).result_rows]
 
 
-def test_an_article_has_one_row_for_each_admitted_security_that_it_names(
+def test_an_article_is_one_row_with_the_ids_of_those_it_names_and_none_is_left_out(
     newsroom: Client, archive: Path, tmp_path: Path
 ) -> None:
-    both = article("Both", date=SINCE, symbols=["AAA.US", "BBB.US", "AAA.US", "ZZZ.US"])
-    nobody = article("Nobody", date=SINCE, symbols=["ZZZ.US", "AAA.LSE", "AAA"])
+    both = article("Both", date=SINCE, symbols=["BBB.US", "AAA.US", "BBB.US", "ZZZ.US"])
+    elsewhere = article("Elsewhere", date=SINCE, symbols=["AAA.LSE", "AAA"])
     silent = article("Silent", date=SINCE, symbols=[])
     undated = article("Undated", date=None)
-    news_built(archive, tmp_path, (FETCHED, [both, nobody, silent, undated]))
-    assert news(newsroom) == [
-        (1, "Both", "code_at_publication"),
-        (2, "Both", "code_at_publication"),
-    ]
+    news_built(archive, tmp_path, (FETCHED, [both, elsewhere, silent, undated]))
+    assert news(newsroom) == [("Both", [1, 2]), ("Elsewhere", []), ("Silent", [])]
     columns = "published_at, first_captured_at, content, link, symbols, sentiment_polarity"
     assert news(newsroom, columns)[0] == (
         datetime(2027, 1, 4, 12, 0),  # noqa: DTZ001
         FETCHED.replace(tzinfo=None, microsecond=500000),
         "The invented text of Both.",
         "https://example.invalid/Both",
-        ["AAA.US", "BBB.US", "AAA.US", "ZZZ.US"],
+        ["BBB.US", "AAA.US", "BBB.US", "ZZZ.US"],
         Decimal("0.25"),
     )
+    assert [
+        row[0]
+        for row in newsroom.query(
+            "SELECT name FROM system.columns"
+            f" WHERE database = '{MARKET_DATA}' AND table = 'news' ORDER BY position"
+        ).result_rows
+    ] == [
+        "article_id",
+        "published_at",
+        "first_captured_at",
+        "title",
+        "content",
+        "link",
+        "symbols",
+        "security_ids",
+        "tags",
+        "sentiment_polarity",
+        "sentiment_neg",
+        "sentiment_neu",
+        "sentiment_pos",
+    ]
 
 
 def test_an_article_that_two_captures_hold_is_there_once_as_the_first_had_it(
@@ -368,9 +388,10 @@ def test_an_article_that_two_captures_hold_is_there_once_as_the_first_had_it(
         (FETCHED + timedelta(days=1), [later, unlinked]),
         (FETCHED, [first, unlinked]),
     )
-    assert news(newsroom, "security_id, title, first_captured_at") == [
-        (1, "First words", FETCHED.replace(tzinfo=None, microsecond=500000)),
-        (1, "Unlinked", FETCHED.replace(tzinfo=None, microsecond=500000)),
+    had = FETCHED.replace(tzinfo=None, microsecond=500000)
+    assert news(newsroom, "title, security_ids, first_captured_at") == [
+        ("First words", [1], had),
+        ("Unlinked", [1], had),
     ]
 
 
@@ -387,7 +408,7 @@ def test_an_article_naming_a_code_that_changed_hands_goes_to_its_holder_of_that_
         for title, day in published.items()
     ]
     news_built(archive, tmp_path, (FETCHED + timedelta(days=5), named))
-    assert news(newsroom, "security_id, title") == [(3, "Before"), (4, "After")]
+    assert news(newsroom) == [("After", [4]), ("Before", [3]), ("Between", [])]
 
 
 def test_an_older_article_needs_a_bar_by_its_day_and_a_code_that_no_change_names(
@@ -413,10 +434,13 @@ def test_an_older_article_needs_a_bar_by_its_day_and_a_code_that_no_change_names
     june = article("CCC in June", date="2026-06-01T15:00:00+00:00", symbols=["CCC.US"])
     news_built(archive, tmp_path, (FETCHED, [*named, june, article("Now", date=SINCE)]))
     assert news(newsroom) == [
-        (1, "AAA", "earlier_than_register"),
-        (1, "Now", "code_at_publication"),
-        (3, "CCC in June", "earlier_than_register"),
-        (6, "FFF", "earlier_than_register"),
+        ("AAA", [1]),
+        ("CCC", []),
+        ("CCC in June", [3]),
+        ("DDD", []),
+        ("EEE", []),
+        ("FFF", [6]),
+        ("Now", [1]),
     ]
 
 
@@ -427,24 +451,44 @@ def test_without_any_symbol_change_no_older_article_is_tied(
     news_built(
         archive, tmp_path, (FETCHED, [article("Old", date=MARCH), article("New", date=SINCE)])
     )
-    assert news(newsroom, "title") == [("New",)]
+    assert news(newsroom) == [("New", [1]), ("Old", [])]
 
 
-def test_the_news_is_sorted_by_security_and_moment_of_publication(
+def test_a_search_finds_a_word_in_a_title_or_a_text_in_any_case_within_the_days(
+    newsroom: Client, archive: Path, tmp_path: Path
+) -> None:
+    sent = [
+        article("A Zebra title", date=SINCE),
+        article("In the text", date=SINCE, content="An invented ZEBRA crosses."),
+        article("Nothing", date=SINCE),
+        article("zebra before", date="2027-01-01T12:00:00+00:00"),
+        article("zebra after", date="2027-01-08T00:00:00+00:00"),
+    ]
+    news_built(archive, tmp_path, (FETCHED + timedelta(days=7), sent))
+    found = newsroom.query(
+        f"SELECT title FROM {MARKET_DATA}.news"
+        " WHERE published_at >= '2027-01-04' AND published_at < '2027-01-08'"
+        " AND (title ILIKE '%zebra%' OR content ILIKE '%zebra%') ORDER BY title"
+    )
+    assert [row[0] for row in found.result_rows] == ["A Zebra title", "In the text"]
+
+
+def test_the_news_is_sorted_by_moment_of_publication(
     newsroom: Client, archive: Path, tmp_path: Path
 ) -> None:
     news_built(archive, tmp_path, (FETCHED, [article("One", date=SINCE)]))
     keys = newsroom.query(
         f"SELECT sorting_key FROM system.tables WHERE database = '{MARKET_DATA}' AND name = 'news'"
     )
-    assert keys.result_rows == [("security_id, published_at",)]
+    assert keys.result_rows == [("published_at, article_id",)]
 
 
 @pytest.mark.parametrize(
     ("bad", "check"),
     [
-        pytest.param("0 AS security_id", "news_security_id_is_there", id="no ID"),
-        pytest.param("security_id", "no_article_is_twice_for_a_security", id="twice"),
+        pytest.param("security_ids", "no_article_is_twice", id="twice"),
+        pytest.param("[0] AS security_ids", "no_security_id_is_zero", id="no ID"),
+        pytest.param("[1, 1] AS security_ids", "no_security_id_is_twice_in_a_row", id="ID twice"),
         # What a null becomes in a column that takes none.
         pytest.param(
             "toDateTime64(0, 6, 'UTC') AS published_at", "published_at_is_there", id="published"
@@ -461,9 +505,150 @@ def test_the_checks_of_the_news_fail_on_their_bad_row(
 ) -> None:
     news_built(archive, tmp_path, (FETCHED, [article("One", date=SINCE)]))
     # The model's own query cannot make such a row, so one is put into the table that it made.
-    changed = bad if " AS " not in bad else f"* REPLACE ({bad})"
-    query = "*" if bad == "security_id" else changed
+    query = f"* REPLACE ({bad})" if " AS " in bad else "*"
     newsroom.command(f"INSERT INTO {MARKET_DATA}.news SELECT {query} FROM {MARKET_DATA}.news")
+    run = dbt("test", tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
+# When each capture of the calendar arrives, as `landed_calendar` has it.
+MONDAYS, TUESDAYS = (datetime(2027, 1, day, 13) for day in (4, 5))  # noqa: DTZ001
+# HAND was security 2 until this moment, between the two captures, and is security 3 from then on.
+HANDED = datetime(2027, 1, 5, tzinfo=UTC)
+REPORTS = "security_id, period_end, report_date, actual, first_captured_at, report_day_since"
+
+
+@pytest.fixture
+def diary(clickhouse: Client) -> Client:
+    """AAA is security 1, a member of the universe, and HAND changes hands."""
+    create_tables(clickhouse)
+    codes = [
+        ("AAA", 1, LONG_AGO, FOREVER),
+        ("HAND", 2, LONG_AGO, HANDED),
+        ("HAND", 3, HANDED, FOREVER),
+    ]
+    clickhouse.insert(f"{REFERENCE}.security_codes", codes)
+    member = ("sp-500", 1, date(2015, 1, 1), date(2200, 1, 1))
+    clickhouse.insert(f"{REFERENCE}.universe_members", [member])
+    return clickhouse
+
+
+def reports_built(
+    archive: Path, folder: Path, *captures: tuple[date, list[dict[str, Any]]]
+) -> None:
+    """Land each day's calendar, load them all, and build the model."""
+    for day, rows in captures:
+        landed_calendar(archive, day, *rows)
+    call_command("load", "earnings-calendar")
+    build(folder)
+
+
+def reports(client: Client, columns: str = REPORTS) -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.earnings_reports ORDER BY security_id, period_end"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
+def test_a_report_day_that_moves_says_since_when_it_has_been_the_present_one(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    september = calendar_row(date="2026-09-30", report_date="2026-11-05")
+    reports_built(
+        archive,
+        tmp_path,
+        (MONDAY, [calendar_row(), september]),
+        (TUESDAY, [calendar_row(report_date="2027-02-17"), september]),
+        (WEDNESDAY, [calendar_row(report_date="2027-02-17", estimate=None)]),
+    )
+    columns = f"{REPORTS}, estimate, last_captured_at, universes"
+    wednesdays = datetime(2027, 1, 6, 13)  # noqa: DTZ001
+    assert reports(diary, columns) == [
+        # Wednesday's calendar no longer holds the older period, which keeps what it had.
+        (1, date(2026, 9, 30), date(2026, 11, 5), None, MONDAYS, MONDAYS, Decimal("1.25"))
+        + (TUESDAYS, ["sp-500"]),
+        # The newest capture has no estimate, and the older one's is not kept.
+        (1, date(2026, 12, 31), date(2027, 2, 17), None, MONDAYS, TUESDAYS, None)
+        + (wednesdays, ["sp-500"]),
+    ]
+
+
+def test_an_actual_that_arrives_after_the_report_is_taken_and_moves_no_day(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    reports_built(
+        archive,
+        tmp_path,
+        (MONDAY, [calendar_row()]),
+        (TUESDAY, [calendar_row(actual=1.5, estimate=1.25)]),
+    )
+    assert reports(diary, f"{REPORTS}, estimate") == [
+        (1, date(2026, 12, 31), date(2027, 2, 10), Decimal("1.5"), MONDAYS, MONDAYS)
+        + (Decimal("1.25"),)
+    ]
+
+
+def test_a_row_without_estimate_and_time_of_day_is_there_and_a_code_that_is_not_ours_is_not(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    bare = calendar_row(before_after_market=None, estimate=None)
+    others = [calendar_row("ZZZ.US"), calendar_row("AAA.LSE"), calendar_row("AAA")]
+    reports_built(archive, tmp_path, (MONDAY, [bare, *others]))
+    assert reports(diary, "security_id, before_after_market, estimate, currency") == [
+        (1, None, None, "USD")
+    ]
+
+
+def test_a_code_that_changed_hands_goes_to_its_holder_when_the_capture_arrived(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    theirs = calendar_row("HAND.US", report_date="2027-03-01")
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row("HAND.US")]), (TUESDAY, [theirs]))
+    assert reports(diary, f"{REPORTS}, universes") == [
+        (2, date(2026, 12, 31), date(2027, 2, 10), None, MONDAYS, MONDAYS, []),
+        (3, date(2026, 12, 31), date(2027, 3, 1), None, TUESDAYS, TUESDAYS, []),
+    ]
+
+
+def test_a_period_twice_in_one_capture_is_one_row_with_the_one_that_has_an_actual(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row(), calendar_row(actual=2)]))
+    assert reports(diary, "security_id, actual") == [(1, Decimal(2))]
+
+
+@pytest.mark.parametrize(
+    ("bad", "check"),
+    [
+        pytest.param("security_id", "one_row_for_each_security_and_period", id="twice"),
+        pytest.param("0 AS security_id", "report_security_id_is_there", id="no ID"),
+        pytest.param(
+            "toDate('1970-01-01') AS report_date", "no_report_day_is_before_1970", id="day"
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS first_captured_at",
+            "report_first_captured_at_is_there",
+            id="first",
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS report_day_since",
+            "report_day_since_is_there",
+            id="since",
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS last_captured_at",
+            "last_captured_at_is_there",
+            id="last",
+        ),
+    ],
+)
+def test_the_checks_of_the_reports_fail_on_their_bad_row(
+    diary: Client, archive: Path, tmp_path: Path, bad: str, check: str
+) -> None:
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row()]))
+    # The model's own query cannot make such a row, so one is put into the table that it made.
+    table = f"{MARKET_DATA}.earnings_reports"
+    query = f"* REPLACE ({bad})" if " AS " in bad else "*"
+    diary.command(f"INSERT INTO {table} SELECT {query} FROM {table}")
     run = dbt("test", tmp_path)
     assert run.returncode == 1, run.stdout + run.stderr
     assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
@@ -575,7 +760,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 3,
+        "models": 5,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

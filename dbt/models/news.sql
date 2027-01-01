@@ -1,15 +1,16 @@
--- One row for each article and admitted security that it names. An article is its link, and the
--- first capture that held it wins, so a row says what was had at `first_captured_at`.
+-- One row for each article that can be placed in time, with our IDs for the companies that it names.
+-- An article is its link, and the first capture that held it wins, so a row says what was had at
+-- `first_captured_at`.
 --
--- The ties are made from narrow columns, and the long texts are joined on last. The few rows of
--- ties are the side of that join that is held in memory, and the year of texts streams past them.
+-- The IDs are made from narrow columns, and the long texts are joined on last. The narrow rows are
+-- the side of that join that is held in memory, and the year of texts streams past them.
 {{ config(
     materialized='table',
-    order_by='(security_id, published_at)',
+    order_by='(published_at, article_id)',
     settings={'default_compression_codec': "'ZSTD(3)'"},
 ) }}
 
-{%- set article %}sipHash64(if(ifNull(link, '') = '', concat(toString(date), ifNull(title, ''), ifNull(content, '')), ifNull(link, ''))){% endset %}
+{%- set article %}sipHash64(if(ifNull(link, '') = '', concat(toString(assumeNotNull(date)), ifNull(title, ''), ifNull(content, '')), ifNull(link, ''))){% endset %}
 {#- Which capture, and of two rows of one capture with one link, which of them. #}
 {%- set version %}(arrived_at, session, sipHash64(toString(date), ifNull(title, ''), ifNull(content, ''), toString(symbols))){% endset %}
 
@@ -30,7 +31,6 @@ WITH first AS (
 named AS (
     SELECT
         article_id,
-        version,
         published,
         arrayJoin(arrayDistinct(arrayMap(
             symbol -> substring(symbol, 1, length(symbol) - 3),
@@ -53,7 +53,6 @@ holder AS (
 older AS (
     SELECT
         named.article_id AS article_id,
-        named.version AS version,
         named.code AS code,
         holder.security_id AS security_id,
         toDate(named.published, 'America/New_York') AS day
@@ -80,36 +79,40 @@ changed AS (
     FROM {{ source('eodhd_raw', 'symbol_changes') }}
 ),
 
+-- Every matched pair of an article and a security.
 ties AS (
-    SELECT article_id, any(version) AS version, security_id, min(tied_by) AS tied_by
-    FROM (
-        -- The code at the article's own moment.
-        SELECT
-            named.article_id AS article_id,
-            named.version AS version,
-            code.security_id AS security_id,
-            'code_at_publication' AS tied_by
-        FROM named
-        JOIN {{ source('reference', 'security_codes') }} AS code
-            ON code.code = named.code
-            AND code.arrived_since <= named.published AND named.published < code.arrived_until
+    -- The code at the article's own moment.
+    SELECT named.article_id AS article_id, code.security_id AS security_id
+    FROM named
+    JOIN {{ source('reference', 'security_codes') }} AS code
+        ON code.code = named.code
+        AND code.arrived_since <= named.published AND named.published < code.arrived_until
 
-        UNION ALL
+    UNION ALL
 
-        -- Before the register knew the code: its first holder, if that security had a bar under it
-        -- by then and no symbol change names it. With no symbol change at all there is no guard.
-        SELECT older.article_id, older.version, older.security_id, 'earlier_than_register' AS tied_by
-        FROM older
-        JOIN first_bar ON first_bar.code = older.code AND first_bar.security_id = older.security_id
-        WHERE first_bar.day <= older.day
-            AND older.code NOT IN (SELECT code FROM changed)
-            AND (SELECT count() FROM changed) > 0
-    )
-    -- `code_at_publication` sorts first, so it wins when two codes of an article mean one security.
-    GROUP BY article_id, security_id
+    -- Before the register knew the code: its first holder, if that security had a bar under it by
+    -- then and no symbol change names it. With no symbol change at all there is no guard.
+    SELECT older.article_id, older.security_id
+    FROM older
+    JOIN first_bar ON first_bar.code = older.code AND first_bar.security_id = older.security_id
+    WHERE first_bar.day <= older.day
+        AND older.code NOT IN (SELECT code FROM changed)
+        AND (SELECT count() FROM changed) > 0
 ),
 
--- The rows of bronze that a tie can be about, with which article and capture each is.
+-- One narrow row for each article: which capture's text it takes, and its IDs, of which there may
+-- be none. Two codes of an article can mean one security, which is there once.
+articles AS (
+    SELECT first.article_id AS article_id, first.version AS version, ids.security_ids AS security_ids
+    FROM first
+    LEFT JOIN (
+        SELECT article_id, arraySort(groupUniqArray(security_id)) AS security_ids
+        FROM ties
+        GROUP BY article_id
+    ) AS ids ON ids.article_id = first.article_id
+),
+
+-- The rows of bronze, with which article and capture each is.
 texts AS (
     SELECT
         {{ article }} AS article_id,
@@ -127,24 +130,23 @@ texts AS (
 )
 
 SELECT
-    ties.security_id AS security_id,
+    articles.article_id AS article_id,
     texts.published_at AS published_at,
     texts.arrived_at AS first_captured_at,
-    ties.tied_by AS tied_by,
-    ties.article_id AS article_id,
     texts.title AS title,
     texts.content AS content,
     texts.link AS link,
     texts.symbols AS symbols,
+    articles.security_ids AS security_ids,
     texts.tags AS tags,
     {%- for score in ['polarity', 'neg', 'neu', 'pos'] %}
     if(mapContains(texts.sentiment, '{{ score }}'), texts.sentiment['{{ score }}'], NULL) AS sentiment_{{ score }}{{ ',' if not loop.last }}
     {%- endfor %}
 FROM texts
-JOIN ties ON ties.article_id = texts.article_id AND ties.version = texts.version
+JOIN articles ON articles.article_id = texts.article_id AND articles.version = texts.version
 -- Two rows of one capture that say the same are one.
-LIMIT 1 BY ties.security_id, ties.article_id
--- Left to itself ClickHouse may hold the texts and not the ties. The smaller blocks and the few
--- threads keep the texts that are in memory at once to a little.
+LIMIT 1 BY articles.article_id
+-- Left to itself ClickHouse may hold the texts and not the narrow rows. The smaller blocks and the
+-- few threads keep the texts that are in memory at once to a little.
 SETTINGS query_plan_join_swap_table = 'false', query_plan_optimize_join_order_limit = 0,
     max_threads = 4, max_block_size = 8192, min_insert_block_size_bytes = 67108864

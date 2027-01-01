@@ -6,7 +6,7 @@
 | --- | --- |
 | Engine | What Poros as a whole is to be: it trades and invests on its own, on paper. In stage 2 and on the pages about the joint, the Rust program `poros-trade`, which executes |
 | Stage | One of the [three steps](../docs/roadmap.md#the-three-stages) in which the engine is built |
-| Session | One day on which the US market trades. The loop runs once for each |
+| Session | One day on which the US market trades. The loop runs once for each. [`market_data.trading_days`](silver.md#market_datatrading_days) says which days are |
 | Loop | What happens for one session, from capture to the scorecard: [architecture](architecture.md#the-loop) |
 | Conversation | What the agent remembers across its turns. Claude Code calls it a session |
 | Seat | A decision-making role in the loop whose decisions can be scored on their own: Regime, Trader, Position manager and Researcher |

@@ -15,17 +15,29 @@ from django.core.management.base import BaseCommand, CommandError
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, captures
 from poros.warehouse.management.records import clickhouse_failed, configure_logfire, recorded
-from poros.warehouse.raw import bars, dividends, news, splits, symbol_changes, symbols
+from poros.warehouse.raw import (
+    bars,
+    dividends,
+    earnings_calendar,
+    exchange_details,
+    news,
+    splits,
+    symbol_changes,
+    symbols,
+)
 from poros.warehouse.raw.loading import Table, UnloadableError
 from poros.warehouse.raw.tables import EODHD_RAW, create_tables, move_old_tables
 
+# The tables of each dataset. Most answers go into one.
 _TABLES = {
-    "bars": bars.TABLE,
-    "splits": splits.TABLE,
-    "dividends": dividends.TABLE,
-    "symbols": symbols.TABLE,
-    "symbol-changes": symbol_changes.TABLE,
-    "news": news.TABLE,
+    "bars": (bars.TABLE,),
+    "splits": (splits.TABLE,),
+    "dividends": (dividends.TABLE,),
+    "symbols": (symbols.TABLE,),
+    "symbol-changes": (symbol_changes.TABLE,),
+    "news": (news.TABLE,),
+    "earnings-calendar": (earnings_calendar.TABLE,),
+    "exchange-details": (exchange_details.HOLIDAYS, exchange_details.EARLY_CLOSES),
 }
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 
@@ -74,8 +86,7 @@ class Command(BaseCommand):
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
                 move_old_tables(client)
-                for name in names:
-                    table = _TABLES[name]
+                for name, table in [(which, t) for which in names for t in _TABLES[which]]:
                     held = table.rows_held(client)
                     landed = {
                         (capture.session, capture.arrived_at): capture
@@ -114,26 +125,32 @@ class Command(BaseCommand):
     def _load_missing(self, name: str, run: dict[str, Any]) -> list[str]:
         """Return what went wrong, in words that are safe to send: no address, and nothing that
         the provider or ClickHouse said."""
-        table = _TABLES[name]
+        tables = _TABLES[name]
         landed = captures(settings.ARCHIVE_DIR, DATASETS[name])
         failures = []
         refused = []
         try:
             with clickhouse_connect.get_client(**settings.CLICKHOUSE) as client:
                 create_tables(client)
-                held = table.held(client)
+                held = [(table, table.held(client)) for table in tables]
                 missing = [
-                    capture
+                    (capture, lacking)
                     for capture in landed
-                    if (capture.session, capture.arrived_at) not in held
+                    if (
+                        lacking := [
+                            table
+                            for table, keys in held
+                            if (capture.session, capture.arrived_at) not in keys
+                        ]
+                    )
                 ]
-                for capture in missing:
+                for capture, lacking in missing:
                     try:
-                        count, untyped = _load(client, table, capture)
+                        count, untyped = _load(client, lacking, capture)
                     except UnloadableError as error:
                         # Of many pages there is no file at `response`: the bad page is named,
                         # or the manifest when no one page is at fault.
-                        whole = capture.manifest if table.paged else capture.response
+                        whole = capture.manifest if tables[0].paged else capture.response
                         file = error.file or whole
                         refused.append((capture, file))
                         self.stderr.write(f"{file}: {error}")
@@ -179,10 +196,12 @@ def _only_load(archive_dir: Path) -> Iterator[None]:
         os.close(folder)
 
 
-def _load(client: Client, table: Table, capture: Capture) -> tuple[int, int]:
-    """Return how many rows it had, and how many of their values were not typed. The rows are let
-    go of here, before the next capture is read."""
-    rows = table.read(capture)
-    if rows:
-        table.insert(client, rows)
-    return len(rows), table.untyped_in(rows)
+def _load(client: Client, tables: list[Table], capture: Capture) -> tuple[int, int]:
+    """Return how many rows it had for these tables, and how many of their values were not typed.
+    All are read before any goes in, so that a capture that one table refuses is in none. The rows
+    are let go of here, before the next capture is read."""
+    read = [(table, table.read(capture)) for table in tables]
+    for table, rows in read:
+        if rows:
+            table.insert(client, rows)
+    return sum(len(rows) for _, rows in read), sum(table.untyped_in(rows) for table, rows in read)

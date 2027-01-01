@@ -1,18 +1,22 @@
 models:
   - name: news
     description: >
-      One row for each article and admitted security that it names: its two moments, its text, and
-      how it was tied to the security. An article that names nobody we know has no row. No replay
+      One row for each article that can be placed in time: its two moments, its text, the provider's
+      codes that it names, and our IDs for those that could be matched, which can be none. No replay
       may read it without filtering on first_captured_at. references/silver.md says more.
     data_tests:
       - unique:
-          name: no_article_is_twice_for_a_security
+          name: no_article_is_twice
           arguments:
-            column_name: "(security_id, article_id)"
+            column_name: article_id
       - holds:
-          name: news_security_id_is_there
+          name: no_security_id_is_zero
           arguments:
-            condition: "security_id > 0"
+            condition: "not has(security_ids, 0)"
+      - holds:
+          name: no_security_id_is_twice_in_a_row
+          arguments:
+            condition: "length(security_ids) = length(arrayDistinct(security_ids))"
       # A null that is inserted into such a column becomes the first moment of 1970.
       - holds:
           name: published_at_is_there
@@ -23,24 +27,22 @@ models:
           arguments:
             condition: "ifNull(toUnixTimestamp64Micro(first_captured_at), 0) > 0"
     columns:
-      - name: security_id
-        description: Poros's own number for the security, which never changes hands.
+      - name: article_id
+        description: A hash of the article's link.
       - name: published_at
         description: When the provider says it was published, in UTC.
       - name: first_captured_at
         description: When the first capture that held it arrived. Nothing of the row was had before.
-      - name: tied_by
-        description: >
-          code_at_publication, by the code at the article's own moment, or earlier_than_register,
-          which can put an article on the wrong company.
-      - name: article_id
-        description: The same for one article on each of its securities. A hash of its link.
       - name: title
       - name: content
         description: The full text.
       - name: link
       - name: symbols
         description: The provider's codes that the article names, with their exchange.
+      - name: security_ids
+        description: >
+          Poros's own numbers for the securities among them that could be matched. It can be empty,
+          and an ID can be the wrong company's for an article from before the register knew the code.
       - name: tags
       - name: sentiment_polarity
         description: The provider's own, like the three after it. Null where it gave none.
