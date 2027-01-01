@@ -79,11 +79,10 @@ class Command(BaseCommand):
     def _differs(self, client: Client, security_id: int) -> bool:
         sent = series(_fetched(security_id))
         prices = _prices(client, security_id)
-        by = scale(prices, sent)
-        prices, answers = settle(prices, sent, by)
+        prices, answers = settle(prices, sent)
         for answer in answers:
             self._tell(client, security_id, answer)
-        both, difference = compare(prices, sent, by)
+        both, difference = compare(prices, sent, scale(prices, sent))
         if difference is None:
             self.stdout.write(f"security {security_id}: agrees on {both} days")
             return False

@@ -1,5 +1,6 @@
 """`poros adjusted`: our adjusted close, as dbt built it, against an invented series."""
 
+import contextlib
 import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
@@ -216,10 +217,57 @@ def test_an_event_that_the_providers_own_series_lacks_is_reported_and_not_settle
         call_command("adjusted", since=MONDAY)
     printed = capsys.readouterr().out
     assert (
-        f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series does not have"
-        " it, so a person has to decide" in printed
+        f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series does not"
+        " change by it, so a person has to decide" in printed
     )
     assert f"differs on 1 of 4 days, from {MONDAY} to {MONDAY}, by 10.0000%" in printed
+    assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
+
+
+@pytest.mark.parametrize(("fetched", "held"), [(100, 0), (90, 2)])
+def test_an_event_is_settled_where_every_price_of_ours_is_in_doubt(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    fetched: int,
+    held: int,
+) -> None:
+    """As of a security that left the universe before the ex-day. No price of ours can then be the
+    footing, because each rests on the guess."""
+    for day in (OLDER, HISTORY):
+        bar = ("AAA", 100, 100, 100, 100, fetched, 0)
+        add_bars(members, day, bar, arrived=MORNING)
+    add_dividend(members, TUESDAY, "10")
+    build(tmp_path)
+    serve(provider, AAA={OLDER: (100, 90), HISTORY: (100, 90), TUESDAY: (90, 90)})
+    call_command("adjusted", since=MONDAY)
+    assert f"settled for 2 days that were fetched soon after: {held} " in capsys.readouterr().out
+    build(tmp_path)
+    assert prices(members, "adjusted_close, adjusted_from") == [(90, "provider")] * 2
+
+
+@pytest.mark.parametrize("monday", [90, 81])
+def test_an_event_on_whose_day_the_series_has_no_price_is_not_settled(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monday: int,
+) -> None:
+    """The series takes up one dividend of a tenth or both until Thursday, and cannot say which."""
+    add_bars(members, HISTORY, ("AAA", 100, 100, 100, 100, 100, 0), arrived=MORNING)
+    closes(members, (MONDAY, 100), (THURSDAY, 80))
+    add_dividend(members, TUESDAY, "10")
+    add_dividend(members, WEDNESDAY, "10")
+    build(tmp_path)
+    serve(provider, AAA={HISTORY: (100, monday), MONDAY: (100, monday), THURSDAY: (80, 80)})
+    with contextlib.suppress(CommandError):
+        call_command("adjusted", since=MONDAY)
+    assert (
+        f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series has no price"
+        in capsys.readouterr().out
+    )
     assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
 
 

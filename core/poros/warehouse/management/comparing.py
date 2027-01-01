@@ -15,7 +15,9 @@ from decimal import Decimal
 from itertools import combinations
 from math import prod
 from typing import Any
+from zoneinfo import ZoneInfo
 
+NEW_YORK = ZoneInfo("America/New_York")
 # The provider writes four decimals, so each of its numbers is off by this much at most.
 _ROUNDED = Decimal("0.00005")
 # And it may have rounded on the way there too.
@@ -45,6 +47,10 @@ class Price:
     from_close: bool
     arrived_at: datetime
     recent: Mapping[Event, bool]  # Whether `adjusted` takes the provider's value to hold each.
+
+    @property
+    def fetched_on(self) -> date:
+        return self.arrived_at.astimezone(NEW_YORK).date()
 
     @property
     def added(self) -> Decimal:
@@ -124,16 +130,15 @@ def _sent(row: Any) -> Sent | None:
 
 
 def scale(prices: Sequence[Price], sent: Mapping[date, Sent]) -> Scale:
-    """`prices` are in the order of their days, here and below."""
-    both = [price for price in prices if price.day in sent and price.adjusted > 0]
+    """`prices` are in the order of their days, here and below. One that is in doubt is no footing:
+    what it was guessed to hold would then look right."""
+    both = [p for p in prices if p.day in sent and p.adjusted > 0 and not p.recent]
     if not both:
-        raise SeriesError("the answer has none of our days")
+        raise SeriesError("the answer has none of our days that are not in doubt")
     return Scale(both[-1].adjusted / both[-1].close, sent[both[-1].day])
 
 
-def settle(
-    prices: Sequence[Price], sent: Mapping[date, Sent], by: Scale
-) -> tuple[list[Price], list[Answer]]:
+def settle(prices: Sequence[Price], sent: Mapping[date, Sent]) -> tuple[list[Price], list[Answer]]:
     """Find out which old prices held the events of the days before they were fetched.
 
     Returns our prices as they are with that, and an answer for each such event. Which of them a
@@ -144,14 +149,14 @@ def settle(
         key=lambda price: price.arrived_at,
     )
     events = sorted({event for price in doubtful for event in price.recent}, key=lambda e: e.day)
-    answers = {event: _answer(event, doubtful, events, sent, by) for event in events}
+    answers = {event: _answer(event, doubtful, events, sent) for event in events}
     settled = {price.day: price for price in prices}
     for price in doubtful:
         since = {event: answers[event].held_since for event in price.recent}
         lacks = [event for event, held in since.items() if held and price.arrived_at < held]
         if None not in since.values():
             adjusted = (price.provider or 0) * _later(price) * _product(lacks)
-            settled[price.day] = replace(price, adjusted=adjusted)
+            settled[price.day] = replace(price, adjusted=adjusted, recent={})
     return list(settled.values()), list(answers.values())
 
 
@@ -164,15 +169,23 @@ def _later(price: Price) -> Decimal:
     return price.added / _product(event for event, held in price.recent.items() if not held)
 
 
-def _lacking(price: Price, sent: Sent, by: Scale) -> list[Sequence[Event]]:
-    """Every choice of the recent events without which the price is the provider's own today."""
-    later = _later(price)
-    choices = [c for size in range(len(price.recent) + 1) for c in combinations(price.recent, size)]
-    return [
-        choice
-        for choice in choices
-        if by.fits((price.provider or 0) * (added := later * _product(choice)), added, sent)
-    ]
+def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[Sequence[Event]]:
+    """Every choice of the recent events without which the price is the provider's own today.
+
+    What came after the fetch is read from the series too, where its last day until then shows it.
+    Nothing of our own adjusted close is used, which rests on a guess.
+    """
+    provider = price.provider or Decimal(0)
+    last = sent[max(day for day in sent if day <= price.fetched_on)]
+    later = last.adjusted / last.close
+    found: list[Sequence[Event]] = []
+    for size in range(len(price.recent) + 1):
+        for choice in combinations(price.recent, size):
+            added = later * _product(choice)
+            off = 1 + added + provider * added * (1 / last.close + 1 / last.adjusted)
+            if abs(provider * added - sent[price.day].adjusted) <= _ROOM * _ROUNDED * off:
+                found.append(choice)
+    return found
 
 
 def _answer(
@@ -180,7 +193,6 @@ def _answer(
     doubtful: list[Price],
     events: list[Event],
     sent: Mapping[date, Sent],
-    by: Scale,
 ) -> Answer:
     asked = [price for price in doubtful if event in price.recent]
     answer = Answer(event.day, len(asked))
@@ -192,7 +204,7 @@ def _answer(
         # Beside an event that the series lacks, a price fits for the wrong reason.
         if price.day not in sent or any(_not_in(sent, other, events) for other in price.recent):
             continue
-        held = {event not in choice for choice in _lacking(price, sent[price.day], by)}
+        held = {event not in choice for choice in _lacking(price, sent)}
         neither += not held
         if len(held) == 1:
             shown.append((price.arrived_at, held.pop()))
@@ -216,18 +228,17 @@ def _not_in(sent: Mapping[date, Sent], event: Event, events: list[Event]) -> str
     """Why the series cannot settle the event, if it cannot. One that it never took up makes an old
     price without the event look right, so the series itself has to show it."""
     before = max((day for day in sent if day < event.day), default=None)
-    after = min((day for day in sent if day >= event.day), default=None)
-    if before is None or after is None:
-        return "the provider's own series does not have the days around it"
-    two = (sent[before], sent[after])
+    if before is None or event.day not in sent:
+        return "the provider's own series has no price on its day, or none before it"
+    two = (sent[before], sent[event.day])
     first, second = (day.adjusted / day.close for day in two)
-    # The ex-day itself can be a day without a price, and then another event can lie between too.
-    ours = _product(other for other in events if before < other.day <= after)
+    # One of a day without a price shows on the next day that has one.
+    ours = _product(other for other in events if before < other.day <= event.day)
     off = _ROOM * _ROUNDED * sum(1 / number for day in two for number in (day.close, day.adjusted))
     if abs(event.factor - 1) <= 2 * off:
         return "it is too small to be told from rounding"
     if abs(first / second - ours) > off:
-        return "the provider's own series does not have it, so a person has to decide"
+        return "the provider's own series does not change by it, so a person has to decide"
     return None
 
 
