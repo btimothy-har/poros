@@ -178,7 +178,7 @@ triggerer.
 
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), then a task `load` and last a task `load_symbols`, [the same](#the-daily-load). **It ends there.** Each model
+then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), then a task `load`, a task `load_symbols`, [the same](#the-daily-load), and last a task `load_news`, [the same](#the-daily-news). **It ends there.** Each model
 has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
 the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
 `backfill` and `engine` never start by themselves. This table is of the first two:
@@ -192,7 +192,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
-| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load`, then `poros-load-symbols` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load`, then `poros-load-symbols`, then `poros-load-news` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **These two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -302,7 +302,7 @@ holds back no price.
 
 - **`load` runs when `capture`, `observe`, `admit` and `copy` have ended with all their tries, well or not,** and `load_symbols`
   when `load` has. Neither touches what the capture landed.
-- **The run ends as failed when any of the six failed.** A seventh task, `all_ended_well`, sees to that. It does nothing,
+- **The run ends as failed when any of the seven failed.** A task `all_ended_well` sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
 - **Each load that ended well gives a signal,** also when there was nothing new to load: `load` gives `eodhd_raw.daily_prices` and
@@ -318,9 +318,23 @@ holds back no price.
 - **Don't start a load by hand around 08:00.** While it runs, the one of `daily` is [refused](bronze.md#loading) and fails.
 - **When only the scheduler's container stops, the load runs on.** Its next try is refused while it does.
 
+### The daily news
+
+The task `load_news` runs `poros load symbol-changes news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
+`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news that the loader refuses holds back
+no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news` and `eodhd_raw.symbol_changes`.
+
+- **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
+  `market_data.news` is still built, from those. `load_news` and `all_ended_well` are red, and
+  [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
+- **The first run after the deploy loads every landed day of news,** which `daily` has no time limit for. The
+  [times and sizes](dbt.md#market_datanews) were measured on a Mac. **Look at the server's free disk before that run,** since
+  the model is there twice while it is built.
+- **Until the model's first build,** the alert "No good daily run in 26 hours" finds a model without a good build.
+
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are two, `market_data.daily_prices` and `market_data.securities`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are three, `market_data.daily_prices`, `market_data.securities` and `market_data.news`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -329,7 +343,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily`'s loads give `eodhd_raw.daily_prices` and `eodhd_raw.symbols`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily` gives `eodhd_raw.daily_prices`, `eodhd_raw.symbols`, `eodhd_raw.news` and `eodhd_raw.symbol_changes`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:

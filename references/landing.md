@@ -258,7 +258,7 @@ The answer is one object with `type`, `description`, `from`, `to` and `earnings`
 
 ### Who is who
 
-What real answers held on 30 December 2026. The register of security IDs reads `symbols` and `id-mapping` ([identity](identity.md#the-commands)). Nothing reads `symbol-changes` yet. `symbols` is also [loaded into ClickHouse](bronze.md#eodhd_rawsymbols).
+What real answers held on 30 December 2026. The register of security IDs reads `symbols` and `id-mapping` ([identity](identity.md#the-commands)). `symbols` and `symbol-changes` are also [loaded into ClickHouse](bronze.md#eodhd_rawsymbols), and of the changes the [news model](silver.md#how-an-article-is-tied-to-a-security) makes use.
 
 | Dataset | Form | Fields |
 | --- | --- | --- |
@@ -268,7 +268,7 @@ What real answers held on 30 December 2026. The register of security IDs reads `
 
 ### An article
 
-Each page is a JSON list with one object for each article. Seen on 31 December 2026, in two days of December 2026. Nothing reads it yet.
+Each page is a JSON list with one object for each article. Seen on 31 December 2026, in two days of December 2026. It is [loaded into ClickHouse](bronze.md#eodhd_rawnews), and a seat reads [a model of it](silver.md#market_datanews).
 
 | Field | Holds |
 | --- | --- |
@@ -277,7 +277,7 @@ Each page is a JSON list with one object for each article. Seen on 31 December 2
 | `symbols`, `tags` | Lists: the provider's codes, with their exchange, and its subjects |
 | `sentiment` | An object with `neg`, `neu`, `pos` and `polarity`, all numbers |
 
-**There is no ID.** So whoever reads two captures of one day has to decide what makes two articles the same.
+**There is no ID.** The model takes two with the same link for [one article](silver.md#one-article-once).
 
 ## Where it can live
 

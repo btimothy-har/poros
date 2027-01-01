@@ -23,6 +23,11 @@ from poros_operator import BuildOperator
 MODELS = {
     "market_data.daily_prices": ["eodhd_raw.daily_prices"],
     "market_data.securities": ["eodhd_raw.symbols"],
+    "market_data.news": [
+        "eodhd_raw.news",
+        "eodhd_raw.symbol_changes",
+        "eodhd_raw.daily_prices",
+    ],
 }
 
 # For one try, a model and its checks together. The first model took seconds on a Mac, and nothing

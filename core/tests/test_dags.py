@@ -137,6 +137,12 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
     assert symbols["outlets"] == ["eodhd_raw.symbols"]
     assert symbols["trigger_rule"] == "all_done"
     assert dags["market_data.securities"].options["schedule"] == ["eodhd_raw.symbols"]
+    # The news model waits for the news, for the guards of its older articles, and for the prices.
+    assert set(dags["market_data.news"].options["schedule"]) == {
+        "eodhd_raw.news",
+        "eodhd_raw.symbol_changes",
+        "eodhd_raw.daily_prices",
+    }
     assert dags["market_data.daily_prices"].options["schedule"] == ["eodhd_raw.daily_prices"]
 
 

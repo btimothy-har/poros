@@ -335,6 +335,22 @@ The samples named below:
 - **Detail:** 393 of 1,192 have zero seconds, and one is at midnight exactly.
 - **Means:** `date` alone cannot say whether an article was known at a moment. The moment of the capture can.
 
+### News mostly keeps the ticker of its day
+
+- **Seen:** 1 Jan 2027, on the server, counts only: the 35 symbol changes landed, effective 30 Nov to 29 Dec 2026, in
+  47,783 articles published since 20 Nov, all fetched on 1 Jan 2027, so after every one of those changes. A small sample.
+- **Detail:**
+
+  | The article names | Published before the change | On or after it |
+  | --- | --- | --- |
+  | the old ticker | 25 | 4 |
+  | the new ticker | 3 | 6 |
+
+- **Means:** the provider's news keeps the ticker of the day it was published, mostly, and does not rewrite it to today's,
+  as [its bars do](#a-renamed-company-is-under-todays-code-in-old-days-and-can-be-there-twice). So the model ties an
+  article [by the code at its own moment](silver.md#how-an-article-is-tied-to-a-security), and where the register did not
+  see that moment, an article can go to the wrong company.
+
 ### There is news in 2020, and next to none far back
 
 - **Seen:** 31 Dec 2026, one company.
@@ -386,3 +402,5 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
 - **Whether the provider counts a request for fundamentals that failed,** such as one for a code that it does not know. Poros counts it.
 - **Which time zone the days of `/news` are in.** What was seen suggests UTC.
+- **Whether a link is one article.** The [news model](silver.md#one-article-once) takes it so. Two articles under one link would be one row, and an article whose link changes would be two.
+- **Whether the provider changes an article's text or tickers after it was published.** The model keeps the first that was captured.

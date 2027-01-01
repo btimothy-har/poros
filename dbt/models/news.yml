@@ -1,0 +1,49 @@
+models:
+  - name: news
+    description: >
+      One row for each article and admitted security that it names: its two moments, its text, and
+      how it was tied to the security. An article that names nobody we know has no row. No replay
+      may read it without filtering on first_captured_at. references/silver.md says more.
+    data_tests:
+      - unique:
+          name: no_article_is_twice_for_a_security
+          arguments:
+            column_name: "(security_id, article_id)"
+      - holds:
+          name: news_security_id_is_there
+          arguments:
+            condition: "security_id > 0"
+      # A null that is inserted into such a column becomes the first moment of 1970.
+      - holds:
+          name: published_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(published_at), 0) > 0"
+      - holds:
+          name: first_captured_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(first_captured_at), 0) > 0"
+    columns:
+      - name: security_id
+        description: Poros's own number for the security, which never changes hands.
+      - name: published_at
+        description: When the provider says it was published, in UTC.
+      - name: first_captured_at
+        description: When the first capture that held it arrived. Nothing of the row was had before.
+      - name: tied_by
+        description: >
+          code_at_publication, by the code at the article's own moment, or earlier_than_register,
+          which can put an article on the wrong company.
+      - name: article_id
+        description: The same for one article on each of its securities. A hash of its link.
+      - name: title
+      - name: content
+        description: The full text.
+      - name: link
+      - name: symbols
+        description: The provider's codes that the article names, with their exchange.
+      - name: tags
+      - name: sentiment_polarity
+        description: The provider's own, like the three after it. Null where it gave none.
+      - name: sentiment_neg
+      - name: sentiment_neu
+      - name: sentiment_pos

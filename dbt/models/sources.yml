@@ -6,6 +6,8 @@ sources:
     tables:
       - name: daily_prices
       - name: symbols
+      - name: news
+      - name: symbol_changes
   - name: reference
     schema: "{{ target.schema[:-('market_data' | length)] }}reference"
     tables:

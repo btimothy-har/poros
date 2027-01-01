@@ -149,6 +149,13 @@ clickhouse(
 )
 clickhouse("INSERT INTO market_data.securities VALUES (1, 'AAA', 'Invented')")
 clickhouse("CREATE DATABASE reference")
+clickhouse(
+    "CREATE TABLE market_data.news (security_id Int64, published_at DateTime, title String)"
+    " ORDER BY (security_id, published_at)"
+)
+clickhouse("INSERT INTO market_data.news VALUES (1, now(), 'Invented news')")
+clickhouse("CREATE DATABASE eodhd_raw")
+clickhouse("CREATE TABLE eodhd_raw.news (title String) ORDER BY title")
 clickhouse("CREATE TABLE reference.securities (security_id Int64) ORDER BY security_id")
 clickhouse("CREATE TABLE poros.other (open Decimal(38, 18)) ORDER BY open")
 
@@ -253,6 +260,8 @@ same(
     {
         "read": "1.5",
         "find a security": "1\tInvented",
+        "read the news": "Invented news",
+        "read the news in bronze": "ACCESS_DENIED",
         "read the register's copy": "ACCESS_DENIED",
         "write": "ACCESS_DENIED",
         "create": "ACCESS_DENIED",
