@@ -1,4 +1,8 @@
-"""The datasets that Poros captures. A new one is one more entry here."""
+"""The datasets that Poros captures. A new one is one more entry here.
+
+`DATASETS` are captured day by day. One that is asked for a security at a time, when somebody wants
+it, is a `SecurityDataset` and not in that list, so that no daily run or loader comes across it.
+"""
 
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -89,3 +93,25 @@ DATASETS = {
         ),
     ]
 }
+
+
+@dataclass(frozen=True)
+class SecurityDataset:
+    """What one request about one security asks for. `name` is its folder in landing, as above."""
+
+    name: str
+    provider: str
+    # With the provider's code in place of `{code}`.
+    path: str
+    params: Mapping[str, str]
+    # What the provider counts for one request.
+    units: int
+
+    def path_for(self, code: str) -> str:
+        return self.path.format(code=code)
+
+
+# All that the provider says today of a company, or of a fund.
+FUNDAMENTALS = SecurityDataset(
+    "fundamentals", "eodhd", "/fundamentals/{code}.US", {"fmt": "json"}, units=10
+)

@@ -12,7 +12,7 @@ from typing import Any
 
 from django.conf import settings
 from django.db import connection, transaction
-from django.db.models import Exists, F, Max, Min, OuterRef, Q
+from django.db.models import Exists, F, Max, Min, OuterRef, Q, QuerySet
 
 from poros.warehouse.identity import changes, rule
 from poros.warehouse.identity.changes import Effect, to_moment, to_text
@@ -51,10 +51,19 @@ def resolve(code: str, at: datetime) -> int | None:
     None also when the code was in doubt: a flag stood on the security at that moment, and no
     person has closed it.
     """
+    return _trusted(at).filter(code=code).values_list("security_id", flat=True).first()
+
+
+def code_of(security_id: int, at: datetime) -> str | None:
+    """Return the code that a security held at `at`, or None, as when that code was in doubt."""
+    return _trusted(at).filter(security=security_id).values_list("code", flat=True).first()
+
+
+def _trusted(at: datetime) -> QuerySet[Code]:
+    """The codes held at `at` that were not in doubt then."""
     holds = Q(since__lte=at) & (Q(until__isnull=True) | Q(until__gt=at))
     doubts = Flag.objects.filter(holds, security=OuterRef("security"), closed_by=None)
-    held = Code.objects.filter(holds, ~Exists(doubts), code=code)
-    return held.values_list("security_id", flat=True).first()
+    return Code.objects.filter(holds, ~Exists(doubts))
 
 
 def admit(
