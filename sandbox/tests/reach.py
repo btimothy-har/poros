@@ -2,10 +2,12 @@
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from pathlib import Path
 from typing import Any
@@ -440,6 +442,48 @@ same(
     [["Invented note 1", "Invented reason"], both_notes[1]],
 )
 same("the gate lets nothing else through to the notes", set(noted["beside"].values()), {403})
+
+# A thesis of one seat, and a verdict of the other on its claim. The API takes no claim that is due
+# already, and refuses a verdict on one that is not. So the due one is put beside the API, into the
+# thesis that came through it.
+today = datetime.now(UTC).date()
+ahead, past = (str(today + timedelta(days=days)) for days in (30, -3))
+handed_in = tell(f"{PROBE} 'hand in' {ahead}")
+same("the turn that hands in a thesis ended well", ended(handed_in), "ended")
+[thesis] = map(json.loads, printed(handed_in))
+same("it is taken, and listed with its claim", thesis, {"status": 201, "claims": [[ahead, "0.65"]]})
+sql(f"""INSERT INTO thinking_claim (thesis_id, statement, due, probability)
+        SELECT id, 'Invented and due', '{past}', 0.4 FROM thinking_thesis""")
+early, due = sql("SELECT id FROM thinking_claim ORDER BY id").splitlines()
+# Only the other seat's permanent folder is mounted there, so it needs the probe too.
+shutil.copy(STEADY / "permanent" / "probe.py", ROOT / "thinking/seats/fresh/permanent")
+judged = tell(f"{PROBE} judge {due} {early}", seat="fresh")
+same("the turn of the seat that judges ended well", ended(judged), "ended")
+[ruling] = map(json.loads, printed(judged))
+written_on = ruling["claim"].pop("written_on", None)
+same(
+    "the judge gets the claim, without its probability and the view",
+    [ruling["claim"], written_on is not None],
+    [
+        {
+            "id": int(due),
+            "statement": "Invented and due",
+            "security": 1,
+            "due": past,
+            "verdict": None,
+        },
+        True,
+    ],
+)
+same(
+    "it rules on the claim that is due, and not on the other",
+    [ruling["verdict"], ruling["too early"]],
+    [201, 422],
+)
+verdicts = """SELECT claim_id, seat, outcome, update_id FROM thinking_verdict v
+              JOIN thinking_turn t ON t.id = turn_id"""
+same("the verdict is in Postgres", sql(verdicts), f"{due}|fresh|did_not|{judged}")
+same("the gate lets nothing else through to the theses", set(ruling["beside"].values()), {403})
 
 # The other way: the gate holds the login too.
 # One by one: an older podman still counts the first as in need of the second.

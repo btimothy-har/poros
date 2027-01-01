@@ -10,6 +10,7 @@ from django.db import transaction
 from django.db.models import QuerySet
 
 from poros.thinking.models import Note, Turn
+from poros.thinking.texts import fault_of
 
 # The most characters of a note, and of the reason that one is struck with.
 LONGEST_NOTE = 1_000
@@ -59,15 +60,8 @@ def told(seat: str, *, begun: bool) -> str:
 
 
 def _check(text: str, what: str) -> None:
-    if not text.strip():
-        raise NoteError(f"{what} needs a text")
-    if "\0" in text:
-        raise NoteError(f"{what} has no zero byte")
-    if len(text) > LONGEST_NOTE:
-        raise NoteError(
-            f"{what} has {LONGEST_NOTE:,} characters at most, and this one has {len(text):,}: "
-            "write a shorter one"
-        )
+    if fault := fault_of(text, what, LONGEST_NOTE):
+        raise NoteError(fault)
 
 
 def _alone_with_the_seat(turn: Turn) -> str:

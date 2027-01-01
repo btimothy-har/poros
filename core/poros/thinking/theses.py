@@ -1,0 +1,216 @@
+"""A seat's theses, each with claims that can be checked on a day, and the verdicts on those claims.
+
+Nothing of them is ever changed: a thesis is replaced by a later one, and a claim gets one verdict,
+from another seat. The migration has triggers that hold the tables to it.
+"""
+
+import re
+from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
+from zoneinfo import ZoneInfo
+
+from django.db import transaction
+from django.db.models import QuerySet
+from ninja import Schema
+from pydantic import ConfigDict
+
+from poros.thinking.models import Claim, Thesis, Turn, Verdict
+from poros.thinking.texts import fault_of
+from poros.warehouse.identity.models import Security
+
+# The most characters of each text.
+LONGEST_VIEW = 10_000
+LONGEST_WRONG_IF = 2_000
+LONGEST_STATEMENT = 500
+LONGEST_EVIDENCE = 2_000
+# The most claims of a thesis. The least is one.
+MOST_CLAIMS = 10
+# How many days after the day it is written a claim can be due at most.
+FURTHEST_DUE = 366
+
+_NEW_YORK = ZoneInfo("America/New_York")
+_DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+# What the column holds.
+_PROBABILITY = re.compile(r"[0-9]\.[0-9]{1,4}")
+
+
+class ThesisError(Exception):
+    """A thesis or a verdict cannot be taken, or a claim not be read. The message says why."""
+
+
+class NewClaim(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    statement: str
+    # Both are texts here, so that a wrong one gets a reason of ours that names the claim.
+    due: str
+    probability: str
+
+
+class NewThesis(Schema):
+    """What a seat writes. Whose it is and when it was written are not its to give."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    security: int
+    view: str
+    wrong_if: str
+    claims: list[NewClaim]
+    replaces: int | None = None
+
+
+def now() -> datetime:
+    return datetime.now(UTC)
+
+
+# The one rule for which day counts. A day is New York's, as a session is. A claim is written on the
+# day that it is there, and can be ruled on once its due day has ended there. The close of a session
+# on that day is then known, whenever it was, and nobody rules on what has not happened yet.
+
+
+def day_of(moment: datetime) -> date:
+    return moment.astimezone(_NEW_YORK).date()
+
+
+def can_be_ruled_on(due: date, at: datetime) -> bool:
+    return day_of(at) > due
+
+
+def probability_text(probability: Decimal) -> str:
+    """As the writer gave it, without the zeros that the column adds: 0.65, and not 0.6500."""
+    return format(probability.normalize(), "f")
+
+
+def theses_of(seat: str, *, replaced: bool) -> QuerySet[Thesis]:
+    """The seat's current theses, and with `replaced` the replaced ones among them, oldest first."""
+    theses = Thesis.objects.filter(seat=seat).order_by("id")
+    theses = theses.select_related("replaced_by").prefetch_related("claims__verdict")
+    return theses if replaced else theses.filter(replaced_by=None)
+
+
+@transaction.atomic
+def hand_in(turn: Turn, new: NewThesis) -> Thesis:
+    """Store the thesis with its claims, or nothing of it."""
+    written_at = now()
+    _check(new.view, "a view", LONGEST_VIEW)
+    _check(new.wrong_if, "what would prove it wrong", LONGEST_WRONG_IF)
+    if not 1 <= len(new.claims) <= MOST_CLAIMS:
+        raise ThesisError(f"a thesis has 1 to {MOST_CLAIMS} claims, and this one {len(new.claims)}")
+    claims = [_claim(n, claim, day_of(written_at)) for n, claim in enumerate(new.claims, start=1)]
+    # One whose code is in doubt is taken: the ID still means the same company.
+    if not Security.objects.filter(id=new.security).exists():
+        raise ThesisError(f"security {new.security} is not admitted")
+    # Two requests of one turn cannot both take a place. A seat has one turn at a time, so nobody
+    # else writes its theses.
+    Turn.objects.select_for_update().get(id=turn.id)
+    seat = turn.version.seat
+    _check_place(seat, new)
+    thesis = Thesis.objects.create(
+        seat=seat,
+        turn=turn,
+        security_id=new.security,
+        written_at=written_at,
+        view=new.view,
+        wrong_if=new.wrong_if,
+        replaces_id=new.replaces,
+    )
+    for claim in claims:
+        claim.thesis = thesis
+        claim.save()
+    return thesis
+
+
+def claim_of(number: int) -> Claim:
+    claim = Claim.objects.select_related("thesis", "verdict").filter(id=number).first()
+    if claim is None:
+        raise ThesisError(f"there is no claim {number}")
+    return claim
+
+
+@transaction.atomic
+def rule(turn: Turn, number: int, outcome: str, evidence: str) -> Verdict:
+    ruled_at = now()
+    if outcome not in Verdict.Outcome.values:
+        raise ThesisError(f"an outcome is one of {', '.join(Verdict.Outcome.values)}")
+    _check(evidence, "the evidence", LONGEST_EVIDENCE)
+    # Locked, so that of two verdicts at once the second finds the first.
+    Claim.objects.select_for_update().filter(id=number).first()
+    claim = claim_of(number)
+    seat = turn.version.seat
+    if claim.thesis.seat == seat:
+        raise ThesisError(f"claim {number} is your seat's own, and only another seat rules on it")
+    if Verdict.objects.filter(claim=claim).exists():
+        raise ThesisError(f"claim {number} has a verdict already, and it is never changed")
+    if not can_be_ruled_on(claim.due, ruled_at):
+        raise ThesisError(
+            f"claim {number} is due on {claim.due}, and can be ruled on once that day has ended "
+            "in New York"
+        )
+    return Verdict.objects.create(
+        claim=claim, seat=seat, turn=turn, ruled_at=ruled_at, outcome=outcome, evidence=evidence
+    )
+
+
+def _check(text: str, what: str, longest: int) -> None:
+    if fault := fault_of(text, what, longest):
+        raise ThesisError(fault)
+
+
+def _claim(place: int, new: NewClaim, today: date) -> Claim:
+    """The claim, not stored yet. `place` is where it stands in the thesis, from 1."""
+    _check(new.statement, f"the statement of claim {place}", LONGEST_STATEMENT)
+    return Claim(
+        statement=new.statement,
+        due=_due(place, new.due, today),
+        probability=_probability(place, new.probability),
+    )
+
+
+def _due(place: int, text: str, today: date) -> date:
+    try:
+        due = date.fromisoformat(text) if _DAY.fullmatch(text) else None
+    except ValueError:
+        due = None
+    if due is None:
+        raise ThesisError(f"the due date of claim {place} is no day as 2027-01-04 is one")
+    if due <= today:
+        raise ThesisError(
+            f"claim {place} is due on {due}, which is not later than today, {today} in New York"
+        )
+    if due > today + timedelta(days=FURTHEST_DUE):
+        raise ThesisError(
+            f"claim {place} is due on {due}, which is over {FURTHEST_DUE} days after today, {today}"
+        )
+    return due
+
+
+def _probability(place: int, text: str) -> Decimal:
+    probability = Decimal(text) if _PROBABILITY.fullmatch(text) else None
+    if probability is None or not 0 < probability < 1:
+        raise ThesisError(
+            f"the probability of claim {place} is not a decimal above 0 and below 1 with 4 digits "
+            "after the point at most, as 0.65 is one"
+        )
+    return probability
+
+
+def _check_place(seat: str, new: NewThesis) -> None:
+    """A seat has one current thesis about a security, so that one view does not count twice."""
+    if new.replaces is None:
+        current = Thesis.objects.filter(seat=seat, security=new.security, replaced_by=None).first()
+        if current:
+            raise ThesisError(
+                f"thesis {current.id} is your current one about security {new.security}: "
+                "to take its place, name it in `replaces`"
+            )
+        return
+    old = Thesis.objects.filter(id=new.replaces, seat=seat).first()
+    if old is None:
+        raise ThesisError(f"you have no thesis {new.replaces} to replace")
+    if old.security_id != new.security:
+        raise ThesisError(
+            f"thesis {old.id} is about security {old.security_id}, and one about {new.security} "
+            "cannot replace it"
+        )
+    if Thesis.objects.filter(replaces=old).exists():
+        raise ThesisError(f"thesis {old.id} has been replaced already")

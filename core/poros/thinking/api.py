@@ -1,12 +1,13 @@
-"""The API that the agent in the sandbox calls. It can submit a plan, look up a company, and write,
-list and strike its seat's notes. Nothing else.
+"""The API that the agent in the sandbox calls. It can submit a plan, look up a company, write, list
+and strike its seat's notes, hand in and list its seat's theses, and read a claim and rule on it.
+Nothing else.
 
 It is apart from the engine's (`poros.trading.api`), whose description the Rust types come from. The
 engine has a token. The agent has a pass that the waker made for its turn, and is known by it.
 """
 
 from dataclasses import asdict
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any
 
 from django.db import transaction
@@ -16,8 +17,18 @@ from ninja.security import HttpBearer
 from pydantic import ConfigDict, Field
 
 from poros.thinking.lookups import Answer, LookupRefusedError, look_up
-from poros.thinking.models import Note, Submission, Turn
+from poros.thinking.models import Claim, Note, Submission, Thesis, Turn, Verdict
 from poros.thinking.notes import NoteError, notes_of, strike, write
+from poros.thinking.theses import (
+    NewThesis,
+    ThesisError,
+    claim_of,
+    day_of,
+    hand_in,
+    probability_text,
+    rule,
+    theses_of,
+)
 from poros.thinking.turns import turn_of
 from poros.trading import models
 from poros.trading.plans import NewPlan, PlanError, Proposal, submit
@@ -163,3 +174,106 @@ def look_up_fundamentals(
     except LookupRefusedError as error:
         return Status(422, NotFound(detail=str(error), fetched_at=error.fetched_at))
     return Status(200, Found.of(answer))
+
+
+# Theses, their claims, and the verdicts. A seat sees its own theses, and of any claim what a judge
+# is to know.
+
+
+class Ruling(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: str
+    evidence: str
+
+
+class Ruled(Schema):
+    seat: str
+    turn_id: int
+    ruled_at: datetime
+    outcome: str
+    evidence: str
+
+
+class OwnClaim(Schema):
+    id: int
+    statement: str
+    due: date
+    probability: str
+    # Left out of what Django gives while there is none.
+    verdict: Ruled | None = None
+
+    @staticmethod
+    def resolve_probability(claim: Claim) -> str:
+        return probability_text(claim.probability)
+
+
+class OwnThesis(Schema):
+    id: int
+    security: int = Field(alias="security_id")
+    written_at: datetime
+    turn_id: int
+    view: str
+    wrong_if: str
+    replaces: int | None = Field(alias="replaces_id")
+    replaced_by: int | None
+    claims: list[OwnClaim]
+
+    @staticmethod
+    def resolve_replaced_by(thesis: Thesis) -> int | None:
+        later = getattr(thesis, "replaced_by", None)
+        return later.id if later else None
+
+
+class ClaimToJudge(Schema):
+    """Without probability and view: a judge is not to be led by what the writer expected."""
+
+    id: int
+    statement: str
+    security: int
+    written_on: date
+    due: date
+    # Left out of what Django gives while there is none.
+    verdict: Ruled | None = None
+
+    @staticmethod
+    def resolve_security(claim: Claim) -> int:
+        return claim.thesis.security_id
+
+    @staticmethod
+    def resolve_written_on(claim: Claim) -> date:
+        return day_of(claim.thesis.written_at)
+
+
+@seats.post("/theses", response={201: OwnThesis, 422: Refused})
+def hand_in_thesis(request: TurnRequest, new: NewThesis) -> Status[Thesis] | Status[Refused]:
+    try:
+        return Status(201, hand_in(request.auth, new))
+    except ThesisError as error:
+        return Status(422, Refused(detail=str(error)))
+
+
+@seats.get("/theses", response=list[OwnThesis])
+def list_theses(request: TurnRequest, replaced: bool = False) -> list[Thesis]:  # noqa: FBT001, FBT002
+    return list(theses_of(request.auth.version.seat, replaced=replaced))
+
+
+@seats.get("/claims/{number}", response={200: ClaimToJudge, 422: Refused})
+def read_claim(
+    request: TurnRequest,  # noqa: ARG001
+    number: int,
+) -> Status[Claim] | Status[Refused]:
+    try:
+        return Status(200, claim_of(number))
+    except ThesisError as error:
+        return Status(422, Refused(detail=str(error)))
+
+
+@seats.post("/claims/{number}/verdict", response={201: Ruled, 422: Refused})
+def rule_on_claim(
+    request: TurnRequest, number: int, ruling: Ruling
+) -> Status[Verdict] | Status[Refused]:
+    try:
+        return Status(201, rule(request.auth, number, ruling.outcome, ruling.evidence))
+    except ThesisError as error:
+        return Status(422, Refused(detail=str(error)))

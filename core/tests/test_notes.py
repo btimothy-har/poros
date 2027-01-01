@@ -1,9 +1,7 @@
 """A seat's notes: through the API, with the pass of a turn, and what the database holds to."""
 
 import json
-from collections.abc import Callable
 from io import StringIO
-from pathlib import Path
 from typing import Any
 
 import pytest
@@ -13,32 +11,7 @@ from django.test import Client
 
 from poros.thinking.models import Note, Turn
 from poros.thinking.notes import LONGEST_NOTE, MOST_NOTES
-from poros.thinking.turns import Caps, Waker, add_update
-from tests.test_seats_api import Agent, NoUpdateError
-
-type Act = Callable[[Client], None]
-type InTurn = Callable[[str, Act], int]
-
-
-@pytest.fixture
-def in_turn(db: None, tmp_path: Path) -> InTurn:  # noqa: ARG001
-    """Give the seat a turn, in which it calls the API with the turn's pass. Gives its number."""
-
-    def run(seat: str, act: Act) -> int:
-        def pause(_seconds: float) -> None:
-            raise NoUpdateError
-
-        definition = "model: invented\neffort: low\nresume: true\nprompt: Invented\n"
-        (tmp_path / f"{seat}.yaml").write_text(definition)
-        add_update(tmp_path, seat, "Invented")
-        agent = Agent(lambda api_pass: act(Client(headers={"Authorization": f"Bearer {api_pass}"})))
-        with pytest.raises(NoUpdateError):
-            Waker(agent, Caps(9, 30, 9), tmp_path, [], lambda _said: None).run(pause)
-        turn = Turn.objects.latest("id")
-        assert turn.reason is None
-        return turn.id
-
-    return run
+from tests.conftest import InTurn
 
 
 def write(agent: Client, text: str) -> tuple[int, Any]:

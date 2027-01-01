@@ -15,12 +15,15 @@ import pytest
 from clickhouse_connect.driver.client import Client
 from django.conf import settings
 from django.db import connection
+from django.test import Client as Browser
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import ExportTraceServiceRequest
 from opentelemetry.proto.common.v1.common_pb2 import KeyValue
 from pytest_django.fixtures import Settings
 from requests import PreparedRequest, Response
 from requests.adapters import HTTPAdapter
 
+from poros.thinking.models import Turn, Version
+from poros.thinking.turns import Caps, Waker, add_update
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import land
 
@@ -37,6 +40,8 @@ type Answer = Callable[[httpx.Request], httpx.Response]
 type Provider = Callable[[Answer], None]
 # An alert's title and how many hours ago the records came, to the rows that its query finds.
 type Alert = Callable[[str, int], list[tuple[Any, ...]]]
+# A seat, and what its agent does in a turn with the turn's pass, to the turn's number.
+type InTurn = Callable[[str, Callable[[Browser], object]], int]
 
 
 @dataclass
@@ -205,5 +210,54 @@ def alert(db: None, sent: Logfire) -> Alert:  # noqa: ARG001
             )
             cursor.execute(dict(queries)[title])
             return cursor.fetchall()
+
+    return run
+
+
+class NoUpdateError(Exception):
+    """Ends the waker's loop when it would wait."""
+
+
+class Agent:
+    """A program that does one thing in each turn, with the turn's pass."""
+
+    def __init__(self, act: Callable[[str], object]) -> None:
+        self.act = act
+
+    def start(self, _version: Version, api_pass: str, _arguments: list[str], _text: str) -> "Agent":
+        self.api_pass = api_pass
+        return self
+
+    def lines(self) -> Iterator[str]:
+        self.act(self.api_pass)
+        yield '{"type": "result", "subtype": "success"}'
+
+    def exit_code(self) -> int:
+        return 0
+
+    def ask_to_end(self) -> None: ...
+    def remove(self) -> None: ...
+    def clear(self) -> None: ...
+
+
+@pytest.fixture
+def in_turn(db: None, tmp_path: Path) -> InTurn:  # noqa: ARG001
+    """Give the seat a turn, in which it calls the API with the turn's pass. Gives its number."""
+
+    def run(seat: str, act: Callable[[Browser], object]) -> int:
+        def pause(_seconds: float) -> None:
+            raise NoUpdateError
+
+        definition = "model: invented\neffort: low\nresume: true\nprompt: Invented\n"
+        (tmp_path / f"{seat}.yaml").write_text(definition)
+        add_update(tmp_path, seat, "Invented")
+        agent = Agent(
+            lambda api_pass: act(Browser(headers={"Authorization": f"Bearer {api_pass}"}))
+        )
+        with pytest.raises(NoUpdateError):
+            Waker(agent, Caps(9, 30, 9), tmp_path, [], lambda _said: None).run(pause)
+        turn = Turn.objects.latest("id")
+        assert turn.reason is None
+        return turn.id
 
     return run
