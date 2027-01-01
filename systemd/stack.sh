@@ -34,23 +34,25 @@ ours() { podman ps --all --quiet --filter 'name=^poros-'; }
 # It needs no secret, so it works when their file is gone. Its limits make 85 seconds, and poros.service
 # allows 90.
 stop() {
-  local others
-  if [ -n "$(ours)" ]; then
-    say "stopping what runs"
-    # The databases last, so that whoever writes to them can end first
-    others=$(podman ps --quiet --filter 'name=^poros-' --format '{{.Names}}' |
-      grep -vxF "$(printf "${project}_%s_1\n" "${stores[@]}")" || true)
-    # shellcheck disable=SC2086
-    [ -z "$others" ] || timeout 25 podman stop --ignore --time 20 $others >>"$log" 2>&1 || true
-    timeout 40 podman stop --ignore --time 35 "${stores[@]/#/${project}_}" >>"$log" 2>&1 || true
-  fi
+  local databases others left
+  databases=$(printf "${project}_%s_1\n" "${stores[@]}")
+  others=$(podman ps --filter 'name=^poros-' --format '{{.Names}}' | grep -vxF "$databases" || true)
+  databases=$(podman ps --filter 'name=^poros-' --format '{{.Names}}' | grep -xF "$databases" || true)
+  [ -z "$(ours)" ] || say "stopping what runs"
+  # The databases last, so that whoever writes to them can end first
+  # shellcheck disable=SC2086
+  [ -z "$others" ] || timeout 25 podman stop --ignore --time 20 $others >>"$log" 2>&1 ||
+    say "not everything ended by itself"
+  # shellcheck disable=SC2086
+  [ -z "$databases" ] || timeout 40 podman stop --time 35 $databases >>"$log" 2>&1 ||
+    say "a database did not end by itself"
   # podman can leave a container that others depend on, and still say that all went well. And a task can
   # have asked for its container just before the scheduler went.
   for _ in 1 2 3; do
-    others=$(ours)
-    [ -n "$others" ] || break
+    left=$(ours)
+    [ -n "$left" ] || break
     # shellcheck disable=SC2086
-    timeout 6 podman rm --force --time 0 --depend --ignore --volumes $others >>"$log" 2>&1 || true
+    timeout 6 podman rm --force --time 0 --depend --ignore --volumes $left >>"$log" 2>&1 || true
   done
   [ -z "$(ours)" ] || fail "not every container could be removed"
   for network in poros-server poros-sandbox; do
