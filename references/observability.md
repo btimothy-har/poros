@@ -18,7 +18,7 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | `job` | `daily` or `backfill`, or `by hand` for a run that no DAG started | The same |
 | `missing` | Whether it was `--missing`, or else one session | |
 | `landed` | How many captures landed | |
-| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill`. For `news` they are calendar days, and `daily` counts today too. For `symbols`, `symbol-changes` and `id-mapping` it is today alone, so 0 or 1, and they are left out for `backfill` | |
+| `still_missing` | Sessions still missing for each dataset, as in `{"bars": 0, "splits": 1, "dividends": 1}`. Only with `--missing`, and only of the sessions that the job looks after: the last 10 weekdays for `daily`, the older ones for `backfill`. For `news` they are calendar days, and `daily` counts today too. For `symbols`, `symbol-changes`, `earnings-calendar` and `id-mapping` it is today alone, so 0 or 1, and they are left out for `backfill` | |
 | `dataset`, `session` | | What was asked for |
 | `bytes` | | Size of the response, once it has landed, or of all pages together |
 | `pages` | | Only of `id-mapping` and `news`, once it has landed: how many pages it had. It is one record, not one for each page |
