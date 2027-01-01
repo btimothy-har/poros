@@ -16,6 +16,7 @@ from poros.warehouse.capture.landing import load, security_captures
 from poros.warehouse.identity.register import admit
 from tests.conftest import KEY, REFERENCE, Provider
 from tests.test_dbt import (
+    ADJUSTED,
     HISTORY,
     LONG_AGO,
     MONDAY,
@@ -134,7 +135,7 @@ def test_an_event_in_doubt_is_settled_by_the_series_and_the_next_build_takes_the
     if after is None:
         with pytest.raises(CommandError, match="1 of 1 securities differ"):
             call_command("adjusted", since=MONDAY)
-        said = "stays in doubt on 2 days: 1 of them fit neither with it nor without it"
+        said = "stays in doubt on 2 days: 1 old days fit neither with it nor without it"
         assert f"security 1: the event of {TUESDAY} {said}" in capsys.readouterr().out
         assert members.command(answers) == 0
         return
@@ -269,6 +270,34 @@ def test_an_event_on_whose_day_the_series_has_no_price_is_not_settled(
         in capsys.readouterr().out
     )
     assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
+
+
+def test_no_event_is_settled_beside_one_that_the_series_never_takes_up(
+    members: Client, provider: Provider, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """A dividend of 10 on the 16th is not in the series. One of 20 on the 29th is, and the provider
+    took it up while the old days were being fetched."""
+    first, second = date(2026, 12, 16), date(2026, 12, 29)
+    fetched = {14: (23, 80), 15: (22, 80), 17: (11, 100), 18: (12, 100)}
+    for day, (hour, adjusted) in fetched.items():
+        bar = ("AAA", 100, 100, 100, 100, adjusted, 0)
+        arrived = datetime(2026, 12, 29, hour, tzinfo=UTC)
+        add_bars(members, date(2026, 12, day), bar, arrived=arrived)
+    closes(members, (date(2026, 12, 28), 100), (second, 100))
+    add_dividend(members, first, "10")
+    add_dividend(members, second, "20")
+    build(tmp_path)
+    before = prices(members, ADJUSTED)
+    series = {date(2026, 12, day): (100, 80) for day in (14, 15, 16, 17, 18, 28)}
+    serve(provider, AAA={**series, second: (100, 100)})
+    call_command("adjusted", since=first)
+    printed = capsys.readouterr().out
+    assert f"the event of {first} stays in doubt on 2 days: the provider's own series" in printed
+    assert f"the event of {second} stays in doubt on 4 days: another event in doubt" in printed
+    assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
+    build(tmp_path)
+    assert prices(members, ADJUSTED) == before
+    assert [row[2] for row in before[:4]] == ["provider_in_doubt"] * 4
 
 
 def test_more_securities_than_at_most_are_refused_before_any_request(

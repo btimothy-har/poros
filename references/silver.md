@@ -106,7 +106,7 @@ runs it on a schedule. It needs both stores, the archive and the provider's key.
 | `security 1: agrees on 5530 days` | On every day that both have |
 | `security 2: differs on 12 of 5530 days, from … to …, by 0.9100% at most, on …` | By more than the rounding of the provider's four decimals |
 | `security 3: the event of 2026-12-30 is settled for 5454 days that were fetched soon after: 0 were seen to hold it` | The answer is in `reference.provider_adjustments`. What it prints next of this security counts the answer already. **The table of prices takes it at its next build** |
-| `security 3: the event of 2026-12-30 stays in doubt on 5454 days: 2 of them fit neither with it nor without it` | No answer was written, and [the guess](#an-event-in-doubt) stays |
+| `security 3: the event of 2026-12-30 stays in doubt on 5454 days: 2 old days fit neither with it nor without it` | No answer was written, and [the guess](#an-event-in-doubt) stays |
 | `… stays in doubt on 5454 days: the provider's own series does not change by it, so a person has to decide` | [As below](#a-series-that-never-takes-an-event-up) |
 | `security 4: not compared, HTTP 404` | The request failed, the answer is no series, or the security has no sure code now. The others go on |
 
@@ -114,11 +114,17 @@ runs it on a schedule. It needs both stores, the archive and the provider's key.
 - **The two are compared on one footing.** The series is adjusted up to the provider's moment, and ours up to our newest day, so
   each is first divided by what it has on the last day that both have and that is not in doubt. Without such a day it is not compared. An event after that day makes no difference.
 - **An answer says since when the provider's value held the event,** since it can be taken up while the history is
-  fetched. Rows that fit both ways, as with a tiny dividend on a low price, count for neither.
+  fetched. Days that fit both ways, as with a tiny dividend on a low price, agree with any moment.
 - **An agreement says that we and the provider reckon alike,** and not that either is right.
-- **What a price held is read from the series alone,** and not from our own adjusted close, which rests on the guess. It can only mislead
-  where the provider contradicts itself: its old value holds an event from more than 14 days before the fetch that its own series leaves out, and that
-  one's factor is the same as the one in doubt, or undoes it.
+- **What a price held is read from the series alone,** and not from our own adjusted close, which rests on the guess.
+- **When it cannot tell, it writes nothing and says so,** for every event in doubt of the security together. That is so when
+  - the series does not change by one of them on its ex-day, or has no price on that day or none before it,
+  - one is too small to be told from rounding, or no old day can tell it from another, as two dividends of the same size,
+  - an old day is not in the series, or fits with no choice of the events,
+  - or the old days do not all fit one moment for each event.
+
+  What it cannot notice is a provider that contradicts itself: an old value that holds an event from more than 14 days before the fetch which its
+  own series leaves out, when that one's factor equals or undoes the factor in doubt.
 
 #### A series that never takes an event up
 
@@ -132,8 +138,7 @@ answer is a row written by hand, with a `held_since` later than every old row's 
 INSERT INTO reference.provider_adjustments VALUES (7, '2026-12-24', '2027-01-01 00:00:00', now());
 ```
 
-When it was not, nothing takes our event out yet. An event that is too small to be told from rounding is not settled by the
-command either, and neither is one on whose ex-day, or before it, the series has no price. It says which of these it was.
+When it was not, nothing takes our event out yet. The command does not read such answers, so the other events in doubt of that security need theirs by hand too.
 
 ### Which rows are in it
 

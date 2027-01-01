@@ -141,23 +141,68 @@ def scale(prices: Sequence[Price], sent: Mapping[date, Sent]) -> Scale:
 def settle(prices: Sequence[Price], sent: Mapping[date, Sent]) -> tuple[list[Price], list[Answer]]:
     """Find out which old prices held the events of the days before they were fetched.
 
-    Returns our prices as they are with that, and an answer for each such event. Which of them a
-    price lacks is found by trying every choice: an older one can be missing while a newer is held.
+    Returns our prices as they are with that, and an answer for each such event. Either every event
+    is settled, and every old price fits all the answers together, or none is: an event that cannot
+    be settled hides what the prices say of another.
     """
-    doubtful = sorted(
-        (price for price in prices if price.recent and price.provider and price.adjusted > 0),
-        key=lambda price: price.arrived_at,
-    )
-    events = sorted({event for price in doubtful for event in price.recent}, key=lambda e: e.day)
-    answers = {event: _answer(event, doubtful, events, sent) for event in events}
+    old = sorted((price for price in prices if price.recent), key=lambda price: price.arrived_at)
+    events = sorted({event for price in old for event in price.recent}, key=lambda e: e.day)
+    rows = {event: sum(event in price.recent for price in old) for event in events}
+    answers = {event: Answer(event.day, rows[event]) for event in events}
+    reasons = {event: why for event in events if (why := _not_in(sent, event, events))}
+    if not reasons:
+        answers, reasons = _answers(answers, old, sent)
+    if reasons:
+        other = "another event in doubt of this security cannot be settled"
+        return list(prices), [
+            replace(answer, held_since=None, reason=reasons.get(event, other))
+            for event, answer in answers.items()
+        ]
     settled = {price.day: price for price in prices}
-    for price in doubtful:
-        since = {event: answers[event].held_since for event in price.recent}
-        lacks = [event for event, held in since.items() if held and price.arrived_at < held]
-        if None not in since.values():
-            adjusted = (price.provider or 0) * _later(price) * _product(lacks)
-            settled[price.day] = replace(price, adjusted=adjusted, recent={})
+    for price in old:
+        adjusted = (price.provider or 0) * _later(price) * _product(_lacks(price, answers))
+        settled[price.day] = replace(price, adjusted=adjusted, recent={})
     return list(settled.values()), list(answers.values())
+
+
+def _answers(
+    answers: dict[Event, Answer], old: list[Price], sent: Mapping[date, Sent]
+) -> tuple[dict[Event, Answer], dict[Event, str]]:
+    """The answers with their moments, and why not for each event that has none. `old` are in the
+    order in which they arrived."""
+    judged = [price for price in old if price.day in sent and price.provider and price.adjusted > 0]
+    if missing := len(old) - len(judged):
+        return answers, dict.fromkeys(answers, f"{missing} old days cannot be compared")
+    fitting = {price.day: _lacking(price, sent) for price in old}
+    if neither := sum(not choices for choices in fitting.values()):
+        why = f"{neither} old days fit neither with it nor without it"
+        return answers, dict.fromkeys(answers, why)
+    found, reasons = {}, {}
+    for event, answer in answers.items():
+        asked = [price for price in old if event in price.recent]
+        shown = []  # When a price arrived that can tell, and whether it held the event.
+        for price in asked:
+            held = {event not in choice for choice in fitting[price.day]}
+            if len(held) == 1:
+                shown.append((price.arrived_at, held.pop()))
+        if not shown:
+            reasons[event] = "none of them can tell"
+        last = asked[-1].arrived_at + timedelta(microseconds=1)
+        since = next((at for at, held in shown if held), last)
+        count = sum(held for _, held in shown)
+        found[event] = replace(answer, held=count, held_since=since)
+    if not reasons:
+        unfit = sum(_lacks(price, found) not in fitting[price.day] for price in old)
+        if unfit:
+            why = f"no one moment since when it was held fits {unfit} old days"
+            reasons = dict.fromkeys(found, why)
+    return found, reasons
+
+
+def _lacks(price: Price, answers: Mapping[Event, Answer]) -> tuple[Event, ...]:
+    """The events that the provider's value of an old price did not hold, by the answers."""
+    since = {event: answers[event].held_since for event in price.recent}
+    return tuple(event for event, held in since.items() if held and price.arrived_at < held)
 
 
 def _product(events: Iterable[Event]) -> Decimal:
@@ -169,7 +214,7 @@ def _later(price: Price) -> Decimal:
     return price.added / _product(event for event, held in price.recent.items() if not held)
 
 
-def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[Sequence[Event]]:
+def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[tuple[Event, ...]]:
     """Every choice of the recent events without which the price is the provider's own today.
 
     What came after the fetch is read from the series too, where its last day until then shows it.
@@ -178,7 +223,7 @@ def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[Sequence[Event]]:
     provider = price.provider or Decimal(0)
     last = sent[max(day for day in sent if day <= price.fetched_on)]
     later = last.adjusted / last.close
-    found: list[Sequence[Event]] = []
+    found: list[tuple[Event, ...]] = []
     for size in range(len(price.recent) + 1):
         for choice in combinations(price.recent, size):
             added = later * _product(choice)
@@ -186,42 +231,6 @@ def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[Sequence[Event]]:
             if abs(provider * added - sent[price.day].adjusted) <= _ROOM * _ROUNDED * off:
                 found.append(choice)
     return found
-
-
-def _answer(
-    event: Event,
-    doubtful: list[Price],
-    events: list[Event],
-    sent: Mapping[date, Sent],
-) -> Answer:
-    asked = [price for price in doubtful if event in price.recent]
-    answer = Answer(event.day, len(asked))
-    if (why := _not_in(sent, event, events)) is not None:
-        return replace(answer, reason=why)
-    shown = []  # When a price arrived that can tell, and whether it held the event.
-    neither = 0
-    for price in asked:
-        # Beside an event that the series lacks, a price fits for the wrong reason.
-        if price.day not in sent or any(_not_in(sent, other, events) for other in price.recent):
-            continue
-        held = {event not in choice for choice in _lacking(price, sent)}
-        neither += not held
-        if len(held) == 1:
-            shown.append((price.arrived_at, held.pop()))
-    answer = replace(answer, held=sum(held for _, held in shown))
-    if neither:
-        return replace(answer, reason=f"{neither} of them fit neither with it nor without it")
-    if not shown:
-        return replace(answer, reason="none of them can tell")
-    if not answer.held:
-        last = asked[-1].arrived_at
-        return replace(answer, held_since=last + timedelta(microseconds=1))
-    if answer.held == len(shown):
-        return replace(answer, held_since=asked[0].arrived_at)
-    since = next(at for at, held in shown if held)
-    if any(at >= since and not held for at, held in shown):
-        return replace(answer, reason="some that arrived later do not hold it, and earlier ones do")
-    return replace(answer, held_since=since)
 
 
 def _not_in(sent: Mapping[date, Sent], event: Event, events: list[Event]) -> str | None:
