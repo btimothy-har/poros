@@ -216,7 +216,7 @@ systemctl --user restart poros.service      # everything down, and up again with
 ```
 
 **A start** takes down what is left of an earlier stack, makes the databases' containers, runs `poros migrate`, makes the rest, and ends well only when every container is healthy. It asks for nothing that an old container
-remembers. It may take 21 minutes, because podman may have to copy or fetch whole images. Usually it is one to two minutes.
+remembers. It may take 23 minutes, because podman may have to copy or fetch whole images. Usually it is one to two minutes.
 
 - **While the env file is missing, or lacks a value, it touches nothing,** says `waiting, and trying again soon` with the reason, and is tried again every 10 seconds, without end.
 - **A start that fails** says what is not healthy, takes everything down and is tried again in the same way. So a version that can't run goes up and down until another is deployed.
@@ -252,7 +252,7 @@ When the stack is up again, Airflow tries a task of `daily` that was cut off onc
 ### Switching a profile on
 
 Put `COMPOSE_PROFILES` into the app's Environment, such as `COMPOSE_PROFILES=thinking`, with a comma between two, [as any setting](#changing-a-setting). podman-compose reads it from the env file. The unit then starts the profile's services with the
-rest, waits until they are healthy and stops them too. A service that ends by itself, as the waker does without `POROS_WAKER=on`, counts as a start that failed. Nothing is edited on the server. The profile's own images and values have to be there first: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
+rest, waits until they are healthy and stops them too. A service that ends by itself, as the waker does without `POROS_WAKER=on`, counts as a start that failed. Nothing is edited on the server. The profile's own images and values have to be there first, and an image that a deploy names belongs in the list with which `switch-version.sh` writes `stack.env`: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
 
 ### The first deploy with the unit
 

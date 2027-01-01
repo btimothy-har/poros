@@ -124,7 +124,7 @@ were neither in Airflow's logs nor in its database.
 as.** It starts no new container and needs no new value. That was tried on a Mac with the deploy's own script and an env file without the
 engine's names. For the engine to run there, a later version has to bring:
 
-1. **Its image:** the deploy workflow builds and publishes `trade`, as it does `dbt`, and `switch-version.sh` sets `POROS_TRADE_IMAGE`. The
+1. **Its image:** the deploy workflow builds and publishes `trade`, as it does `dbt`, and `switch-version.sh` sets `POROS_TRADE_IMAGE` and writes it into `stack.env` for [the unit](deploying.md#the-unit). The
    new package has to be made public once.
 2. **Three values in `poros-production`:** `POROS_API_TOKEN` (`openssl rand -hex 32`), `POROS_ENGINE_CLICKHOUSE_PASSWORD`, of letters and digits
    only, and `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256`.

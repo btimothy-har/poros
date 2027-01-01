@@ -24,7 +24,7 @@ KillMode=process
 Restart=on-failure
 RestartSec=10
 # More than all the limits in stack.sh together. Podman may have to copy or fetch whole images.
-TimeoutStartSec=1300
+TimeoutStartSec=1400
 # The same for a stop. When a start is cut off it holds twice, for the script's end and for ExecStopPost. That
 # is still under the 5 minutes that drydock gives an account.
 TimeoutStopSec=90
