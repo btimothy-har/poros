@@ -1,9 +1,11 @@
 from argparse import ArgumentParser, ArgumentTypeError
-from collections.abc import Iterator
+from collections import Counter
+from collections.abc import Collection, Iterator, Mapping
 from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
@@ -11,12 +13,21 @@ from django.db.models import Max
 
 from poros.warehouse.capture.landing import Capture
 from poros.warehouse.identity import landed, rule
-from poros.warehouse.identity.admission import Admission
+from poros.warehouse.identity.admission import Admission, Admitted
 from poros.warehouse.identity.changes import ChangesError, to_text
 from poros.warehouse.identity.landed import UnreadableError
 from poros.warehouse.identity.models import Flag, Security
-from poros.warehouse.identity.register import RefusedError, known, observe, rebuild
+from poros.warehouse.identity.register import (
+    NotAdmittedError,
+    RefusedError,
+    known,
+    observe,
+    rebuild,
+)
 from poros.warehouse.management.records import configure_logfire, recorded
+from poros.warehouse.universe.reading import universes_of
+
+_NEW_YORK = ZoneInfo("America/New_York")
 
 
 class Command(BaseCommand):
@@ -44,7 +55,27 @@ class Command(BaseCommand):
             help="the codes were already these securities' in captures from this moment on, such as"
             " 2027-01-05T13:00:00Z. Needs --reason",
         )
-        admit.add_argument("--reason", help="kept in the register with each admission")
+        admit.add_argument("--reason", help="kept in the register with the admission")
+        admit.add_argument(
+            "--all",
+            action="store_true",
+            help="in place of codes: every code of the symbol list. One that fails a check is"
+            " counted, and is no error",
+        )
+        admit.add_argument(
+            "--at-most",
+            type=int,
+            metavar="N",
+            help="with --all: admit nobody, and fail, when more than N would be admitted",
+        )
+        admit.add_argument(
+            "--look", action="store_true", help="say what would be admitted, and admit nobody"
+        )
+        admit.add_argument(
+            "--job",
+            default="by hand",
+            help="with --all: the job that this run is, for its record in Logfire",
+        )
 
         observe_ = actions.add_parser(
             "observe", help="follow and flag securities by each mapping that is not observed yet"
@@ -58,9 +89,16 @@ class Command(BaseCommand):
 
     def handle(self, *_args: Any, **options: Any) -> None:
         match options["action"]:
+            case "admit" if options["all"] and not options["look"]:
+                configure_logfire()
+                with recorded("admit run", job=options["job"]) as run, _told():
+                    self._admit_all(options, run)
             case "admit":
                 with _told():
-                    self._admit(options)
+                    if options["all"]:
+                        self._admit_all(options, {})
+                    else:
+                        self._admit_named(options)
             case "observe":
                 configure_logfire()
                 with (
@@ -77,47 +115,90 @@ class Command(BaseCommand):
                 with _told():
                     self._rebuild()
 
-    def _admit(self, options: dict[str, Any]) -> None:
-        etfs, since, reason = options["etf"], options["since"], options["reason"]
+    def _admit_named(self, options: dict[str, Any]) -> None:
+        """Somebody picked these codes, so one that is refused is an error."""
+        etfs = options["etf"]
         codes = list(dict.fromkeys([*options["codes"], *_codes_in(options["file"]), *etfs]))
         if not codes:
-            raise CommandError("name at least one code")
+            raise CommandError("name at least one code, or ask for --all")
+        if options["at_most"] is not None:
+            raise CommandError("--at-most is for --all")
+        admission = self._admission(options)
+        results = admission.admit(codes, etfs=etfs, look=options["look"])
+        for code, result in results.items():
+            if isinstance(result, Admitted) and not result.is_new:
+                self.stdout.write(f"{code}: is security {result.security_id} already")
+        self._tell_admitted(admission, results, _count(results), look=options["look"])
+        refused = [
+            f"{code}: {result}"
+            for code, result in results.items()
+            if not isinstance(result, Admitted)
+        ]
+        if refused:
+            raise CommandError("\n".join([f"{len(refused)} codes refused:", *refused]))
+
+    def _admit_all(self, options: dict[str, Any], run: dict[str, Any]) -> None:
+        """Nobody picked these codes, and some always fail, so the refused are only counted.
+
+        The run's record has the text of an error, so none here may hold a code or a FIGI.
+        """
+        if options["codes"] or options["file"] or options["etf"]:
+            raise CommandError("--all takes no codes. Name an ETF in a run of its own")
+        admission = self._admission(options)
+        # In an order that does not depend on the provider's, because the IDs are for good.
+        codes = sorted(admission.listings)
+        results = admission.admit(codes, look=True)
+        new, at_most = _count(results)["admitted"], options["at_most"]
+        if not options["look"]:
+            if at_most is not None and new > at_most:
+                raise CommandError(
+                    f"{new} codes would be admitted and at most {at_most} may be, so none was. Look"
+                    " at them with `poros identity admit --all --look`. If they are right, admit"
+                    " them by hand, without --at-most"
+                )
+            results = admission.admit(codes)
+        counts = _count(results)
+        run.update(counts)
+        self._tell_admitted(admission, results, counts, look=options["look"])
+        for check, number in counts["refused"].items():
+            self.stdout.write(f"  refused, {check}: {number}")
+
+    def _tell_admitted(
+        self,
+        admission: Admission,
+        results: Mapping[str, Admitted | NotAdmittedError],
+        counts: dict[str, Any],
+        *,
+        look: bool,
+    ) -> None:
+        verb = "would be admitted" if look else "admitted"
+        for code, result in results.items():
+            if isinstance(result, Admitted) and result.is_new:
+                self.stdout.write(f"{code}: {verb} as security {result.security_id}")
+        self.stdout.write(
+            f"{verb} {counts['admitted']}, already there {counts['already_there']}, "
+            f"refused {sum(counts['refused'].values())}, from the mapping that arrived at "
+            f"{to_text(admission.mapping.observation.at)}"
+        )
+
+    def _admission(self, options: dict[str, Any]) -> Admission:
+        since, reason = options["since"], options["reason"]
         if since and not (reason and reason.strip()):
             raise CommandError("--since needs a --reason")
         mapping, symbols = _newest_captures()
-        moment = to_text(mapping.arrived_at)
         if since and since > mapping.arrived_at:
+            moment = to_text(mapping.arrived_at)
             raise CommandError(f"--since is after the newest mapping, which arrived at {moment}")
-
         admission = Admission(
             landed.read_mapping(mapping), landed.read_symbols(symbols), since, reason
         )
         self._tell_empty(admission.mapping, indent="")
-        new = there = 0
-        refused = []
-        for code in codes:
-            try:
-                admitted = admission.admit(code, as_etf=code in etfs)
-            except RefusedError as error:
-                refused.append(f"{code}: {error}")
-                continue
-            if admitted.is_new:
-                new += 1
-                self.stdout.write(f"{code}: admitted as security {admitted.security_id}")
-            else:
-                there += 1
-                self.stdout.write(f"{code}: is security {admitted.security_id} already")
-        self.stdout.write(
-            f"admitted {new}, already there {there}, refused {len(refused)}, "
-            f"from the mapping that arrived at {moment}"
-        )
-        if refused:
-            raise CommandError("\n".join([f"{len(refused)} codes refused:", *refused]))
+        return admission
 
     def _observe(self, run: dict[str, Any]) -> None:
         """Give the register what waits. One bad mapping keeps no later one from being observed."""
         waiting = landed.waiting(settings.ARCHIVE_DIR, known())
-        run["flags_open"] = _open_flags()
+        run.update(_open_flags())
         failures = []
         for capture in waiting:
             moment = to_text(capture.arrived_at)
@@ -131,7 +212,7 @@ class Command(BaseCommand):
             run["arrived_at"] = moment
             run["followed"] += sum(isinstance(outcome, rule.Followed) for outcome in outcomes)
             run["flags_raised"] += sum(isinstance(outcome, rule.Raised) for outcome in outcomes)
-            run["flags_open"] = _open_flags()
+            run.update(_open_flags())
             self.stdout.write(f"the mapping that arrived at {moment}:")
             self._tell_empty(mapping, indent="  ")
             for line in map(_sentence, outcomes):
@@ -140,7 +221,8 @@ class Command(BaseCommand):
                 self.stdout.write("  nothing changed")
         self.stdout.write(
             f"observed {run['observed']}, followed {run['followed']}, "
-            f"flags raised {run['flags_raised']}, flags open {run['flags_open']}"
+            f"flags raised {run['flags_raised']}, flags open {run['flags_open']}, "
+            f"on members {run['flags_open_on_members']}"
         )
         if failures:
             raise CommandError("\n".join([f"{len(failures)} mappings not observed:", *failures]))
@@ -154,14 +236,18 @@ class Command(BaseCommand):
     def _list_flags(self) -> None:
         known()  # So that a flag which only the files have is listed too.
         flags = Flag.objects.filter(closed_by=None).order_by("id")
+        universes = _universes_today([flag.security_id for flag in flags])
         for flag in flags:
+            of = ", ".join(universes.get(flag.security_id, []))
             until = f"until {to_text(flag.until)}" if flag.until else "and still stands"
             self.stdout.write(
                 f"flag {flag.id}: security {flag.security_id}, "
                 f"code {flag.details['code'] or 'none'}, {flag.reason}, "
-                f"since {to_text(flag.since)} {until}\n  {flag}"
+                f"since {to_text(flag.since)} {until}, "
+                f"{f'a member of {of}' if of else 'in no universe'}\n  {flag}"
             )
-        self.stdout.write(f"flags open {len(flags)}")
+        on_members = sum(flag.security_id in universes for flag in flags)
+        self.stdout.write(f"flags open {len(flags)}, on members {on_members}")
 
     def _rebuild(self) -> None:
         last = rebuild()
@@ -202,8 +288,31 @@ def _newest_captures() -> tuple[Capture, Capture]:
     return newest, symbols
 
 
-def _open_flags() -> int:
-    return Flag.objects.filter(closed_by=None).count()
+def _count(results: Mapping[str, Admitted | NotAdmittedError]) -> dict[str, Any]:
+    """How many were admitted, were there already, and failed each check."""
+    admitted = [result for result in results.values() if isinstance(result, Admitted)]
+    failed = Counter(
+        str(result.check) for result in results.values() if isinstance(result, NotAdmittedError)
+    )
+    return {
+        "admitted": sum(result.is_new for result in admitted),
+        "already_there": sum(not result.is_new for result in admitted),
+        "refused": dict(sorted(failed.items())),
+    }
+
+
+def _open_flags() -> dict[str, int]:
+    """How many flags are open, and how many of them on a security that is in a universe today."""
+    flagged = list(Flag.objects.filter(closed_by=None).values_list("security_id", flat=True))
+    members = _universes_today(flagged)
+    return {
+        "flags_open": len(flagged),
+        "flags_open_on_members": sum(security_id in members for security_id in flagged),
+    }
+
+
+def _universes_today(security_ids: Collection[int]) -> dict[int, list[str]]:
+    return universes_of(security_ids, datetime.now(_NEW_YORK).date())
 
 
 def _sentence(outcome: rule.Outcome) -> str:

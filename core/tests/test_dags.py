@@ -110,17 +110,35 @@ def signals(dag: Dag) -> list[str]:
     return [name for task in dag.tasks.values() for name in task.options.get("outlets", [])]
 
 
-def test_daily_ends_with_the_load_which_gives_a_signal_and_is_judged_by_its_four_steps(
+def test_daily_ends_with_the_load_which_gives_a_signal_and_is_judged_by_its_five_steps(
     dags: dict[str, Dag],
 ) -> None:
     daily = dags["daily"]
-    steps = ["capture", "observe", "copy", "load"]
+    steps = ["capture", "observe", "admit", "copy", "load"]
     assert list(daily.tasks) == [*steps, "all_ended_well"]
     assert daily.tasks["load"].after == ["copy"]
     assert daily.tasks["load"].options["outlets"] == ["eodhd_raw.daily_prices"]
     assert signals(daily) == ["eodhd_raw.daily_prices"]
     assert daily.tasks["all_ended_well"].after == steps
     assert "trigger_rule" not in daily.tasks["all_ended_well"].options
+
+
+def test_the_daily_admission_has_a_ceiling_and_gets_the_database_and_nothing_else(
+    dags: dict[str, Dag],
+) -> None:
+    daily = dags["daily"]
+    admit = daily.tasks["admit"]
+    assert admit.after == ["observe"]
+    assert daily.tasks["copy"].after == ["admit"]
+    command = ["identity", "admit", "--all", "--at-most", "100", "--job", "daily"]
+    assert admit.options["command"] == command
+    assert admit.options["trigger_rule"] == "all_done"  # Or a failed one would stop the load.
+    assert admit.options["private_environment"] == {
+        "POROS_DATABASE_URL": "the-database",
+        "LOGFIRE_TOKEN": "the-token",
+        "LOGFIRE_ENVIRONMENT": "prod",
+    }
+    assert admit.options["environment"] == {}
 
 
 def test_a_models_dag_builds_that_model_alone_and_gives_a_signal_of_its_tables_name(

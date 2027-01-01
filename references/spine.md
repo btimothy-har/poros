@@ -72,7 +72,7 @@ They are defined by the numbered files 007 to 009 in `core/poros/warehouse/raw/t
 uv run --project core --env-file .env poros universe copy
 ```
 
-It prints how many rows each table has. On the server `daily` runs it ([deploying](deploying.md#the-daily-copy)). By hand, run it when a decision or a newer list should count before the next day.
+It prints how many rows each table has. `security_codes` has every admitted security, and most are in no universe. With 5,800 invented ones a copy took 0.1 seconds on a Mac. On the server `daily` runs it ([deploying](deploying.md#the-daily-copy)). By hand, run it when a decision or a newer list should count before the next day.
 
 1. **It reads Postgres,** the codes with their flags in one statement, so that both are of one moment.
 2. **It writes each table beside the old one,** as `reference.security_codes_new` and so on. A run that stops here has changed nothing. What it left behind is replaced by the next.
