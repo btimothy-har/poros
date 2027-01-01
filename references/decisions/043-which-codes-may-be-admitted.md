@@ -1,6 +1,7 @@
 ---
 status: active
 areas: [core/poros/warehouse/identity]
+amended_by: [62]
 ---
 
 ## 43. Only plain shares on a main exchange are admitted, and an ETF by name

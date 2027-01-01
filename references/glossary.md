@@ -41,11 +41,11 @@
 | Clean | Checked, and not repaired: a row that cannot be right fails the build |
 | Gold | The fourth layer: only what a seat or the scorecard reads |
 | Model | In the data, a SQL transformation of dbt's. In a seat, a language model |
-| Universe | A named set of securities that Poros may trade, each with the days on which it is in: [universes](universe.md). The first is a snapshot of the S&P 500 |
+| Universe | A named set of securities, which says what is priced, scored and tradable, each with the days on which it is in: [universes](universe.md). The first is a snapshot of the S&P 500 |
 | Spine | Our word for the three tables of the database `reference`, which say which security a bronze row belongs to, and who is in which universe on a day. A daily copy of what Postgres holds: [the spine](spine.md) |
 | Member | A security that is in a universe on a day |
 | Member file | A list of the members of one universe on one day, by the provider's codes |
-| Admitted | A security is admitted when its code has passed the checks. It gets its security ID then, and is in no universe by that |
+| Admitted | A security is admitted when its code has passed the checks. It gets its security ID then, which means that we know who it is. It is in no universe by that. Every plain share is admitted by itself each day |
 | Security | One share class. Two classes of one company are two securities |
 | Security ID | Poros's own lasting number for a security. The provider's codes can be reused, and this never is |
 | Register | The record of all security IDs, and of which codes and FIGIs each had and when: [identity](identity.md) |
@@ -55,7 +55,7 @@
 | Moment of capture | When a response arrived. What a code means depends on it, and not on the session |
 | Observation | What the provider's ID mapping showed for the whole market at one moment of capture |
 | Followed | A security is followed when its FIGI is seen under another code, and that code becomes its own |
-| Flag | What the register asks a person to look at. While it is open, the security's code is in doubt |
+| Flag | What the register asks a person to look at. While it is open, the security's code is in doubt. Only one on a member sends an alert |
 | Intraday | Within a session: anything finer than daily bars |
 
 ## Names

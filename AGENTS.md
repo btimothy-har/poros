@@ -26,10 +26,10 @@ The top level lists the parts of Poros. So far they are `core`, the Python side,
 engine in Rust, of which only [its joint with Django](references/joint.md) is built, and the
 stack that runs them on a server, `compose.yml` with `airflow` and `clickhouse`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, each day's symbol list, symbol changes, earnings calendar and ID mapping, and the whole market's news of every calendar day. It catches up on the
-sessions that are missing, follows the admitted securities through each new ID mapping, and then loads bars, splits and dividends into ClickHouse, all
+sessions that are missing, follows the admitted securities through each new ID mapping, admits every plain share that is new, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
-starts when what it reads was loaded. The register of security IDs is filled by a command, from the landed ID mapping.
-And it has named universes, each with the days on which a security is a member, which a command loads from files.
+starts when what it reads was loaded. The register of security IDs is filled from the landed ID mapping, and the first admission of the whole market is by hand.
+Admitted means only that we know who a security is. What is priced, scored and tradable are the named universes, each with the days on which a security is a member, which a command loads from files.
 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
@@ -112,7 +112,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **ClickHouse never goes through Django's ORM.** Numbered SQL files define the tables of `eodhd_raw` and `reference`, and dbt defines the models.
 - **Airflow has its own database and its own user** on the same Postgres server, and never opens Poros's.
   The scheduler's container does hold the address of Poros's database, password included, to hand it on. Of a
-  DAG's tasks, only `observe` and `copy` open that database, each in a container of its own that runs `poros`.
+  DAG's tasks, only `observe`, `admit` and `copy` open that database, each in a container of its own that runs `poros`.
 
 ## Hard limits
 

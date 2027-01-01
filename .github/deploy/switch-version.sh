@@ -135,10 +135,10 @@ check "the check of the DAGs" "Airflow cannot read one of this version's DAGs" \
   -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler \
   bash -c 'for file in /opt/airflow/dags/*.py; do python "$file" || exit; done'
 
-# 2. The old version makes way. A capture that runs is stopped, and so are an observe, a copy, a load,
-# a build and a backfill: what they landed, observed, loaded or built stays, and a copy leaves whole
-# tables. The next daily run goes on from there, a backfill waits for a new start, and a signal that no
-# model's DAG has taken yet is kept in Airflow's database.
+# 2. The old version makes way. A capture that runs is stopped, and so are an observe, an admission, a
+# copy, a load, a build and a backfill: what they landed, observed, admitted, loaded or built stays, and
+# a copy leaves whole tables. The next daily run goes on from there, a backfill waits for a new start,
+# and a signal that no model's DAG has taken yet is kept in Airflow's database.
 say "stopping what runs"
 containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
 old=$(containers)
@@ -154,8 +154,8 @@ done
 [ -z "$(containers)" ] || fail "the old version's containers could not be removed"
 # A build's container is named for its model, and only the running version knows which there are.
 # shellcheck disable=SC2046
-podman rm --force --ignore poros-capture poros-observe poros-copy poros-load poros-backfill \
-  $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
+podman rm --force --ignore poros-capture poros-observe poros-admit poros-copy poros-load \
+  poros-backfill $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
 rm -rf "$POROS_ROOT/release"
 cp -R "$files" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"
