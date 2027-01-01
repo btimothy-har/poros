@@ -30,7 +30,7 @@
 | Word | Meaning |
 | --- | --- |
 | Capture | One request to a provider and the response to it, landed. When the answer comes in pages, all of them together are one capture. A second fetch is a new capture. Also the folder that does it |
-| Today's state | What the provider only tells as it is now, and never as it was: the symbol list, the symbol changes and the ID mapping |
+| Today's state | What the provider only tells as it is now, and never as it was: the symbol list, the symbol changes, the earnings calendar and the ID mapping |
 | Landing | The first layer: each response as received, in compressed files. Once written, a file never changes |
 | Archive | The folder that landing is in, `POROS_ARCHIVE_DIR` |
 | Manifest | The small file of each capture that says what it is. Without one, a landed response does not count |

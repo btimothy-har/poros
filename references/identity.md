@@ -112,7 +112,7 @@ The same holds for `--all`, and the run then fails. The newest mapping itself ma
 
 ### The daily admission
 
-`poros identity admit --all` takes every code of the symbol list in place of named ones (decision [61](decisions/061-every-plain-share-is-admitted-each-day.md)). On the server `daily` runs it after `observe`, with `--at-most 100`.
+`poros identity admit --all` takes every code of the symbol list in place of named ones (decision [62](decisions/062-every-plain-share-is-admitted-each-day.md)). On the server `daily` runs it after `observe`, with `--at-most 100`.
 
 - **The checks are the same. A code that fails one is counted by reason and is no error.** The run prints the counts and [reports them](observability.md#by-admit). To see why one code is refused, name it: `poros identity admit CODE --look`.
 - **The IDs follow the order of the codes,** so the same lists give the same IDs on any machine.
@@ -122,8 +122,8 @@ The same holds for `--all`, and the run then fails. The newest mapping itself ma
 **The first admission of the whole market is by hand,** and so is one after the ceiling was hit:
 
 ```sh
-poros identity admit --all --look                                           # the codes, and the counts by reason
-poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…"        # the same codes, for good
+poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look   # the codes, and the counts by reason
+poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…"          # the same codes, for good
 ```
 
 `--since` is for bars that were fetched before. The daily run never gives one, so its codes start at the moment of their mapping.

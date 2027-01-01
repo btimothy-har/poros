@@ -2,7 +2,7 @@
 status: active
 areas: [core/poros/warehouse/universe]
 amends: [26]
-amended_by: [61]
+amended_by: [62]
 ---
 
 ## 44. The universe is a table of named universes, and the S&P 500 is the first

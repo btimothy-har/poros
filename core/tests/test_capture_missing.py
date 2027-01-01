@@ -20,7 +20,7 @@ pytestmark = pytest.mark.usefixtures("archive")
 NOW = datetime(2027, 1, 12, 3, 0, tzinfo=UTC)
 
 # The end of a run's last line. Today's state and the news have landed in all of these tests.
-TODAY = ", 0 of symbols, 0 of symbol-changes, 0 of news, 0 of id-mapping"
+TODAY = ", 0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of news, 0 of id-mapping"
 
 
 class Clock(datetime):

@@ -47,7 +47,7 @@ class Agent:
     def __init__(self, act: Act) -> None:
         self.act = act
 
-    def start(self, _version: Version, api_pass: str, _arguments: list[str]) -> "Agent":
+    def start(self, _version: Version, api_pass: str, _arguments: list[str], _text: str) -> "Agent":
         self.api_pass = api_pass
         return self
 

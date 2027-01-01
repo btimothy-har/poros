@@ -23,6 +23,10 @@ GATE = "http://gate:3128"
 GATE_TO_THE_MODEL = "http://gate:8080"
 # Stands where the program looks for a login, while the gate has the real one.
 NO_LOGIN = "held-by-the-gate"
+# The turn's text, beside the instructions. The program reads it as its input, which podman gives no
+# container that is made this way, so a shell opens it and gives way to the program.
+TEXT = "update.txt"
+READING_IT = ["sh", "-c", f'exec claude "$@" < /instructions/{TEXT}', "claude"]
 
 
 # The bytes before each frame of podman's log.
@@ -43,8 +47,10 @@ class Sandbox:
     # A turn's limit.
     seconds: int
 
-    def start(self, version: Version, api_pass: str, arguments: list[str]) -> "Container":
-        prepare(self.folders, version)
+    def start(
+        self, version: Version, api_pass: str, arguments: list[str], text: str
+    ) -> "Container":
+        prepare(self.folders, version, text)
         container = Container(self.socket)
         # The name is fixed, so that a second one cannot start beside it.
         container.remove()
@@ -74,6 +80,7 @@ class Sandbox:
             "name": NAME,
             "image": self.image,
             "image_pull_policy": "never",
+            "entrypoint": READING_IT,
             # The container is the boundary, so the program asks nobody before it uses a tool.
             "command": [
                 *arguments,
@@ -124,8 +131,9 @@ class Sandbox:
         return environment
 
 
-def prepare(folders: Path, version: Version) -> Path:
-    """Make the folders of the version's seat, with its prompt where the program reads instructions.
+def prepare(folders: Path, version: Version, text: str) -> Path:
+    """Make the folders of the version's seat, with its prompt where the program reads instructions,
+    and beside it the turn's text.
 
     The sandbox gets the three folders and not the one that they are in, and can write in the first
     two alone. So nothing of an agent's is ever in the way of what is written here.
@@ -135,6 +143,7 @@ def prepare(folders: Path, version: Version) -> Path:
         for name in ("permanent", "transcripts", "instructions"):
             (own / name).mkdir(parents=True, exist_ok=True)
         (own / "instructions" / "CLAUDE.md").write_text(version.prompt, encoding="utf-8")
+        (own / "instructions" / TEXT).write_text(text, encoding="utf-8")
     except OSError as error:
         raise ProgramError(
             f"the seat's folders could not be made ({type(error).__name__})"

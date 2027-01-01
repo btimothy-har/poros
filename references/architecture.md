@@ -2,7 +2,7 @@
 
 How Poros is meant to work. It is to be a fully autonomous trading and investing engine, built in
 [three stages](../docs/roadmap.md#the-three-stages). Only five things are built: landing daily bars, splits and dividends,
-each day's symbol list, symbol changes and ID mapping, and every calendar day's news ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
+each day's symbol list, symbol changes, earnings calendar and ID mapping, and every calendar day's news ([landing](landing.md)); loading bars, splits and dividends into bronze ([bronze](bronze.md)), which the DAG `daily`
 does after the capture ([deploying](deploying.md#the-dags)); the register of security IDs ([identity](identity.md)), which a command fills and `daily` keeps up to date;
 the universes ([universes](universe.md)), which a command loads from files; and the first model of silver, the members' daily
 prices ([silver](silver.md)), which a DAG of its own builds after the daily load, from the version after 0.5.0 on. So read the present tense as the design. The rules that
@@ -14,7 +14,7 @@ is still open in the [roadmap](../docs/roadmap.md).
 Airflow's DAG `daily` runs one loop for each US trading session. The seats decide. Code sizes, checks, fills and
 scores. Every step lands in an append-only event log.
 
-1. Capture last session's bars, splits and dividends, today's symbol list, symbol changes and ID mapping, and the news,
+1. Capture last session's bars, splits and dividends, today's symbol list, symbol changes, earnings calendar and ID mapping, and the news,
    follow the admitted securities through that mapping, admit the shares that are new, and load into bronze every bar, split and dividend that it lacks
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
@@ -77,13 +77,14 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   and dividends waits until something needs it.
 - **It also lands who is who, every day:** the symbol list, the symbol changes and the ID mapping, for the whole market
   (decision [40](decisions/040-who-is-who-is-captured-every-day.md)). They have no past to fetch, and stop at landing.
+- **And the [earnings calendar](landing.md#the-earnings-calendar),** as it stands each day. It stops at landing too.
 - **And the news of the whole market,** for every calendar day and for today so far, with the full text (decision
   [54](decisions/054-the-whole-markets-news-is-captured-every-day.md)). It stops at landing too.
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
 - **A security is admitted through checks,** and gets its ID then. Every plain share is, by itself each day (decision
-  [61](decisions/061-every-plain-share-is-admitted-each-day.md)). Being in a universe is another matter: named universes
+  [62](decisions/062-every-plain-share-is-admitted-each-day.md)). Being in a universe is another matter: named universes
   have members with a first and a last day, loaded from files ([universes](universe.md), decision
   [44](decisions/044-the-universe-is-a-table-of-named-universes.md)).
 - **The register of security IDs** says which security a provider's code meant at a moment of capture, and follows a

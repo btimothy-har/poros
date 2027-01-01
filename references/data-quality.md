@@ -25,6 +25,7 @@ The samples named below:
 - **30 Dec 2026, 144 sessions of bars:** 9 from 2005 to 2026, and 135 from June to December 2026, with 6.8 million rows.
 - **30 Dec 2026, splits and dividends:** 15 captures of splits with 91 rows, for sessions from 2005 to 2026, and 7 of dividends with 1,383 rows, from 2005 to 2020. Small samples.
 - **30 Dec 2026, who is who:** the whole US ID mapping, one symbol list, and the symbol changes of June 2022, 2025 and 2026. One snapshot, not a series.
+- **1 Jan 2027, earnings calendar:** one request, for 2027-01-01 to 2027-03-31.
 - **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 
@@ -276,6 +277,20 @@ The samples named below:
 - **Detail:** 13 rows, FB to META among them, effective 2022-06-09.
 - **Means:** nothing about how complete the history is.
 
+## Earnings calendar
+
+### A window of three months came in one answer
+
+- **Seen:** 1 Jan 2027, one request.
+- **Detail:** one JSON object with `type`, `description`, `from`, `to` and `earnings`, without pages: 23,603 rows, 4.3 MB, 160 KB in gzip. 2,971 rows have a code that ends in `.US`.
+- **Means:** nothing shows that this was all of the window. The [capture](landing.md#the-earnings-calendar) asks for 150 days, which was not tried.
+
+### A row often has no estimate and no time of day
+
+- **Seen:** 1 Jan 2027, the same answer.
+- **Detail:** `before_after_market` and `estimate` are missing on many rows. The provider's page says that `difference` is 0 when the estimate is missing, and names no field for a confirmed day.
+- **Means:** a `difference` of 0 does not show that the estimate was met, and a report day may still move.
+
 ## News
 
 ### The whole market's news can be asked for without a ticker, by day
@@ -343,6 +358,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether small companies' old splits and dividends are as complete as the big names'.**
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
+- **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.
 - **How often `close` under today's code is adjusted.**

@@ -4,7 +4,7 @@ areas: [core/poros/warehouse/identity, core/poros/warehouse/management, airflow]
 amends: [43, 44, 45]
 ---
 
-## 61. Every plain share is admitted each day, and a flag calls a person only for a member
+## 62. Every plain share is admitted each day, and a flag calls a person only for a member
 
 Settled on 1 January 2027. The owner decided to pull admission and universe apart: every plain share gets a security ID by itself,
 and the universes stay small. **Admitted means that we know who it is. A universe says what is priced, scored and tradable.** How it works is in

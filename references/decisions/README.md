@@ -97,7 +97,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 54. [The whole market's news is captured every day, with its full text](054-the-whole-markets-news-is-captured-every-day.md): `core/poros/warehouse/capture`, `core/poros/warehouse/providers`, `airflow`
 - 55. [Silver holds the members of the universes that it is told, and SPY is in one of benchmarks](055-silver-holds-the-members-of-named-universes.md): `dbt`, `core/poros/warehouse/universe`
 - 58. [An odd value of a split or a dividend is left out, and its row is loaded](058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md): `core/poros/warehouse/raw`
-- 61. [Every plain share is admitted each day, and a flag calls a person only for a member](061-every-plain-share-is-admitted-each-day.md): `core/poros/warehouse/identity`, `core/poros/warehouse/management`, `airflow`
+- 62. [Every plain share is admitted each day, and a flag calls a person only for a member](062-every-plain-share-is-admitted-each-day.md): `core/poros/warehouse/identity`, `core/poros/warehouse/management`, `airflow`
 
 ### The two sides and the server
 
@@ -122,6 +122,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 57. [A plan is written once, and only the engine says what became of it](057-a-plan-is-written-once.md): `core/poros/trading`
 - 59. [The thinking side is an agent in a sandbox, behind the plans' door](059-the-thinking-side-is-an-agent-in-a-sandbox.md): `core/poros/thinking`, `sandbox`, `clickhouse`
 - 60. [A seat is a file, and each change of it is a recorded version](060-a-seat-is-a-file-with-recorded-versions.md): `core/poros/thinking`, `sandbox`
+- 61. [A seat keeps notes through Django, and the program's own memory is off](061-a-seat-keeps-notes-through-django.md): `core/poros/thinking`, `sandbox`
 
 ## Superseded
 
