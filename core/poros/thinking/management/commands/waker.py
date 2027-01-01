@@ -12,13 +12,14 @@ from django.core.management.base import BaseCommand, CommandError
 
 from poros.thinking import sandbox
 from poros.thinking.models import Turn, Update, Version
+from poros.thinking.notes import notes_of
 from poros.thinking.seats import DefinitionError, names, newest_version, read
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
 
 
 class Command(BaseCommand):
-    help = "The waker: run it, leave a seat an update, or show what became of one, and the seats."
+    help = "The waker: run it, leave a seat an update, or show its turns, versions and notes."
 
     def add_arguments(self, parser: ArgumentParser) -> None:
         actions = parser.add_subparsers(dest="action", required=True)
@@ -28,6 +29,9 @@ class Command(BaseCommand):
         tell.add_argument("file", metavar="FILE", help="a text file, or - for the input")
         actions.add_parser("seats", help="print each seat, and why it waits if it does")
         actions.add_parser("versions", help="print each version of a seat").add_argument(
+            "seat", metavar="SEAT"
+        )
+        actions.add_parser("notes", help="print a seat's notes, struck ones too").add_argument(
             "seat", metavar="SEAT"
         )
         actions.add_parser("show", help="print a turn and its messages").add_argument(
@@ -43,6 +47,8 @@ class Command(BaseCommand):
             self._seats()
         elif options["action"] == "versions":
             self._versions(options["seat"])
+        elif options["action"] == "notes":
+            self._notes(options["seat"])
         else:
             self._show(options["turn"])
 
@@ -115,6 +121,20 @@ class Command(BaseCommand):
             }
             self.stdout.write(json.dumps(shown, indent=2))
 
+    def _notes(self, seat: str) -> None:
+        """One on a line, oldest first."""
+        for note in notes_of(seat, struck=True):
+            shown = {
+                "note": note.id,
+                "written_at": note.written_at.isoformat(),
+                "written_turn": note.written_turn_id,
+                "text": note.text,
+                "struck_at": note.struck_at.isoformat() if note.struck_at else None,
+                "struck_turn": note.struck_turn_id,
+                "reason": note.reason,
+            }
+            self.stdout.write(json.dumps(shown))
+
     def _show(self, number: int) -> None:
         turn = Turn.objects.filter(id=number).first()
         if turn is None:
@@ -130,6 +150,7 @@ class Command(BaseCommand):
             "started_at": turn.started_at.isoformat(),
             "ended_at": turn.ended_at.isoformat() if turn.ended_at else None,
             "steps": turn.steps,
+            "given": turn.given,
         }
         self.stdout.write(json.dumps(shown, indent=2))
         for message in turn.messages.order_by("number"):

@@ -1,5 +1,5 @@
-"""The API that the agent in the sandbox calls. It can submit a plan and look up a
-company, and nothing else.
+"""The API that the agent in the sandbox calls. It can submit a plan, look up a company, and write,
+list and strike its seat's notes. Nothing else.
 
 It is apart from the engine's (`poros.trading.api`), whose description the Rust types come from. The
 engine has a token. The agent has a pass that the waker made for its turn, and is known by it.
@@ -16,7 +16,8 @@ from ninja.security import HttpBearer
 from pydantic import ConfigDict, Field
 
 from poros.thinking.lookups import Answer, LookupRefusedError, look_up
-from poros.thinking.models import Submission, Turn
+from poros.thinking.models import Note, Submission, Turn
+from poros.thinking.notes import NoteError, notes_of, strike, write
 from poros.thinking.turns import turn_of
 from poros.trading import models
 from poros.trading.plans import NewPlan, PlanError, Proposal, submit
@@ -65,6 +66,52 @@ def submit_plan(
     except PlanError as error:
         return Status(422, Refused(detail=str(error)))
     return Status(201, plan)
+
+
+# The seat's notes. It is the pass that says whose, so no request names a seat.
+
+
+class NewNote(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str
+
+
+class Strike(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str
+
+
+class Kept(Schema):
+    id: int
+    text: str
+    written_at: datetime
+    written_turn_id: int
+    struck_at: datetime | None
+    struck_turn_id: int | None
+    reason: str | None
+
+
+@seats.post("/notes", response={201: Kept, 422: Refused})
+def write_note(request: TurnRequest, new: NewNote) -> Status[Note] | Status[Refused]:
+    try:
+        return Status(201, write(request.auth, new.text))
+    except NoteError as error:
+        return Status(422, Refused(detail=str(error)))
+
+
+@seats.get("/notes", response=list[Kept])
+def list_notes(request: TurnRequest, struck: bool = False) -> list[Note]:  # noqa: FBT001, FBT002
+    return list(notes_of(request.auth.version.seat, struck=struck))
+
+
+@seats.post("/notes/{number}/strike", response={200: Kept, 422: Refused})
+def strike_note(request: TurnRequest, number: int, why: Strike) -> Status[Note] | Status[Refused]:
+    try:
+        return Status(200, strike(request.auth, number, why.reason))
+    except NoteError as error:
+        return Status(422, Refused(detail=str(error)))
 
 
 # One key on the way to a part. Postgres stores no zero byte.

@@ -1,7 +1,7 @@
 ---
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/providers]
-amended_by: [40, 54, 61]
+amended_by: [40, 54, 62]
 ---
 
 ## 23. Capture is a fixed list of requests

@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('thinking', '0002_seats'),
+        ('thinking', '0003_notes_and_given_text'),
     ]
 
     operations = [

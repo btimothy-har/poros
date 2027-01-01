@@ -1,5 +1,9 @@
 {
   "cleanupPeriodDays": 36500,
+  "autoMemoryEnabled": false,
+  "env": {
+    "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"
+  },
   "permissions": {
     "deny": ["WebFetch"]
   }

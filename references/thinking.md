@@ -2,15 +2,15 @@
 
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
 there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
-[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md) and [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), and of [the lookup](#looking-up-a-company) in
-[61](decisions/061-fundamentals-are-looked-up-not-captured.md).
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md) and
+[62](decisions/062-fundamentals-are-looked-up-not-captured.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
                                    │                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, to submit a plan or look up a company
+                                                                                      ├──────▶ Django's API, to submit a plan, keep notes and look up a company
                                                                                       └──────▶ the model's host
 ```
 
@@ -39,7 +39,8 @@ prompt: |
 | `poros waker tell SEAT FILE` | Leaves the seat an update, and prints the update's number. Refuses a name that has no file |
 | `poros waker seats` | Each seat with its newest version, how many updates wait, and `ready` or why it waits |
 | `poros waker versions SEAT` | Each version with its four values, the prompt among them |
-| `poros waker show TURN` | A turn with its seat and version, and its messages |
+| `poros waker notes SEAT` | Each of the seat's [notes](#notes), struck ones too |
+| `poros waker show TURN` | A turn with its seat and version, the text it was given, and its messages |
 
 ### Its folders
 
@@ -48,9 +49,40 @@ POROS_ROOT/thinking/seats/<seat>/
   permanent/              /permanent in the sandbox, writable
   transcripts/            /transcripts, writable
   instructions/CLAUDE.md  /instructions, read-only: the prompt, written again before each turn
+  instructions/update.txt the turn's text, which the program reads as its input
 ```
 
 The waker makes them. A turn gets its own seat's three and nothing of another's.
+
+## Notes
+
+A note is a short text that a seat wrote for its later turns. **It belongs to the seat,** and to no version or conversation of it, so it outlives both.
+
+- **It is never changed.** It can be struck, with a reason, and then stays on record. A changed mind is a struck note and a new one. Each has the turn that wrote it, and a struck one the turn that struck it. The database refuses to delete a note, and to change one but for striking it once.
+- **A seat sees and strikes only its own.** The [pass](#the-pass) says which seat asks, so no request names one.
+- **They are few and short:** 1,000 characters for a note and for a reason, and 50 standing notes for a seat, both constants in `core/poros/thinking/notes.py`. A write over either is refused with what to do about it, and nothing is stored or trimmed.
+- **A note is stored as the seat wrote it,** as a plan's thesis is. [See what that means for the login](#the-login).
+
+| Request, with the pass | What it does |
+| --- | --- |
+| `POST /seats/notes` with `{"text": "…"}` | Writes one. Answers 201 with the note and its `id`, or 422 with why not |
+| `GET /seats/notes` | The standing notes, oldest first. With `?struck=true`, the struck ones too, with their reasons |
+| `POST /seats/notes/{id}/strike` with `{"reason": "…"}` | Strikes one. Answers 200 with the note, or 422 with why not |
+
+### What the program is given
+
+The waker puts the notes before the update, in the turn's own text. The update is stored as it was left, and the turn keeps the whole text, with the sandbox's secrets taken out, which `poros waker show` prints.
+
+| Turn | Before the update |
+| --- | --- |
+| The first of a conversation, so every turn of a seat that does not resume, and the first of a new version | A heading `Your standing notes`, and each note with its `id` and time, or `None.` |
+| A later one | One line: how many notes stand, and that the API lists them |
+
+**The text goes to the program on its input,** and not as an argument, because 50 notes and a long update can be more than Linux allows one argument. The waker writes it to `/instructions/update.txt`, and a shell opens that file as the program's input. Of that folder the program reads only `CLAUDE.md` by itself.
+
+### The program's own memory
+
+It is switched off, so that a seat has one memory. The managed settings set both `autoMemoryEnabled: false` and the environment variable `CLAUDE_CODE_DISABLE_AUTO_MEMORY=1`. The variable wins over the setting, and set here it wins over one that a seat puts into its own settings. **This is a design and no barrier:** a seat that wants to keep text still has `/permanent`.
 
 ## The waker
 
@@ -62,6 +94,7 @@ The waker makes them. A turn gets its own seat's three and nothing of another's.
   Claude Code calls a conversation a session, which is a trading day here.
 - **When the first turn of a conversation fails, the next update begins another one,** because nobody can tell whether the program knows the ID. After a later turn that
   fails, the conversation goes on. **An update whose turn failed is not tried again,** but its text stays in the conversation, and the agent may still act on it.
+- **The turn's text,** [the notes](#what-the-program-is-given) and the update, is what the program reads as its input.
 - **Each line that the program writes is a message,** stored as it comes. The waker takes the sandbox's secrets out first. It finds them as they are, and not when the agent has
   encoded them.
 - **A turn fails** when the program ends with another code than 0, says in its last line that it failed, writes no result, or runs past its limit. Then
@@ -92,7 +125,7 @@ The container is the boundary, and Claude Code's own permissions are not: it run
 | The machine | Nothing of it is mounted but those two and the instructions, read-only. Podman's socket is not there |
 | Network | `poros-sandbox`, which has no route out and no names from outside. Only the gate is on it too |
 | Secrets | Two: the pass of its turn, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
-| Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, and web fetch is denied. Web search is not: it runs on the side of the model's host |
+| Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, [the program's own memory](#the-programs-own-memory) is off, and web fetch is denied. Web search is not: it runs on the side of the model's host |
 
 ### The pass
 
@@ -101,13 +134,12 @@ SHA-256, and the waker takes it out of every line that it stores.
 
 ### The gate
 
-A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets four things through:
+A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets three things through:
 
 | To | What |
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
-| `api:8000` | `POST /seats/plans` alone. It takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in |
-| `api:8000` | `POST /seats/fundamentals` alone, which [looks up a company](#looking-up-a-company) |
+| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
@@ -121,6 +153,8 @@ In both, the words of a web search go on from there to a search service.
 | --- | --- | --- |
 | Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
 | `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
+
+**While the sandbox holds the login, a seat can put it into a note, a plan's thesis or the part that it names in a lookup, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
 
 In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
 
@@ -161,7 +195,7 @@ curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API
 ### What the API service holds
 
 The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** It already had Poros's database and the engine's token.
-Nothing of the agent's runs in it, and the gate lets only the two requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
+Nothing of the agent's runs in it, and the gate lets only a seat's own requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
 
 ## What is checked, and where
 
@@ -169,6 +203,7 @@ Nothing of the agent's runs in it, and the gate lets only the two requests throu
 | --- | --- |
 | The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
+| Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
 | What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
 | All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
@@ -177,7 +212,7 @@ stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1`
 
 On a Mac whose podman names a registry login helper that is missing, set `REGISTRY_AUTH_FILE` as the `Makefile` does for `make stores`.
 
-**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments, shows in its first line the effort and the instructions that it got, keeps a transcript, and carries out commands that an update names.
+**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments and input, shows in its first line the effort, the instructions and the text that it got, keeps a transcript, and carries out commands that an update names.
 
 ## A turn by hand
 
@@ -205,7 +240,7 @@ stack --profile thinking-image build sandbox
 
 ## What real turns have shown
 
-These were all run before there were seats, with one fixed conversation.
+The first eight were run before there were seats, with one fixed conversation.
 
 Seven were run by hand on a Mac on 31 December 2026, with version 2.1.352, invented prices and invented instructions. Six worked, all with the login in the sandbox. The seventh was the one
 with the login at the gate, and it failed. After the gate was put right, another was run that day with the same version and the login at the gate, and it worked.
@@ -219,21 +254,37 @@ with the login at the gate, and it failed. After the gate was put right, another
 - **The managed settings are in force:** its first line lists `WebSearch` and no `WebFetch`. It lists many more tools than the stand-in does, among them some for tasks, schedules and other agents.
 - **It reads `/instructions/CLAUDE.md`.**
 - **Transcripts** are in `/transcripts/projects`, and are left there. The program keeps other files of its own in `/transcripts` too.
-- **It keeps a memory of its own,** in a folder `memory` beside the transcripts. What it writes there outlives the turn. Nothing of ours reads it.
+- **It keeps a memory of its own** unless told not to, in a folder `memory` beside the transcripts. These turns were run before it was [switched off](#the-programs-own-memory).
 - **Left to itself it picks its model.** The first seven turns were run so. A seat's version says which now.
 - **The shell of its Bash tool does not get the login,** but can read it from another process of the container.
 
 - **With the login at the gate** the turn ended well. It read a price and made a web search, no process in the sandbox held the login, and the tunnel was refused.
 
+**With seats,** more turns were run by hand on a Mac on 1 January 2027, with version 2.1.352 and invented seats and instructions. Those before there were notes showed:
+
+- **A seat's definition works:** the program takes the model of the file and `--effort`, of which its first line says `per_turn_effort_active`.
+- **A seat that resumes and one that does not** both work, and a plan is taken with the turn's pass.
+
+Three turns of two seats were then run with notes, and all ended well:
+
+- **It takes the turn's text on its input,** as `poros waker show` prints it under `given`.
+- **Its own memory is off:** the first line of each turn lists no `memory_paths`, and no folder `memory` was made.
+- **A conversation begins with the notes.** A seat that does not resume wrote a note in one turn, and in its next one quoted it before running anything, struck it and got an empty list.
+- **Of `/instructions`,** which held `CLAUDE.md` and `update.txt`, it took its instructions from the first: each seat knew what only its own prompt says.
+
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
-1. **A seat's definition:** no turn of the real program has been run with `--effort`, nor as a seat.
+1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
 2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
-5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns.
+5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns. Its [notes](#notes) it is told of in every turn.
 
 ## What the server will need
 
-A deploy brings seven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+A deploy brings eight empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
 the two images, bring the settings above, the lookups' budget and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+
+## Open with notes
+
+Nothing here shares notes between seats or searches them.

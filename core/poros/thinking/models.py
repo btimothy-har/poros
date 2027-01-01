@@ -1,6 +1,8 @@
-"""The queue of updates, and what the agent did with each: its turns and every message of them.
+"""The queue of updates, what the agent did with each, its turns and every message of them, and the
+notes that a seat keeps.
 
-The waker alone writes versions, turns and messages. The agent never opens this database.
+The waker alone writes versions, turns and messages. A seat writes its notes through the API. The
+agent never opens this database.
 """
 
 from django.db import models
@@ -74,6 +76,9 @@ class Turn(models.Model):
     ended_at = models.DateTimeField(null=True)
     # As the program counts them. None when it did not get to say.
     steps = models.PositiveIntegerField(null=True)
+    # What the program was given: the seat's notes or their number, and the update. Without the
+    # secrets. None for a turn from before this was kept.
+    given = models.TextField(null=True)
 
     class Meta:
         db_table = "thinking_turn"
@@ -117,6 +122,30 @@ class Submission(models.Model):
 
     class Meta:
         db_table = "thinking_submission"
+
+
+class Note(models.Model):
+    """A short text that a seat wrote. The migration has a trigger that refuses to delete one, and
+    to change one but for striking it, once."""
+
+    seat = models.TextField()
+    text = models.TextField()
+    written_at = models.DateTimeField(auto_now_add=True)
+    written_turn = models.ForeignKey(Turn, models.PROTECT, related_name="+")
+    struck_at = models.DateTimeField(null=True)
+    struck_turn = models.ForeignKey(Turn, models.PROTECT, null=True, related_name="+")
+    # Why it was struck.
+    reason = models.TextField(null=True)
+
+    class Meta:
+        db_table = "thinking_note"
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(struck_at__isnull=True, struck_turn__isnull=True, reason__isnull=True)
+                | Q(struck_at__isnull=False, struck_turn__isnull=False, reason__isnull=False),
+                name="thinking_note_struck_whole",
+            )
+        ]
 
 
 class Lookup(models.Model):

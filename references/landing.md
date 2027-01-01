@@ -51,7 +51,7 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 ### Fundamentals
 
-`fundamentals` is never captured by `poros capture`. One request about one security is made when [a seat looks it up](thinking.md#looking-up-a-company), at any time of day. Why: decision [61](decisions/061-fundamentals-are-looked-up-not-captured.md).
+`fundamentals` is never captured by `poros capture`. One request about one security is made when [a seat looks it up](thinking.md#looking-up-a-company), at any time of day. Why: decision [62](decisions/062-fundamentals-are-looked-up-not-captured.md).
 
 - **Its folders are securities, by Poros's own ID,** and not sessions. The name of the files is the moment of arrival, as everywhere.
 - **The answer is landed whole,** whatever part the seat asked for.
