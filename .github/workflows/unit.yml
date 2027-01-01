@@ -25,6 +25,11 @@ jobs:
   unit:
     runs-on: ubuntu-24.04
     timeout-minutes: 25
+    # Temporary
+    strategy:
+      fail-fast: false
+      matrix:
+        try: [1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,31 +41,3 @@ jobs:
       - run: systemd/tests/machine.sh "$RUNNER_TEMP/old"
         env:
           PODMAN: sudo podman
-
-  # Temporary
-  look:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 8
-    strategy:
-      fail-fast: false
-      matrix:
-        try: [1, 2, 3, 4, 5, 6]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
-      - run: |
-          sudo podman build --quiet --tag localhost/m systemd/tests >/dev/null 2>&1
-          sudo podman run --detach --name m --privileged --systemd=always --pids-limit=20000 --volume m:/home localhost/m
-          sleep 5
-          cat >look.sh <<'L'
-          useradd -m u; loginctl enable-linger u; id=$(id -u u); sleep 2
-          show() { for d in "" user.slice user.slice/user-$id.slice user.slice/user-$id.slice/user@$id.service user.slice/user-$id.slice/user@$id.service/user.slice; do echo "LOOK $1 /$d has [$(cat /sys/fs/cgroup/$d/cgroup.controllers)] gives [$(cat /sys/fs/cgroup/$d/cgroup.subtree_control)]"; done; }
-          cd /home/u
-          one() { runuser -u u -- env HOME=/home/u XDG_RUNTIME_DIR=/run/user/$id podman run --rm --userns keep-id:uid=70,gid=70 docker.io/library/postgres:17.12-alpine true >/tmp/o 2>&1 && echo "LOOK $1 ran" || { echo "LOOK $1 FAILED"; tail -2 /tmp/o; }; }
-          show before; for i in 1 2 3 4 5 6; do one $i; done; show after
-          systemctl show -p TasksAccounting -p DelegateControllers user@$id | sed 's/^/LOOK /'
-          runuser -u u -- env XDG_RUNTIME_DIR=/run/user/$id systemctl --user show -p DefaultTasksAccounting | sed 's/^/LOOK /'
-          L
-          sudo podman cp look.sh m:/look.sh; sudo podman exec m bash /look.sh

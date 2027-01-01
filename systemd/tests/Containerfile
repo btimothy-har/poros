@@ -8,6 +8,10 @@ RUN dnf -y --setopt=install_weak_deps=False install systemd systemd-pam dbus-bro
   && pip install --no-cache-dir podman-compose==1.6.0 \
   # An image's layers drop the right that these two come with.
   && chmod u+s /usr/bin/newuidmap /usr/bin/newgidmap \
+  # On GitHub's runner crun now and then finds no way to limit the processes of an account's first container.
+  # Nothing here needs that limit.
+  && mkdir -p /etc/containers/containers.conf.d \
+  && printf '[containers]\npids_limit = 0\n' >/etc/containers/containers.conf.d/machine.conf \
   # A login service that is shut in by itself does not start inside a container.
   && mkdir -p /etc/systemd/system/systemd-logind.service.d /var/lib/systemd/linger \
   && printf '[Service]\nStateDirectory=\nPrivateTmp=no\nProtectSystem=no\nProtectHome=no\nReadWritePaths=\nBindPaths=\n' \
