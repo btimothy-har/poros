@@ -10,11 +10,11 @@ from typing import Any, NoReturn
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
-from poros.thinking import sandbox
+from poros.thinking import sandbox, theses
 from poros.thinking.models import Claim, Thesis, Turn, Update, Version
 from poros.thinking.notes import notes_of
 from poros.thinking.seats import DefinitionError, names, newest_version, read
-from poros.thinking.theses import now, probability_text, theses_of, without_verdict
+from poros.thinking.theses import probability_text, theses_of, without_verdict
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.thinking.wakes import MOST_TURNS, newest_prices
 from poros.warehouse.management.records import configure_logfire
@@ -171,7 +171,7 @@ class Command(BaseCommand):
 
     def _claims(self) -> None:
         """One on a line, the oldest due day first. A claim whose prices are not in waits too."""
-        for claim in without_verdict(now()):
+        for claim in without_verdict(theses.now()):
             turns = list(Turn.objects.filter(update__claim=claim).order_by("id"))
             if turns and turns[-1].state == Turn.State.RUNNING:
                 state = "has a turn now"
