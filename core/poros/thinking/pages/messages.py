@@ -8,6 +8,8 @@ import json
 from dataclasses import dataclass
 from typing import Any
 
+from poros.thinking.pages.secrets import masked
+
 # The most of a text that is shown before a click, in characters and in lines.
 SHOWN_CHARACTERS = 1_500
 SHOWN_LINES = 25
@@ -35,8 +37,10 @@ class Part:
 
 
 def text_of(value: str) -> Text:
+    """A stored text, to be shown. Masked whole, before any cut: a secret that a cut goes through
+    has no longer the shape that it is known by."""
     # JSON can name half of a pair of surrogates, which no page can be written with.
-    return Text(value.encode("utf-8", "replace").decode("utf-8"))
+    return Text(masked(value.encode("utf-8", "replace")).decode("utf-8", "replace"))
 
 
 def parts_of(line: str) -> list[Part]:

@@ -28,6 +28,7 @@ from poros.thinking.models import (
     Verdict,
     Version,
 )
+from poros.thinking.pages.messages import SHOWN_CHARACTERS
 from poros.trading.models import Plan
 from poros.warehouse.identity.models import Code, Security
 
@@ -330,13 +331,42 @@ def test_what_looks_like_a_secret_is_masked(reader: Client) -> None:
     )
     turn = turn_of("writer", given=" ".join(invented))
     Message.objects.create(turn=turn, number=1, kind="text", line=" ".join(invented))
-    html = page(reader, f"/turns/{turn.id}/")
+    Note.objects.create(seat="writer", text=" ".join(invented), written_turn=turn)
+    html = page(reader, f"/turns/{turn.id}/") + page(reader, "/")
     assert "sk-ant" not in html
     assert "inventedinvented" not in html
     assert "inventedkey" not in html
     assert "inventedword" not in html
     assert "Bearer [masked]" in html
     assert "api_token=[masked]&amp;fmt=json" in html
+
+
+@pytest.mark.parametrize(
+    ("secret", "shown"),
+    [
+        ("postgresql://poros:inventedword@postgres/poros", "postgresql://poros:inventedword"),
+        ("Bearer inventedinventedinvented", "Bearer inventedinvent"),
+        ("sk-ant-oat01-inventedinvented", "sk-ant-oat01"),
+    ],
+)
+def test_a_secret_that_a_cut_goes_through_is_masked(
+    reader: Client, secret: str, shown: str
+) -> None:
+    # The cut falls right after what `shown` holds, which alone has not the shape of a secret.
+    given = "x" * (SHOWN_CHARACTERS - len(shown) - 1) + f" {secret} and more"
+    turn = turn_of("writer", given=given)
+    html = page(reader, f"/turns/{turn.id}/")
+    assert "The whole, " in html
+    assert "inventedword" not in html
+    assert "inventedinvent" not in html
+    assert "sk-ant" not in html
+
+
+def test_a_masked_page_says_its_own_length(reader: Client) -> None:
+    turn = turn_of("writer", given="https://example.invalid/a?api_token=inventedkey&fmt=json")
+    answer = reader.get(f"/turns/{turn.id}/")
+    assert b"api_token=[masked]" in answer.content
+    assert answer.headers["Content-Length"] == str(len(answer.content))
 
 
 def test_no_page_may_load_from_another_host(reader: Client) -> None:
