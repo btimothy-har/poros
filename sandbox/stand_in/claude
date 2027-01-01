@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A stand-in for Claude Code in print mode, for tests. No model is behind it.
 
-It takes the arguments that the waker gives, keeps a transcript for each conversation, and writes one
+It takes the arguments that the waker gives, and the update on its input, keeps a transcript for each conversation, and writes one
 JSON object a line, in the shape that Claude Code's documentation describes. references/thinking.md
 has what real turns have shown of it, and what is still open.
 
@@ -28,7 +28,8 @@ from pathlib import Path
 def arguments() -> argparse.Namespace:
     # An unknown argument stops it, as it stops the real one.
     parser = argparse.ArgumentParser(allow_abbrev=False)
-    parser.add_argument("-p", dest="prompt", required=True)
+    # The real one takes the text as an argument too, or else reads it from its input.
+    parser.add_argument("-p", action="store_true", required=True)
     which = parser.add_mutually_exclusive_group(required=True)
     which.add_argument("--session-id", type=uuid.UUID)
     which.add_argument("--resume", type=uuid.UUID)
@@ -59,6 +60,7 @@ def instructions(folder: str | None) -> str | None:
 class Turn:
     def __init__(self, asked: argparse.Namespace) -> None:
         self.asked = asked
+        self.prompt = sys.stdin.read()
         self.id = str(asked.session_id or asked.resume)
         folder = re.sub(r"[^A-Za-z0-9]", "-", os.getcwd())
         home = Path(os.environ["CLAUDE_CONFIG_DIR"])
@@ -124,19 +126,20 @@ class Turn:
 
     def take(self) -> int:
         before = self.told_before()
-        self.remember({"type": "prompt", "prompt": self.asked.prompt})
+        self.remember({"type": "prompt", "prompt": self.prompt})
         self.write(
             "system",
             subtype="init",
             cwd=os.getcwd(),
             model=self.asked.model,
-            # These two are the stand-in's own, to show what it got.
+            # These three are the stand-in's own, to show what it got.
+            received=self.prompt,
             effort=self.asked.effort,
             instructions=instructions(self.asked.add_dir),
             tools=tools(),
             mcp_servers=[],
         )
-        for line in self.asked.prompt.splitlines():
+        for line in self.prompt.splitlines():
             if self.steps >= self.asked.max_turns:
                 self.result("error_max_turns", is_error=True, errors=[])
                 return 1

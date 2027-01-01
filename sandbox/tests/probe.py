@@ -56,6 +56,46 @@ def plan(path: str, method: str = "POST") -> str:
     return str(status)
 
 
+def notes(step: str) -> object:
+    """Write two notes in one turn. In a later one list them, strike the first, and try beside that."""
+    headers = {
+        "Authorization": f"Bearer {os.environ['POROS_API_TOKEN']}",
+        "Content-Type": "application/json",
+    }
+
+    def call(method: str, path: str, body: object = None) -> tuple[int, str]:
+        sent = "" if body is None else json.dumps(body)
+        return ask(method, f"http://api:8000/seats/notes{path}", sent, **headers)
+
+    def listed(path: str = "") -> list[list[str | None]]:
+        return [[note["text"], note["reason"]] for note in json.loads(call("GET", path)[1])]
+
+    if step == "write":
+        return [call("POST", "", {"text": f"Invented note {n}"})[0] for n in (1, 2)]
+    before = listed()
+    first = json.loads(call("GET", "")[1])[0]["id"]
+    return {
+        "before": before,
+        "strike": call("POST", f"/{first}/strike", {"reason": "Invented reason"})[0],
+        "after": listed(),
+        "with the struck": listed("?struck=true"),
+        "beside": {
+            f"{method} {path}": call(method, path)[0]
+            for method, path in (
+                ("PUT", ""),
+                ("DELETE", ""),
+                ("GET", f"/{first}"),
+                ("DELETE", f"/{first}"),
+                ("PATCH", f"/{first}"),
+                ("GET", f"/{first}/strike"),
+                ("POST", "/"),
+                ("GET", "?struck=true&more=1"),
+                ("POST", "/../plans/1"),
+            )
+        },
+    }
+
+
 def writable() -> list[str]:
     """Every folder that takes a file, but for the kernel's own /proc and /sys."""
     found = []
@@ -138,6 +178,8 @@ match sys.argv[1:]:
         result: object = network(postgres)
     case ["model"]:
         result = model()
+    case ["notes", step]:
+        result = notes(step)
     case ["environment"]:
         result = dict(os.environ)
     case _:
