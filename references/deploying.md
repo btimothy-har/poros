@@ -59,6 +59,14 @@ run said that Airflow could not read the daily run. Started again, it passed tha
 runs out of time says that it was **cut off at its limit**, which says nothing about the DAGs, the models or the settings. Look at
 the server's disk, or for a check that hangs, and start the deploy again: a copy that was finished is used.
 
+## The seats' files
+
+A deploy copies all of the tag's files to `release/` in [the root folder](#the-root-folder), [`seats/`](../seats/README.md) among them, and the waker's service in `compose.yml` there mounts
+that folder. So a version runs with its own [seats' files](thinking.md#a-seat), and nobody sets a folder on the server: **the deploy ignores `POROS_SEATS_DIR` in the env file.** A command of `compose` by hand does not, so
+leave the name out of the file.
+
+Going back to an older tag brings that tag's files back. Where a seat's file then differs from the newest version, the waker records the next one. **No deploy starts the waker yet,** so so far the files only lie there. A tag from before `seats/` has no such folder.
+
 ## Before the first deploy
 
 In this order. `<server>` is the server's name on the tailnet, and `<app>` the name that the app has in drydock. drydock
@@ -125,6 +133,7 @@ socket on itself, and lets the containers start again after a reboot.
 | A backfill's first session, and the most requests that one start may ask for | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py), the same |
 | How many days `daily` looks after, weekdays or for news calendar days, and `backfill` leaves to it | [`airflow/dags/poros_operator.py`](../airflow/dags/poros_operator.py), the same |
 | `POROS_PODMAN_SOCKET` | The deploy asks podman |
+| `POROS_SEATS_DIR` | Nowhere: [the seats' files](#the-seats-files) come with the version, and a deploy ignores it |
 | `POROS_LOOKUP_UNITS_A_DAY` | Nowhere yet, and nothing needs it until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
 | `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |

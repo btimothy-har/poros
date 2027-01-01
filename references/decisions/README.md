@@ -126,6 +126,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 61. [A seat keeps notes through Django, and the program's own memory is off](061-a-seat-keeps-notes-through-django.md): `core/poros/thinking`, `sandbox`
 - 63. [Fundamentals are looked up when a seat asks, and not captured](063-fundamentals-are-looked-up-not-captured.md): `core/poros/thinking`, `core/poros/warehouse/capture`, `core/poros/warehouse/providers`, `sandbox`
 - 65. [A thesis has dated claims, and another seat rules on each](065-a-thesis-has-claims-that-another-seat-rules-on.md): `core/poros/thinking`, `sandbox`
+- 66. [The seats' files are in the repository, and a deploy brings them](066-the-seats-files-are-in-the-repository.md): `seats`, `core/poros/thinking`, `.github/deploy`
 
 ## Superseded
 

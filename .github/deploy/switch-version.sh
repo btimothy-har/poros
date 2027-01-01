@@ -67,6 +67,9 @@ port=${port:-8080}
 # What was checked is what podman-compose uses: an exported variable wins over the file.
 export POROS_ROOT=$root AIRFLOW_PORT=$port
 export POROS_IMAGE=$image POROS_DBT_IMAGE=$dbt_image
+# The seats' files are those of the version. Exported empty, it wins over the env file, and compose.yml
+# takes the version's own folder.
+export POROS_SEATS_DIR=
 log=$POROS_ROOT/deploy.log
 exec 2>>"$log"
 say "version $version. Details are in deploy.log in the root folder"

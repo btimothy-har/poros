@@ -1,5 +1,5 @@
-"""A seat is a YAML file, named for the seat, in a folder outside the repository. Each change of
-what it says is recorded as the seat's next version.
+"""A seat is a YAML file, named for the seat, in the repository's `seats/` or another folder. Each
+change of what it says is recorded as the seat's next version.
 
 What a reason says here can reach a log, so it never quotes a file, which holds the seat's prompt.
 """

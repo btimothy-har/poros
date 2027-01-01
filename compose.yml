@@ -254,8 +254,6 @@ services:
       POROS_WAKER_TURNS_A_DAY: ${POROS_WAKER_TURNS_A_DAY:-}
       POROS_WAKER_TURN_SECONDS: ${POROS_WAKER_TURN_SECONDS:-}
       POROS_WAKER_TURN_STEPS: ${POROS_WAKER_TURN_STEPS:-}
-      # Where the volume below has them
-      POROS_SEATS_DIR: /definitions
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
@@ -265,8 +263,10 @@ services:
       POROS_GATE_HOLDS_LOGIN: ${POROS_GATE_HOLDS_LOGIN:-}
       POROS_ROOT: ${POROS_ROOT:?is the env file there?}
     volumes:
-      # One file for each seat. Without the setting there is no folder, and the waker says so.
-      - ${POROS_SEATS_DIR:-/dev/null}:/definitions:ro
+      # One file for each seat. Without the setting, those of the version that this file is from. The image
+      # says where they are inside. Named under `environment`, podman-compose would take that for the
+      # source here whenever the setting is not there.
+      - ${POROS_SEATS_DIR:-./seats}:/definitions:ro
       # The seats' own folders, which it makes, and in which it writes each seat's prompt.
       - ${POROS_ROOT:?is the env file there?}/thinking/seats:/thinking/seats
       - ${POROS_PODMAN_SOCKET:?is the env file there?}:/run/podman/podman.sock

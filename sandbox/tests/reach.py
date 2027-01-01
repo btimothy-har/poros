@@ -105,6 +105,20 @@ def secrets_in(values: list[str]) -> set[str]:
     return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
 
 
+def seats_of(compose_file: str) -> tuple[list[str], list[str]]:
+    """What a waker of this compose file has of seats' files when no folder is named, and the seats
+    that it lists. The env file lacks the name, which is not the same as an empty value."""
+    unnamed = ROOT / "unnamed.env"
+    lines = ENV_FILE.read_text().splitlines()
+    unnamed.write_text("\n".join(x for x in lines if not x.startswith("POROS_SEATS_DIR=")) + "\n")
+    os.environ.pop("POROS_SEATS_DIR", None)
+    command = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(unnamed), "-f", compose_file]
+    command += ["--profile", "thinking", "run", "--rm", "--no-deps", "-T"]
+    files = run(*command, "--entrypoint", "ls", "waker", "/definitions")
+    listed = run(*command, "waker", "waker", "seats")
+    return files.split(), [json.loads(line)["seat"] for line in listed.splitlines()]
+
+
 def there(name: str) -> bool:
     names = run("podman", "ps", "--all", "--format", "{{.Names}}")
     return name in names.splitlines()
@@ -137,6 +151,23 @@ clickhouse("INSERT INTO market_data.securities VALUES (1, 'AAA', 'Invented')")
 clickhouse("CREATE DATABASE reference")
 clickhouse("CREATE TABLE reference.securities (security_id Int64) ORDER BY security_id")
 clickhouse("CREATE TABLE poros.other (open Decimal(38, 18)) ORDER BY open")
+
+# With no folder named, the seats' files are those beside compose.yml: here, and in a copy of the two
+# with an invented seat, because this checkout may have none.
+files = sorted(file.name for file in Path("seats").iterdir())
+seats = [Path(name).stem for name in files if name.endswith(".yaml")]
+same("the waker finds this checkout's seats", seats_of("compose.yml"), (files, seats))
+copy = ROOT / "release"
+shutil.copytree("seats", copy / "seats")
+shutil.copy("compose.yml", copy)
+(copy / "seats" / "zz-invented.yaml").write_text(
+    "model: model-a\neffort: low\nresume: true\nprompt: Invented.\n"
+)
+same(
+    "and the seats beside another compose.yml, as a deploy leaves them",
+    seats_of(str(copy / "compose.yml")),
+    (sorted([*files, "zz-invented.yaml"]), sorted([*seats, "zz-invented"])),
+)
 
 beside_the_stack = ("waker", "gate", "api")
 same(
