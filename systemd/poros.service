@@ -1,0 +1,30 @@
+# The one thing that starts and stops the server's stack: the whole of compose.yml, through stack.sh beside
+# this file. A deploy puts it into the app's account and enables it. references/deploying.md says the rest.
+[Unit]
+Description=Poros, the whole stack of compose.yml
+Wants=podman.socket
+# Also the order of a stop, where the last is first. scope.conf beside this does it for the containers.
+After=podman.socket podman.service
+# However often it has to try, it never gives up.
+StartLimitIntervalSec=0
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# Where the stack, its images and the app's secrets file are. A deploy writes it, and no secret is in it.
+EnvironmentFile=%E/poros/stack.env
+ExecStart=/usr/bin/env bash ${POROS_ROOT}/release/systemd/stack.sh start
+ExecStop=/usr/bin/env bash ${POROS_ROOT}/release/systemd/stack.sh stop
+# systemd passes over ExecStop when a start has failed or is cut off.
+ExecStopPost=/usr/bin/env bash ${POROS_ROOT}/release/systemd/stack.sh stop
+# drydock can write the secrets file after the first try.
+Restart=on-failure
+RestartSec=10
+# More than all the limits in stack.sh together. Podman may have to copy or fetch whole images.
+TimeoutStartSec=1300
+# The same for a stop. It holds for ExecStop, for what is left then, and for ExecStopPost, each on its own,
+# and even the three together are under the 5 minutes that drydock gives an account.
+TimeoutStopSec=90
+
+[Install]
+WantedBy=default.target

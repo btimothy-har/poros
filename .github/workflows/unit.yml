@@ -1,0 +1,40 @@
+# Shows that the server's stack starts, stops and is switched through its systemd unit, on this runner, which
+# has systemd and is thrown away afterwards. It takes minutes, so it only runs when a file changes that
+# it is about. Nothing is published, and a stand-in answers in EODHD's place.
+name: unit
+
+on:
+  pull_request:
+    paths:
+      - .github/deploy/**
+      - .github/workflows/unit.yml
+      - airflow/database.sh
+      - clickhouse/**
+      - compose.yml
+      - core/tests/stand_in/**
+      - systemd/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.13"
+          enable-cache: false
+      # The server's version, for every account
+      - run: sudo env UV_TOOL_DIR=/opt/tools UV_TOOL_BIN_DIR=/usr/local/bin "$(which uv)" tool install --python /usr/bin/python3 podman-compose==1.6.0
+      # The last version that ran without the unit
+      - run: .github/deploy/fetch-version.sh v0.8.0 "$RUNNER_TEMP/old"
+      - run: sudo systemd/tests/prove.sh "$RUNNER_TEMP/old"
