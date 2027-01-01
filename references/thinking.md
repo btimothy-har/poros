@@ -3,11 +3,11 @@
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
 there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
-[63](decisions/063-fundamentals-are-looked-up-not-captured.md) and [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md).
+[63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md) and [67](decisions/067-what-wakes-a-seat-is-in-its-file.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
-                                   │                                                  │ its only way out
+   the day's prices, due claims ──▶│                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
                                                                                       ├──────▶ Django's API, for a seat's requests: plans, notes, theses, claims, lookups
@@ -17,16 +17,18 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 ## A seat
 
 A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [66](decisions/066-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
-a seat.** The file has these four values and no others:
+a seat.** The file has the first four values, may have the fifth, and has no others:
 
 ```yaml
 model: the name that the program knows the model by
 effort: low       # or medium, high, xhigh, max
 resume: true      # false: every turn begins a new conversation
+wakes_on: [day]   # or claim, or both. Left out: only a person wakes it
 prompt: |
   The seat's instructions, as plain text.
 ```
 
+- **`wakes_on` is a list** of [what wakes the seat](#what-wakes-a-seat). A seat without it, or with an empty one, hears only what `poros waker tell` leaves.
 - **A test reads every file in `seats/`** with the harness's own reader, so one that it could not use fails the build, and not the server.
 - **Each change is a version.** Before a turn the waker reads the file. When a value differs from the seat's newest version, it records the next one, numbered from 1 for each seat. A comment is
   no value. The database refuses to change or delete a version. Going back to old values is a new version too.
@@ -39,10 +41,11 @@ prompt: |
 | --- | --- |
 | `poros waker tell SEAT FILE` | Leaves the seat an update, and prints the update's number. Refuses a name that has no file |
 | `poros waker seats` | Each seat with its newest version, how many updates wait, and `ready` or why it waits |
-| `poros waker versions SEAT` | Each version with its four values, the prompt among them |
+| `poros waker versions SEAT` | Each version with its values, the prompt among them |
 | `poros waker notes SEAT` | Each of the seat's [notes](#notes), struck ones too |
 | `poros waker theses SEAT` | Each of the seat's [theses](#theses-claims-and-verdicts), replaced ones too, without the texts |
 | `poros waker thesis THESIS` | One thesis with its texts, its claims and their verdicts |
+| `poros waker claims` | Each claim that is due and has no verdict, of any seat: the turns it had, and whether it `waits`, `has a turn now` or was [`given up`](#a-claim-without-a-verdict) |
 | `poros waker show TURN` | A turn with its seat and version, the text it was given, and its messages |
 
 ### Its folders
@@ -123,7 +126,7 @@ What a seat believes, in a form that can be checked later. The rules are in `cor
 
 - **A claim is due on a later day than the one it is written on.** So nobody writes one about a day that has begun.
 - **It can be ruled on once its due day has ended,** which is from midnight in New York. By then the session of that day has closed, also on a day with an early close, so no verdict comes before the close is known (hard limit 8). No calendar is needed.
-- **Poros's own prices of that day come later,** with the daily run at 08:00 in New York. The refusal does not wait for them, as a claim need not be about a price. Whoever wakes a judge has to.
+- **Poros's own prices of that day come later,** with the daily run at 08:00 in New York. The refusal does not wait for them, as a claim need not be about a price. [The waker does](#what-wakes-a-seat), before it wakes a judge.
 
 ### The caps
 
@@ -139,11 +142,46 @@ Constants in `theses.py`, over which a request is refused:
 | `due` | 366 days after the day of writing |
 | `probability` | Above 0 and below 1, a text with 4 digits after the point |
 
+## The pages
+
+What the seats did, for a person to read, in a browser. Django renders them, with no script and one stylesheet of our own, light or dark by the reader's setting. Why they are so is in decision
+[68](decisions/068-the-pages-are-read-only-and-behind-a-login.md). The service `pages` serves them, [and nothing else](#their-service). The first user is [made by a command](deploying.md#the-pages).
+
+| Page | Shows |
+| --- | --- |
+| `/`, the seats | Each seat that has had a turn: its versions with model, effort, resume, what wakes it and when each was recorded, each version's prompt behind a click, its 10 newest turns, and its standing notes |
+| `/theses/` | All theses, newest first: seat, security, the day it was written, how many claims are open, due and ruled, and what replaced it |
+| `/theses/{id}/` | The view, what would prove it wrong, each claim with its due day, probability and verdict, and the ways to the turn that wrote it, the turn that ruled, and the thesis before and after |
+| `/waiting/` | The claims that are due and have no verdict, the oldest first, each with the turns it had and whether it waits, has a turn now or was [given up](#a-claim-without-a-verdict) |
+| `/turns/{id}/` | What woke the turn, what it was given, how it ended, its version, its messages in order, and the plans, notes, theses, verdicts and lookups that it wrote |
+
+- **A security** is named by its ID, and by the code it has now where Postgres has one.
+- **Times are in UTC.** A claim is due once its day has ended in New York, [as for a judge](#which-day-counts).
+- **A message is made readable:** the model's words, each tool call with its input, each result. One of more than 1,500 characters or 25 lines is cut, with the whole behind a click. A line of a kind or a shape that the
+  page does not know is shown as it is.
+
+**What they never show:** a turn's pass, of which Postgres has only a hash, a login or a key, and the environment. The service is not given the sandbox's secrets, the provider's key or a token.
+**What a stored text might hold is masked** in every answer: what has the shape of a key or login of the model's host (`sk-ant-…`), a `Bearer` token, a key in a URL's query, or a password in a URL. **This is the second
+guard, and no proof.** The first is the waker, which takes the sandbox's own secrets out of every line before it is stored. A secret that is encoded, or of another shape, is shown, and notes, theses and the other
+texts that a seat writes are stored as it wrote them ([see the login](#the-login)).
+
+**They show no prices or news of their own, no chart and no score,** and nothing on them updates by itself. A transcript does hold what a seat was given, prices and a company's figures among it.
+
+### Their service
+
+`pages` in `compose.yml`, in the profile `thinking`. It runs `poros.project.pages_wsgi`, whose settings and URLs are its own, so the API's paths, `/seats/…` and `/api/…`, are not there.
+
+- **Every page needs Django's login,** and answers without one with the way to it. Django's admin is not installed.
+- **Only `GET` is answered, and the login's `POST`.** So nothing there changes a record, and there is no way to log out: a login lasts 7 days.
+- **Its port is published on the loopback address of the machine only,** `POROS_PAGES_PORT`, 8090 when left out. Nothing opens it to a network. It answers to the names `localhost` and `127.0.0.1` alone, and to [one more if it is set](deploying.md#the-pages).
+- **The gate does not let the sandbox through to it,** and the sandbox's network does not reach it.
+- **It needs `POROS_PAGES_SECRET_KEY`,** 50 characters or more, with which it signs its logins, and does not start without.
+
 ## The waker
 
-`poros waker run`, in `core/poros/thinking/turns.py`. It takes one update at a time over all seats, in the order they came. Only those of a seat that waits are passed over.
+`poros waker run`, in `core/poros/thinking/turns.py`. It gives one turn at a time over all seats, in [this order](#the-order). Only the updates of a seat that waits are passed over.
 
-- **An update is a text for one seat,** which `poros waker tell` leaves. Later other parts of Poros leave some too.
+- **An update is a text for one seat.** `poros waker tell` leaves one, and the waker makes one when something [wakes a seat](#what-wakes-a-seat).
 - **A turn is one run of Claude Code** in print mode, in a container that lives as long as the turn.
 - **With `resume: true` the turns of one version are one conversation,** whose ID Poros chose: the first starts it, and every later one resumes it. A new version begins another. With `resume: false` every turn does.
   Claude Code calls a conversation a session, which is a trading day here.
@@ -164,10 +202,46 @@ Constants in `theses.py`, over which a request is refused:
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
 | `POROS_SEATS_DIR` | Another folder of [seats' files](#a-seat) than `seats/`, on the machine that podman runs on, by its full path. [A deploy](deploying.md#the-seats-files) ignores it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
-| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only |
+| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only. The gate adds it to the agent's queries, and the waker reads with it when the prices are in. That user can only read, and only `market_data` |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
 **None of the limits has a default,** and the waker refuses to start without one and names it. The seats' folder has one: `seats/`, which in the stack is the one beside `compose.yml`. They hold for the whole harness, and no seat has limits of its own.
+
+## What wakes a seat
+
+The rules are in `core/poros/thinking/wakes.py`, and why they are so is in decision [67](decisions/067-what-wakes-a-seat-is-in-its-file.md). **The waker finds out by itself, from Postgres and ClickHouse.** No DAG tells it, and it asks Airflow nothing.
+
+| In `wakes_on` | The seat is woken | The update says |
+| --- | --- | --- |
+| `day` | Once on a day in New York, when that day's prices are in | The day, and the newest session that has prices |
+| `claim` | Once for each claim that can be ruled on, has no verdict and is not the seat's own, when the prices after its due day are in | The claim's number, and what `GET /seats/claims/{id}` gives: neither the probability nor the view |
+
+The texts are fixed in code and the same for every seat. What to do with them is for the seat's prompt to say.
+
+### When the prices are in
+
+**The waker looks when the newest session in [`market_data.daily_prices`](silver.md#market_datadaily_prices) arrived** (`arrived_at`), once a minute at most.
+
+- **For `day`,** that has to be today in New York. **For a claim,** it has to be after the end of its due day there, and that session must not be older than the due day: one that was missed can arrive late, and has not the close that the claim waits for.
+- **It goes by the newest session and not by the newest arrival,** because a backfill of old sessions arrives today too, and says nothing of yesterday's close.
+- **A day without new prices wakes nobody,** and is not made up for on the next. That is so when the daily run failed, and on every morning that does not follow a session: Sunday, mostly Monday, and the day after a holiday. A claim that is due on a Saturday or a Sunday mostly comes up on Tuesday.
+- **What this leaves out: the news lands every day.** A seat with `day` sleeps from Saturday to Tuesday, and reads the weekend's news only after Monday's session. Another word could later wake a seat on every day that the daily run ended, without changing `day`. There is none yet.
+- **It does not know whether silver's checks passed.** A build that failed them has its rows in place, and wakes the seats all the same.
+- **While ClickHouse cannot be read,** the waker's log says so once, no seat is woken by its file, and what a person left still gets its turn.
+
+### The order
+
+1. What a person left with `poros waker tell`, in the order it came.
+2. `day`, by the seats' names.
+3. `claim`, the oldest due day first. With several seats that take claims, each goes to one: the one whose last claim is longest ago, and never the writer.
+
+**Claims leave a turn for each seat with `day` that has not had its day since midnight UTC.** The day's cap starts again then, which is the evening in New York, and claims that wait would else use up the new turns before the morning's prices. So the cap has to be higher than the number of seats with `day`, or no claim ever gets a turn.
+
+**Nothing waits in the queue for it.** The waker stores such an update together with its turn, so a claim that no turn is left for stays a due claim, and comes up on a later day. The update has the day, and the claim if it is for one, and Postgres refuses a second one for the same day. So nothing comes twice when the waker starts again.
+
+### A claim without a verdict
+
+A turn can end, or fail, without one. The claim then comes up again on the next day in New York, in its place by due day, **three times at most over all seats**. After that it is given up, and `poros waker claims` shows it with its turns. A person can still tell a seat of it, which does not count.
 
 ## The sandbox
 
@@ -261,18 +335,20 @@ Nothing of the agent's runs in it, and the gate lets only a seat's own requests 
 | What | Where |
 | --- | --- |
 | The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
+| What wakes a seat and what does not, the order, and a claim that gets no verdict | `core/tests/test_wakes.py` |
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
 | Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
 | Theses, claims and verdicts: what is taken and refused, who sees what, which day counts, and what the database refuses | `core/tests/test_theses.py` |
 | What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
-| All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
+| What each page shows, who sees it, and what their service does not answer | `core/tests/test_pages.py` |
+| All that the sandbox can and cannot reach, another seat's files and the pages among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
-`reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
+`reach.sh` brings up the stack's own services but Airflow, and takes one and a half to two and a half minutes after the images are built, as [the waker looks at the prices](#when-the-prices-are-in) once a minute. It needs `podman-compose`, and that no other
 stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1` uses them the next time.
 
 On a Mac whose podman names a registry login helper that is missing, set `REGISTRY_AUTH_FILE` as the `Makefile` does for `make stores`.
 
-**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments and input, shows in its first line the effort, the instructions and the text that it got, keeps a transcript, and carries out commands that an update names.
+**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments and input, shows in its first line the effort, the instructions and the text that it got, keeps a transcript, and carries out commands that its instructions or an update name.
 
 ## A turn by hand
 
@@ -350,8 +426,8 @@ Three turns of two seats looked companies up that day, with the real provider. O
 
 ## What the server will need
 
-A deploy brings eleven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+A deploy brings eleven empty tables, Django's own for the pages' login, and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate`, `waker` and `pages` without their profile, make the pages' [first user](deploying.md#the-pages), remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
 
 ## Open with notes
 

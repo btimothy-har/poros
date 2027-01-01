@@ -5,6 +5,7 @@ The waker alone writes versions, turns and messages. What a seat writes comes th
 agent never opens this database.
 """
 
+from django.contrib.postgres.fields import ArrayField
 from django.db import models
 from django.db.models import Q
 
@@ -24,6 +25,8 @@ class Version(models.Model):
     # Whether its turns go on with one conversation.
     resume = models.BooleanField()
     prompt = models.TextField()
+    # What wakes it beside a person. Nothing did before there was such a list.
+    wakes_on = ArrayField(models.TextField(), default=list)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -34,16 +37,37 @@ class Version(models.Model):
 
 
 class Update(models.Model):
-    """Something that a seat is to hear of. Each gets one turn, in the order they came."""
+    """Something that a seat is to hear of. Each gets one turn.
+
+    One that a person left waits for it. One by which the waker wakes a seat is made together with
+    its turn, and says what it is for, so that nothing is given twice.
+    """
 
     seat = models.TextField()
     text = models.TextField()
     added_at = models.DateTimeField(auto_now_add=True)
+    # The day in New York on which the waker woke the seat. None for one that a person left.
+    woken_on = models.DateField(null=True)
+    # The claim that the seat is to rule on. None with a day is the update of that day.
+    claim = models.ForeignKey("Claim", models.PROTECT, null=True, related_name="updates")
 
     class Meta:
         db_table = "thinking_update"
         constraints = [
-            models.CheckConstraint(condition=~Q(text=""), name="thinking_update_has_a_text")
+            models.CheckConstraint(condition=~Q(text=""), name="thinking_update_has_a_text"),
+            models.CheckConstraint(
+                condition=Q(claim__isnull=True) | Q(woken_on__isnull=False),
+                name="thinking_update_claim_has_a_day",
+            ),
+            # Those that a person left have no day, and Postgres takes any number of them.
+            models.UniqueConstraint(
+                fields=["seat", "woken_on"],
+                condition=Q(claim__isnull=True),
+                name="thinking_update_one_a_day",
+            ),
+            models.UniqueConstraint(
+                fields=["claim", "woken_on"], name="thinking_update_claim_once_a_day"
+            ),
         ]
 
 

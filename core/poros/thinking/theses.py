@@ -59,6 +59,35 @@ class NewThesis(Schema):
     replaces: int | None = None
 
 
+class Ruled(Schema):
+    seat: str
+    turn_id: int
+    ruled_at: datetime
+    outcome: str
+    evidence: str
+
+
+class ClaimToJudge(Schema):
+    """What a judge gets of a claim, by the API and when it is woken. Without probability and view:
+    it is not to be led by what the writer expected."""
+
+    id: int
+    statement: str
+    security: int
+    written_on: date
+    due: date
+    # Left out of what Django gives while there is none.
+    verdict: Ruled | None = None
+
+    @staticmethod
+    def resolve_security(claim: Claim) -> int:
+        return claim.thesis.security_id
+
+    @staticmethod
+    def resolve_written_on(claim: Claim) -> date:
+        return day_of(claim.thesis.written_at)
+
+
 def now() -> datetime:
     return datetime.now(UTC)
 
@@ -74,6 +103,12 @@ def day_of(moment: datetime) -> date:
 
 def can_be_ruled_on(due: date, at: datetime) -> bool:
     return day_of(at) > due
+
+
+def without_verdict(at: datetime) -> QuerySet[Claim]:
+    """Those that can be ruled on at that moment and were not, the oldest due day first."""
+    claims = Claim.objects.filter(verdict=None, due__lt=day_of(at))
+    return claims.select_related("thesis").order_by("due", "id")
 
 
 def probability_text(probability: Decimal) -> str:

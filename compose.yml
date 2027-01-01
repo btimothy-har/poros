@@ -88,7 +88,7 @@ services:
       _AIRFLOW_WWW_USER_CREATE: "true"
       _AIRFLOW_WWW_USER_USERNAME: admin
       _AIRFLOW_WWW_USER_PASSWORD: ${AIRFLOW_ADMIN_PASSWORD:?is the env file there?}
-    # The only port that is published, and on the machine itself only.
+    # Published on the machine itself only, as the pages' port is.
     ports:
       - "127.0.0.1:${AIRFLOW_PORT:-8080}:8080"
     volumes:
@@ -229,6 +229,30 @@ services:
       timeout: 5s
       retries: 10
 
+  # The pages on which a person reads what the seats did: references/thinking.md#the-pages. Read-only, and each
+  # needs a login. Its own service, so that the API's paths are not there and no token is. The port is published on
+  # the machine itself only. It does not start without its signing key.
+  pages:
+    profiles: [thinking]
+    image: ${POROS_IMAGE:-localhost/poros:dev}
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    restart: always
+    entrypoint: ["gunicorn", "poros.project.pages_wsgi", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "4"]
+    environment:
+      POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      POROS_PAGES_SECRET_KEY: ${POROS_PAGES_SECRET_KEY:-}
+      POROS_PAGES_ORIGIN: ${POROS_PAGES_ORIGIN:-}
+    ports:
+      - "127.0.0.1:${POROS_PAGES_PORT:-8090}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000))"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   # Only names the engine's image, for `build`. The DAG `engine` starts a container of it by itself.
   trade:
     profiles: [engine-image]
@@ -255,6 +279,9 @@ services:
       POROS_WAKER_TURN_SECONDS: ${POROS_WAKER_TURN_SECONDS:-}
       POROS_WAKER_TURN_STEPS: ${POROS_WAKER_TURN_STEPS:-}
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
+      # To see when the day's prices are in, as the user that can only read them. The gate, without which
+      # this does not start, needs the same password.
+      POROS_CLICKHOUSE_URL: http://sandbox:${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
       # What it hands to the sandbox

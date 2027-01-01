@@ -1,0 +1,63 @@
+{% extends "pages/base.html" %}
+{% block title %}Turn {{ turn.id }}{% endblock %}
+{% block content %}
+<h1>Turn {{ turn.id }}</h1>
+<dl>
+  <dt>Seat</dt><dd>{{ turn.version.seat }}, version {{ turn.version.number }} ({{ turn.version.model }}, {{ turn.version.effort }})</dd>
+  <dt>State</dt><dd{% if turn.state == "failed" %} class="bad"{% endif %}>{{ turn.state }}{% if turn.reason %}: {{ turn.reason }}{% endif %}</dd>
+  <dt>Began</dt><dd>{{ turn.started_at|date:"Y-m-d H:i:s" }} UTC</dd>
+  {% if turn.ended_at %}<dt>Ended</dt><dd>{{ turn.ended_at|date:"Y-m-d H:i:s" }} UTC</dd>{% endif %}
+  {% if turn.steps is not None %}<dt>Steps</dt><dd>{{ turn.steps }}</dd>{% endif %}
+  <dt>Update</dt><dd>{{ turn.update_id }}</dd>
+  <dt>Woken by</dt><dd>{% with update=turn.update %}{% if update.claim %}claim {{ update.claim_id }} of <a href="{% url 'thesis' update.claim.thesis_id %}">thesis {{ update.claim.thesis_id }}</a>{% elif update.woken_on %}the day's prices{% else %}a person{% endif %}{% endwith %}</dd>
+  <dt>Conversation</dt><dd>{{ turn.conversation_id }}</dd>
+</dl>
+<h2>What it was given</h2>
+<div class="card">
+  {% if given %}{% include "pages/text.html" with text=given %}{% else %}<p class="quiet">Not kept.</p>{% endif %}
+</div>
+<h2>Messages</h2>
+{% for row in messages %}
+{% for part in row.parts %}
+<div class="card{% if part.error %} error{% endif %}">
+  <div class="quiet">{{ row.message.number }} · {{ part.label }}</div>
+  {% include "pages/text.html" with text=part.text %}
+</div>
+{% endfor %}
+{% empty %}<p class="quiet">None.</p>{% endfor %}
+<h2>What it wrote</h2>
+{% for row in plans %}
+<div class="card">
+  <div class="quiet">Plan {{ row.plan.id }}, security {{ row.plan.security_id }}{% if row.plan.replaces_id %}, replaces plan {{ row.plan.replaces_id }}{% endif %}</div>
+  <dl>
+    <dt>Conviction</dt><dd>{{ row.plan.conviction }}</dd>
+    <dt>Horizon</dt><dd>{{ row.plan.horizon }} sessions</dd>
+    <dt>Entry good for</dt><dd>{{ row.plan.entry_good_for }} sessions</dd>
+    <dt>Target</dt><dd>{{ row.target }}</dd>
+    <dt>Stop</dt><dd>{{ row.stop }}</dd>
+    <dt>State</dt><dd>{{ row.plan.state }}{% if row.plan.reason %}: {{ row.plan.reason }}{% endif %}</dd>
+  </dl>
+  <p class="prose">{{ row.plan.thesis }}</p>
+</div>
+{% endfor %}
+{% for note in notes %}
+<div class="card">
+  {% if note.written_turn_id == turn.id %}<div class="quiet">Wrote note {{ note.id }}</div><p class="prose">{{ note.text }}</p>{% endif %}
+  {% if note.struck_turn_id == turn.id %}<div class="quiet">Struck note {{ note.id }}, because:</div><p class="prose">{{ note.reason }}</p>{% endif %}
+</div>
+{% endfor %}
+{% for thesis in theses %}
+<div class="card">Thesis <a href="{% url 'thesis' thesis.id %}">{{ thesis.id }}</a>, security {{ thesis.security_id }}</div>
+{% endfor %}
+{% for verdict in verdicts %}
+<div class="card">Verdict <strong>{{ verdict.outcome }}</strong> on claim {{ verdict.claim_id }} of <a href="{% url 'thesis' verdict.claim.thesis_id %}">thesis {{ verdict.claim.thesis_id }}</a></div>
+{% endfor %}
+{% for lookup in lookups %}
+<div class="card">
+  <div class="quiet">Lookup {{ lookup.id }}, security {{ lookup.security }}, {{ lookup.asked_at|date:"H:i:s" }} UTC</div>
+  <div>{% if lookup.part %}{{ lookup.part|join:" › " }}{% else %}the list of all parts{% endif %}{% if lookup.newest %}, the newest {{ lookup.newest }}{% endif %}</div>
+  {% if lookup.reason %}<div class="bad">{{ lookup.reason }}</div>{% else %}<div class="quiet">from the {{ lookup.source }}, {{ lookup.units }} units</div>{% endif %}
+</div>
+{% endfor %}
+{% if not plans and not notes and not theses and not verdicts and not lookups %}<p class="quiet">Nothing.</p>{% endif %}
+{% endblock %}

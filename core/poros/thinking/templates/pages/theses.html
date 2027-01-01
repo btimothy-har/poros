@@ -1,0 +1,24 @@
+{% extends "pages/base.html" %}
+{% block title %}Theses{% endblock %}
+{% block content %}
+<h1>Theses</h1>
+{% if rows %}
+<div class="scroll"><table>
+  <thead><tr><th>Thesis</th><th>Seat</th><th>Security</th><th>Written</th><th>Open</th><th>Due</th><th>Ruled</th><th>Replaced</th></tr></thead>
+  <tbody>
+    {% for row in rows %}
+    <tr>
+      <td data-label="Thesis"><a href="{% url 'thesis' row.thesis.id %}">{{ row.thesis.id }}</a></td>
+      <td data-label="Seat">{{ row.thesis.seat }}</td>
+      <td data-label="Security">{{ row.thesis.security_id }}{% if row.code %} · {{ row.code }}{% endif %}</td>
+      <td data-label="Written">{{ row.thesis.written_at|date:"Y-m-d" }}</td>
+      <td data-label="Open">{{ row.open }}</td>
+      <td data-label="Due"{% if row.due %} class="due"{% endif %}>{{ row.due }}</td>
+      <td data-label="Ruled">{{ row.ruled }}</td>
+      <td data-label="Replaced">{% if row.replaced_by %}by <a href="{% url 'thesis' row.replaced_by.id %}">{{ row.replaced_by.id }}</a>{% else %}no{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table></div>
+{% else %}<p class="quiet">There is no thesis yet.</p>{% endif %}
+{% endblock %}

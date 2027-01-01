@@ -1,0 +1,2 @@
+<pre>{{ text.start }}{% if text.cut %}…{% endif %}</pre>
+{% if text.cut %}<details><summary>The whole, {{ text.whole|length }} characters</summary><pre>{{ text.whole }}</pre></details>{% endif %}
