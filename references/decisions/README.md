@@ -11,7 +11,7 @@ Not a decision, and where it goes instead:
 - **What a word or a name means:** in the [glossary](../glossary.md).
 - **What is not settled:** in no file here. It is an open question in the [roadmap](../../docs/roadmap.md).
 
-Brian, the project's owner, made all of these. They were settled between 16 and 31 December 2026 and written down
+Brian, the project's owner, made all of these. They were settled between 16 December 2026 and 1 January 2027 and written down
 afterwards, from a list that often gave no reason. **Where a record has no reason, alternative or cost, none was written
 down.** Ask Brian, and do not guess one.
 
@@ -117,13 +117,14 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 3. [No entry without an exit](003-no-entry-without-an-exit.md)
 - 4. [Daily and long only](004-daily-and-long-only.md)
 - 10. [Models are plain calls through OpenRouter, with a cap](010-models-through-openrouter-with-a-cap.md)
-- 12. [Seat prompts are files in the repository](012-seat-prompts-are-files-in-the-repository.md)
 - 28. [Daily bars are the truth, with no nightly intraday](028-daily-bars-are-the-truth.md)
 - 57. [A plan is written once, and only the engine says what became of it](057-a-plan-is-written-once.md): `core/poros/trading`
 - 59. [The thinking side is an agent in a sandbox, behind the plans' door](059-the-thinking-side-is-an-agent-in-a-sandbox.md): `core/poros/thinking`, `sandbox`, `clickhouse`
+- 60. [A seat is a file, and each change of it is a recorded version](060-a-seat-is-a-file-with-recorded-versions.md): `core/poros/thinking`, `sandbox`
 
 ## Superseded
 
+- 12. [Seat prompts are files in the repository](012-seat-prompts-are-files-in-the-repository.md)
 - 18. [Each capture has a row in Postgres](018-captures-are-rows-in-postgres.md)
 - 19. [The v1 list is SPY and about 50 names](019-the-v1-list-is-spy-and-about-50-names.md)
 - 33. [A top-level folder is named for the part it holds](033-a-top-level-folder-is-named-for-its-part.md)
