@@ -8,6 +8,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from threading import BoundedSemaphore
 from typing import Any
 
 from django.conf import settings
@@ -33,6 +34,10 @@ from poros.warehouse.providers import eodhd
 YOUNG = timedelta(hours=12)
 # Any number that no other lock in this database has.
 _LOCK = 55_055_055
+# How many may be asked or wait at once. Each holds a thread of the API's server, which has eight in
+# compose.yml, and the engine needs some of them too.
+AT_ONCE = 4
+_places = BoundedSemaphore(AT_ONCE)
 
 
 @dataclass(frozen=True)
@@ -63,6 +68,19 @@ def units_used(day: datetime) -> int:
 
 def look_up(turn: Turn, security_id: int, part: list[str] | None, newest: int | None) -> Answer:
     """Answer a seat's question about a company's fundamentals, and keep a record of it."""
+    if not _places.acquire(blocking=False):
+        reason = f"{AT_ONCE} lookups are under way already: ask again when one has ended"
+        Lookup.objects.create(
+            turn=turn, security=security_id, part=part, newest=newest, asked_at=now(), reason=reason
+        )
+        raise LookupRefusedError(reason)
+    try:
+        return _in_turn(turn, security_id, part, newest)
+    finally:
+        _places.release()
+
+
+def _in_turn(turn: Turn, security_id: int, part: list[str] | None, newest: int | None) -> Answer:
     with _one_at_a_time():
         lookup = Lookup.objects.create(
             turn=turn,

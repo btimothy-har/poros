@@ -154,14 +154,14 @@ curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API
   The setting has no default: **without it only the archive answers.**
 - **A failure is an answer:** status 422 with a short `detail`, and `fetched_at` when there is an answer that lacks the part. So it is when the security is not admitted, its code is [in doubt](identity.md#flags), the budget is used up, or the provider fails or does not know it.
 - **Every lookup is a row in `thinking_lookup`,** also one that failed: the turn, the security, the part, `provider` or `archive`, the units, the capture, when, and the reason. A question that the API cannot read, or one without a valid pass, is none.
-- **Lookups go one at a time,** over all seats, so that two cannot buy one answer twice or go over the budget together.
+- **Lookups go one at a time,** over all seats, so that two cannot buy one answer twice or go over the budget together. Up to four are taken at once, of which three wait. **A fifth is refused,** with a reason, so that they cannot use up the API's threads.
 
 `poros lookups` prints today's, one on a line, and the units used today. `--day 2027-01-04` prints another day's, and `--seat SEAT` one seat's, of all days unless one is named. Days are GMT's.
 
 ### What the API service holds
 
 The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** It already had Poros's database and the engine's token.
-Nothing of the agent's runs in it, and the gate lets only the two requests through. It answers with eight threads, so a lookup that waits for the provider does not hold up the others.
+Nothing of the agent's runs in it, and the gate lets only the two requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
 
 ## What is checked, and where
 

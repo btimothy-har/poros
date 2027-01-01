@@ -373,6 +373,27 @@ def test_a_security_that_is_not_admitted_or_in_doubt_is_refused_before_any_reque
     assert list(records) == [(3, None, 0, not_admitted), (2, None, 0, in_doubt)]
 
 
+def test_one_lookup_too_many_at_once_is_refused_without_waiting(
+    world: World, ask: Callable[..., Said], provider: Provider, settings: Settings
+) -> None:
+    settings.LOOKUP_UNITS_A_DAY = "100"
+    during: list[Said] = []
+
+    def ask_again(request: httpx.Request) -> httpx.Response:
+        # While this one waits for the provider. The fourth inside it has no place left.
+        during.append(ask(security=1))
+        return world.provide(request)
+
+    provider(ask_again)
+    assert ask(security=1)[0] == 200
+    reason = "4 lookups are under way already: ask again when one has ended"
+    assert during[0] == (422, {"detail": reason, "fetched_at": None})
+    assert Lookup.objects.filter(reason=reason, source=None, units=0).count() == 1
+    during.clear()
+    provider(world.provide)
+    assert [ask(security=1)[0] for _ in range(5)] == [200] * 5
+
+
 def test_the_pass_of_an_ended_turn_looks_nothing_up(world: World, ask: Callable[..., Said]) -> None:
     world.turn("fresh")
     assert ask(security=1)[0] == 401

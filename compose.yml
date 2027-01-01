@@ -202,8 +202,8 @@ services:
   # starts the API nor looks for the engine's image. references/joint.md says how to start them.
   #
   # Django's API, for the engine with its token, and for the agent with the pass of its turn. No port is published.
-  # It does not start without the engine's token. The threads let it answer others while a lookup waits
-  # for the provider, and keep gunicorn from ending a worker that waits long.
+  # It does not start without the engine's token. The threads let it answer others while lookups wait
+  # for the provider, which at most four do at once (core/poros/thinking/lookups.py), and keep gunicorn from ending a worker that waits long.
   api:
     profiles: [engine, thinking]
     image: ${POROS_IMAGE:-localhost/poros:dev}
