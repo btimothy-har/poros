@@ -6,12 +6,14 @@ rules, `sandbox/gate/squid.conf`. `sandbox/tests/reach.sh` tries each from insid
 
 from collections.abc import Iterator
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
 import httpx
 from django.conf import settings
 from django.core.management.base import CommandError
 
+from poros.thinking.models import Version
 from poros.thinking.turns import GRACE, Program, ProgramError
 
 NAME = "poros-sandbox"
@@ -33,20 +35,21 @@ class Sandbox:
 
     socket: str
     image: str
+    # The seats' folders as podman's machine has them, and as the waker does.
     root: str
-    instructions: str
-    api_token: str
+    folders: Path
     login: str
     gate_holds_login: bool
     # A turn's limit.
     seconds: int
 
-    def start(self, arguments: list[str]) -> "Container":
+    def start(self, version: Version, api_pass: str, arguments: list[str]) -> "Container":
+        prepare(self.folders, version)
         container = Container(self.socket)
         # The name is fixed, so that a second one cannot start beside it.
         container.remove()
         try:
-            container.create(self._container(arguments))
+            container.create(self._container(version.seat, api_pass, arguments))
         except ProgramError:
             container.remove()
             raise
@@ -55,7 +58,9 @@ class Sandbox:
     def clear(self) -> None:
         Container(self.socket).remove()
 
-    def _container(self, arguments: list[str]) -> dict[str, Any]:
+    def _container(self, seat: str, api_pass: str, arguments: list[str]) -> dict[str, Any]:
+        own = f"{self.root}/thinking/seats/{seat}"
+
         def bind(source: str, destination: str, access: str) -> dict[str, Any]:
             options = [access, "rbind", "nosuid", "nodev"]
             return {
@@ -75,7 +80,7 @@ class Sandbox:
                 *("--permission-mode", "bypassPermissions"),
                 *("--add-dir", "/instructions"),
             ],
-            "env": self._environment(),
+            "env": self._environment(api_pass),
             "userns": {"nsmode": "keep-id", "value": "uid=1000,gid=1000"},
             "netns": {"nsmode": "bridge"},
             # This network has no way out. The gate is the only other one on it.
@@ -86,9 +91,9 @@ class Sandbox:
             # Podman would add writable folders of its own.
             "read_write_tmpfs": False,
             "mounts": [
-                bind(f"{self.root}/thinking/permanent", "/permanent", "rw"),
-                bind(f"{self.root}/thinking/transcripts", "/transcripts", "rw"),
-                bind(self.instructions, "/instructions", "ro"),
+                bind(f"{own}/permanent", "/permanent", "rw"),
+                bind(f"{own}/transcripts", "/transcripts", "rw"),
+                bind(f"{own}/instructions", "/instructions", "ro"),
                 {"type": "tmpfs", "destination": "/tmp", "options": ["rw", "nosuid", "nodev"]},  # noqa: S108
                 # Podman's own, which would take files too.
                 {"type": "tmpfs", "destination": "/dev/mqueue", "options": ["ro"]},
@@ -100,12 +105,12 @@ class Sandbox:
             "timeout": self.seconds + 2 * GRACE,
         }
 
-    def _environment(self) -> dict[str, str]:
+    def _environment(self, api_pass: str) -> dict[str, str]:
         """All that the container gets beside what its image sets. Its test holds the whole list."""
         environment = {
             **dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), GATE),
             "POROS_API_URL": "http://api:8000",
-            "POROS_API_TOKEN": self.api_token,
+            "POROS_API_TOKEN": api_pass,
             "POROS_CLICKHOUSE_URL": "http://clickhouse:8123",
             "CLAUDE_CODE_OAUTH_TOKEN": self.login,
         }
@@ -117,6 +122,24 @@ class Sandbox:
                 "no_proxy": "gate",
             }
         return environment
+
+
+def prepare(folders: Path, version: Version) -> Path:
+    """Make the folders of the version's seat, with its prompt where the program reads instructions.
+
+    The sandbox gets the three folders and not the one that they are in, and can write in the first
+    two alone. So nothing of an agent's is ever in the way of what is written here.
+    """
+    own = folders / version.seat
+    try:
+        for name in ("permanent", "transcripts", "instructions"):
+            (own / name).mkdir(parents=True, exist_ok=True)
+        (own / "instructions" / "CLAUDE.md").write_text(version.prompt, encoding="utf-8")
+    except OSError as error:
+        raise ProgramError(
+            f"the seat's folders could not be made ({type(error).__name__})"
+        ) from None
+    return own
 
 
 class Container:
@@ -220,10 +243,8 @@ class Container:
 
 def configured(seconds: int) -> Program:
     needed = {
-        "POROS_SANDBOX_API_TOKEN": settings.SANDBOX_API_TOKEN,
         # Not needed here while the gate has it.
         "CLAUDE_CODE_OAUTH_TOKEN": settings.SANDBOX_LOGIN or settings.GATE_HOLDS_LOGIN,
-        "POROS_INSTRUCTIONS_DIR": settings.INSTRUCTIONS_DIR,
         "POROS_ROOT": settings.ROOT,
     }
     if missing := [name for name, value in needed.items() if not value]:
@@ -232,8 +253,7 @@ def configured(seconds: int) -> Program:
         socket=settings.PODMAN_SOCKET,
         image=settings.SANDBOX_IMAGE,
         root=settings.ROOT,
-        instructions=settings.INSTRUCTIONS_DIR,
-        api_token=settings.SANDBOX_API_TOKEN,
+        folders=Path(settings.SEAT_FOLDERS),
         login=settings.SANDBOX_LOGIN,
         gate_holds_login=settings.GATE_HOLDS_LOGIN,
         seconds=seconds,
@@ -241,5 +261,5 @@ def configured(seconds: int) -> Program:
 
 
 def secrets() -> list[str]:
-    """What the waker takes out of every line, because the agent can print its environment."""
-    return [settings.SANDBOX_API_TOKEN, settings.SANDBOX_LOGIN]
+    """What the waker takes out of every line, beside the turn's pass. The agent can print both."""
+    return [settings.SANDBOX_LOGIN]

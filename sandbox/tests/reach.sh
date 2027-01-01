@@ -29,9 +29,14 @@ clean() {
 }
 trap clean EXIT
 
-mkdir "$root"/{instructions,hosts}
-cp sandbox/tests/probe.py "$root/instructions/"
-echo "An invented instruction." >"$root/instructions/CLAUDE.md"
+# Two invented seats. The probe waits in the first one's permanent folder.
+mkdir "$root"/{seats,hosts}
+probes=$root/thinking/seats/steady/permanent
+mkdir -p "$probes"
+cp sandbox/tests/probe.py "$probes/"
+seat() { printf 'model: %s\neffort: %s\nresume: %s\nprompt: |\n  You are %s.\n' "$2" "$3" "$4" "$1" >"$root/seats/$1.yaml"; }
+seat steady model-a low true
+seat fresh model-b max false
 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=api.anthropic.com \
   -addext subjectAltName=DNS:api.anthropic.com -keyout "$root/hosts/key.pem" -out "$root/hosts/certificate.pem" 2>/dev/null
 socket=$(podman info --format '{{.Host.RemoteSocket.Path}}')
@@ -50,15 +55,13 @@ AIRFLOW_ADMIN_PASSWORD=$(secret)
 AIRFLOW_SECRET_KEY=$(secret)
 EODHD_API_KEY=$(secret)
 POROS_API_TOKEN=$(secret)
-POROS_SANDBOX_API_TOKEN=$(secret)
 POROS_SANDBOX_CLICKHOUSE_PASSWORD=$clickhouse_password
 POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256=$(printf %s "$clickhouse_password" | openssl dgst -sha256 -r | cut -d' ' -f1)
 CLAUDE_CODE_OAUTH_TOKEN=invented-$(secret)
-POROS_INSTRUCTIONS_DIR=$root/instructions
+POROS_SEATS_DIR=$root/seats
 POROS_WAKER_TURNS_A_DAY=20
 POROS_WAKER_TURN_SECONDS=12
 POROS_WAKER_TURN_STEPS=9
-POROS_WAKER_MODEL=an-invented-model
 ENV
 
 [ -n "${SKIP_BUILD:-}" ] || {

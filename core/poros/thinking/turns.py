@@ -1,4 +1,5 @@
-"""The waker: it gives the agent one update at a time, and keeps what comes back.
+"""The waker: it gives each seat its updates, one turn at a time over all seats, and keeps what
+comes back.
 
 It knows the agent's program only as a `Program`, which starts it somewhere and hands over what it
 writes.
@@ -11,13 +12,17 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from hashlib import sha256
+from pathlib import Path
+from secrets import token_hex
 from threading import Event, Timer
 from typing import Any, Protocol
 
 from django.core.management.base import CommandError
 from django.db import connection, transaction
 
-from poros.thinking.models import Conversation, Message, Turn, Update
+from poros.thinking.models import Conversation, Message, Turn, Update, Version
+from poros.thinking.seats import Definition, DefinitionError, names, read, version_of
 from poros.warehouse.management.records import recorded
 
 # How long a turn has to end by itself after it was asked to, in seconds.
@@ -49,7 +54,8 @@ class Running(Protocol):
 
 
 class Program(Protocol):
-    def start(self, arguments: list[str]) -> Running: ...
+    def start(self, version: Version, api_pass: str, arguments: list[str]) -> Running:
+        """Start it with the seat's own files, its prompt as instructions, and the turn's pass."""
 
     def clear(self) -> None:
         """Remove one that an interrupted waker left running."""
@@ -62,14 +68,26 @@ class Caps:
     steps: int
 
 
-def add_update(text: str) -> Update:
+def add_update(folder: Path, seat: str, text: str) -> Update:
+    if seat not in names(folder):
+        raise ValueError(f"there is no file {seat}.yaml, so no seat of that name")
     if not text.strip():
         raise ValueError("an update needs a text")
     if len(text.encode()) > LONGEST_UPDATE:
         raise ValueError(f"an update has {LONGEST_UPDATE:,} bytes at most")
     if "\0" in text:
         raise ValueError("an update has no zero byte")
-    return Update.objects.create(text=text)
+    return Update.objects.create(seat=seat, text=text)
+
+
+def turn_of(api_pass: str) -> Turn | None:
+    """The turn whose pass it is, while that turn runs."""
+    running = Turn.objects.filter(state=Turn.State.RUNNING, pass_hash=_hash(api_pass))
+    return running.select_related("version").first()
+
+
+def _hash(api_pass: str) -> str:
+    return sha256(api_pass.encode()).hexdigest()
 
 
 class Waker:
@@ -77,16 +95,17 @@ class Waker:
         self,
         program: Program,
         caps: Caps,
-        model: str,
+        seats: Path,
         secrets: list[str],
         say: Callable[[str], None],
     ) -> None:
         self.program = program
         self.caps = caps
-        self.model = model
-        # The longest first, so that one that holds another goes as a whole.
-        self.secrets = sorted(filter(None, secrets), key=len, reverse=True)
+        self.seats = seats
+        self.secrets = secrets
         self.say = say
+        # The seats whose file cannot be used, and why, so that each is said once.
+        self.waiting: dict[str, str] = {}
 
     def run(self, pause: Callable[[float], object]) -> None:
         """Take updates until something ends the process."""
@@ -98,9 +117,9 @@ class Waker:
                     if not capped:
                         self.say("the day's turns are used up, so updates wait until midnight UTC")
                     capped = True
-                elif update := self._next_update():
+                elif found := self._next_update():
                     capped = False
-                    self._take(update)
+                    self._take(*found)
                     continue
                 pause(PAUSE)
 
@@ -114,17 +133,38 @@ class Waker:
         midnight = datetime.now(UTC).replace(hour=0, minute=0, second=0, microsecond=0)
         return Turn.objects.filter(started_at__gte=midnight).count()
 
-    def _next_update(self) -> Update | None:
-        return Update.objects.filter(turn=None).order_by("id").first()
+    def _next_update(self) -> tuple[Update, Definition] | None:
+        """The oldest one whose seat can be used. Those of a seat that waits hold up nobody else."""
+        oldest = Update.objects.filter(turn=None).order_by("seat", "id").distinct("seat")
+        for update in sorted(oldest, key=lambda update: update.id):
+            seat = update.seat
+            try:
+                definition = read(self.seats, seat)
+            except DefinitionError as error:
+                if self.waiting.get(seat) != str(error):
+                    self.say(f"seat {seat} waits: {error}")
+                self.waiting[seat] = str(error)
+                continue
+            if self.waiting.pop(seat, None):
+                self.say(f"seat {seat} goes on")
+            return update, definition
+        return None
 
-    def _take(self, update: Update) -> None:
+    def _take(self, update: Update, definition: Definition) -> None:
+        api_pass = token_hex(32)
         with transaction.atomic():
-            conversation, begun = _conversation()
-            turn = Turn.objects.create(update=update, conversation=conversation)
-        self.say(f"turn {turn.id} began, for update {update.id}")
+            version = version_of(update.seat, definition)
+            conversation, begun = _conversation(version)
+            turn = Turn.objects.create(
+                update=update, conversation=conversation, version=version, pass_hash=_hash(api_pass)
+            )
+        self.say(
+            f"turn {turn.id} began, for update {update.id}, seat {version.seat}, "
+            f"version {version.number}"
+        )
         with self._reported(turn):
             try:
-                reason, steps = self._follow(turn, begun=begun)
+                reason, steps = self._follow(turn, api_pass, begun=begun)
             except ProgramError as error:
                 reason, steps = str(error), None
             except BaseException:
@@ -136,7 +176,10 @@ class Waker:
     def _reported(self, turn: Turn) -> Iterator[None]:
         """Send one record of the turn, as of any run, and say how it ended."""
         try:
-            with recorded("turn run", job="waker", turn=turn.id) as fields:
+            seat, number = turn.version.seat, turn.version.number
+            with recorded(
+                "turn run", job="waker", turn=turn.id, seat=seat, seat_version=number
+            ) as fields:
                 try:
                     yield
                 finally:
@@ -148,9 +191,9 @@ class Waker:
         else:
             self.say(f"turn {turn.id} ended")
 
-    def _follow(self, turn: Turn, *, begun: bool) -> tuple[str | None, int | None]:
+    def _follow(self, turn: Turn, api_pass: str, *, begun: bool) -> tuple[str | None, int | None]:
         """Run the program for the turn. Gives why it failed, if it did, and its steps."""
-        running = self.program.start(self._arguments(turn, begun=begun))
+        running = self.program.start(turn.version, api_pass, self._arguments(turn, begun=begun))
         late = Event()
 
         def ask() -> None:
@@ -165,7 +208,7 @@ class Waker:
             for timer in timers:
                 timer.daemon = True
                 timer.start()
-            result = self._keep(turn, running.lines())
+            result = self._keep(turn, running.lines(), [api_pass, *self.secrets])
             code = running.exit_code()
         finally:
             for timer in timers:
@@ -186,17 +229,20 @@ class Waker:
         return [
             *("-p", text),
             *("--resume" if begun else "--session-id", str(turn.conversation_id)),
-            *("--model", self.model),
+            *("--model", turn.version.model),
+            *("--effort", turn.version.effort),
             *("--output-format", "stream-json", "--verbose"),
             *("--max-turns", str(self.caps.steps)),
         ]
 
-    def _keep(self, turn: Turn, lines: Iterator[str]) -> dict[str, Any]:
+    def _keep(self, turn: Turn, lines: Iterator[str], secrets: list[str]) -> dict[str, Any]:
         """Store each line before the next is asked for. Gives the last result among them."""
+        # The longest first, so that one that holds another goes as a whole.
+        secrets = sorted(filter(None, secrets), key=len, reverse=True)
         result: dict[str, Any] = {}
         number = 0
         for line in lines:
-            kept = self._without_secrets(line).replace("\0", "")
+            kept = _without(secrets, line).replace("\0", "")
             if not kept.strip():
                 continue
             number += 1
@@ -207,23 +253,25 @@ class Waker:
                 result = message
         return result
 
-    def _without_secrets(self, line: str) -> str:
-        for secret in self.secrets:
-            line = line.replace(secret, "[removed]")
-        return line
-
     def _finish(self, turn: Turn, reason: str | None, steps: int | None) -> None:
         turn.state = Turn.State.ENDED if reason is None else Turn.State.FAILED
         turn.reason, turn.steps, turn.ended_at = reason, steps, datetime.now(UTC)
         turn.save()
 
 
-def _conversation() -> tuple[Conversation, bool]:
-    """The one that goes on, or a new one, and whether the program knows it already.
+def _without(secrets: list[str], line: str) -> str:
+    for secret in secrets:
+        line = line.replace(secret, "[removed]")
+    return line
+
+
+def _conversation(version: Version) -> tuple[Conversation, bool]:
+    """The version's own that goes on, or a new one, and whether the program knows it already.
 
     One whose first turn failed is given up: nobody can tell whether the program knows its ID.
     """
-    last = Conversation.objects.order_by("-begun_at").first()
+    own = Conversation.objects.filter(turns__version=version)
+    last = own.order_by("-begun_at").first() if version.resume else None
     if last:
         first_turn = last.turns.order_by("id").first()
         if first_turn and first_turn.state == Turn.State.ENDED:

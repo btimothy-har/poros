@@ -1,8 +1,8 @@
 # The thinking side
 
-How an agent gets its turns, what is kept of them, and what it can reach. **So far this is a trial of the frame, and nothing thinks in it:**
-there are no instructions, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in decision
-[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md).
+How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
+there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md) and [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
@@ -13,14 +13,52 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
                                                                                       └──────▶ the model's host
 ```
 
+## A seat
+
+A seat is a file `<seat>.yaml` in the folder that `POROS_SEATS_DIR` names, outside this repository. Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
+a seat.** The file has these four values and no others:
+
+```yaml
+model: the name that the program knows the model by
+effort: low       # or medium, high, xhigh, max
+resume: true      # false: every turn begins a new conversation
+prompt: |
+  The seat's instructions, as plain text.
+```
+
+- **Each change is a version.** Before a turn the waker reads the file. When a value differs from the seat's newest version, it records the next one, numbered from 1 for each seat. A comment is
+  no value. The database refuses to change or delete a version. Going back to old values is a new version too.
+- **A turn points at the version it ran with,** and a plan at the turn that submitted it, in `thinking_submission`. So each result can be traced to a version.
+- **A file that cannot be used makes its seat wait:** one that is missing, is not YAML, lacks a value, or has a wrong one or an unknown key. Its updates stay in the queue, the other seats go on, and when the file is right
+  again the seat goes on by itself. `poros waker seats` says why a seat waits, and so does the waker's log. A reason names a line or a key, and never quotes the file.
+- **The prompt is in Postgres and in the file that the program reads,** and in no log and no record.
+
+| Command | What it does |
+| --- | --- |
+| `poros waker tell SEAT FILE` | Leaves the seat an update, and prints the update's number. Refuses a name that has no file |
+| `poros waker seats` | Each seat with its newest version, how many updates wait, and `ready` or why it waits |
+| `poros waker versions SEAT` | Each version with its four values, the prompt among them |
+| `poros waker show TURN` | A turn with its seat and version, and its messages |
+
+### Its folders
+
+```text
+POROS_ROOT/thinking/seats/<seat>/
+  permanent/              /permanent in the sandbox, writable
+  transcripts/            /transcripts, writable
+  instructions/CLAUDE.md  /instructions, read-only: the prompt, written again before each turn
+```
+
+The waker makes them. A turn gets its own seat's three and nothing of another's.
+
 ## The waker
 
-`poros waker run`, in `core/poros/thinking/turns.py`. It takes one update at a time, in the order they came.
+`poros waker run`, in `core/poros/thinking/turns.py`. It takes one update at a time over all seats, in the order they came. Only those of a seat that waits are passed over.
 
-- **An update is a text,** which `poros waker tell FILE` leaves. It prints the update's number. Later other parts of Poros leave some too.
-- **A turn is one run of Claude Code** in print mode, in a container that lives as long as the turn. `poros waker show TURN` prints a turn and its messages.
-- **All turns are of one conversation,** whose ID Poros chose: the first starts it, and every later one resumes it. Claude Code calls that a session, which is a
-  trading day here.
+- **An update is a text for one seat,** which `poros waker tell` leaves. Later other parts of Poros leave some too.
+- **A turn is one run of Claude Code** in print mode, in a container that lives as long as the turn.
+- **With `resume: true` the turns of one version are one conversation,** whose ID Poros chose: the first starts it, and every later one resumes it. A new version begins another. With `resume: false` every turn does.
+  Claude Code calls a conversation a session, which is a trading day here.
 - **When the first turn of a conversation fails, the next update begins another one,** because nobody can tell whether the program knows the ID. After a later turn that
   fails, the conversation goes on. **An update whose turn failed is not tried again,** but its text stays in the conversation, and the agent may still act on it.
 - **Each line that the program writes is a message,** stored as it comes. The waker takes the sandbox's secrets out first. It finds them as they are, and not when the agent has
@@ -33,16 +71,14 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 | Setting | Meaning |
 | --- | --- |
 | `POROS_WAKER` | `on`, or the waker says that it is off and ends |
-| `POROS_WAKER_TURNS_A_DAY` | After so many, updates wait until midnight UTC |
+| `POROS_WAKER_TURNS_A_DAY` | After so many over all seats, updates wait until midnight UTC |
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
-| `POROS_WAKER_MODEL` | The model of every turn, by the name that Claude Code knows it by. Without it the program would pick one itself |
-| `POROS_INSTRUCTIONS_DIR` | A folder on the machine that podman runs on, outside this repository. The program reads its `CLAUDE.md` on every turn |
-| `POROS_SANDBOX_API_TOKEN` | Of 32 characters or more, and not the engine's |
+| `POROS_SEATS_DIR` | The folder with [the seats' files](#a-seat), on the machine that podman runs on and outside this repository |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
 | `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
-**None of the limits has a default, nor has the model,** and the waker refuses to start without one and names it.
+**None of the limits has a default, nor has the seats' folder,** and the waker refuses to start without one and names it. They hold for the whole harness, and no seat has limits of its own.
 
 ## The sandbox
 
@@ -51,11 +87,16 @@ The container is the boundary, and Claude Code's own permissions are not: it run
 | | |
 | --- | --- |
 | User | Not root, with no capability and no way to gain one |
-| Files | Everything is read-only but `/permanent` and `/transcripts`, which are folders of `POROS_ROOT/thinking` and stay, and `/tmp`, which goes with the container |
+| Files | Everything is read-only but `/permanent` and `/transcripts`, which are [the seat's own](#its-folders) and stay, and `/tmp`, which goes with the container |
 | The machine | Nothing of it is mounted but those two and the instructions, read-only. Podman's socket is not there |
 | Network | `poros-sandbox`, which has no route out and no names from outside. Only the gate is on it too |
-| Secrets | Two: its API token, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
+| Secrets | Two: the pass of its turn, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
 | Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, and web fetch is denied. Web search is not: it runs on the side of the model's host |
+
+### The pass
+
+The waker makes one for each turn, and the sandbox has it as `POROS_API_TOKEN`. By it the API knows the seat and the turn, so a request cannot name a seat. It is refused once its turn has ended. Postgres has only its
+SHA-256, and the waker takes it out of every line that it stores.
 
 ### The gate
 
@@ -79,35 +120,39 @@ In both, the words of a web search go on from there to a search service.
 | Not set | The waker, which hands it to the sandbox. The gate does not use it | Through a tunnel to `api.anthropic.com` |
 | `on` | The gate. The waker does not need it, and the sandbox never gets it | At `http://gate:8080`. The gate drops any login that the sandbox sent, adds its own, and refuses the tunnel |
 
-In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program has [not worked like this yet](#what-real-turns-have-shown).**
+In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
 
 ## What is checked, and where
 
 | What | Where |
 | --- | --- |
-| The queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
-| Who may submit a plan, and as whom | `core/tests/test_seats_api.py` |
-| All that the sandbox can and cannot reach, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
+| The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
+| Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
+| All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
 `reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
 stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1` uses them the next time.
 
-**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments, keeps a transcript, and carries out commands that an update names.
+On a Mac whose podman names a registry login helper that is missing, set `REGISTRY_AUTH_FILE` as the `Makefile` does for `make stores`.
+
+**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments, shows in its first line the effort and the instructions that it got, keeps a transcript, and carries out commands that an update names.
 
 ## A turn by hand
 
-With [the stack's env file](deploying.md#on-a-mac), which has the settings above, and `stack` as defined there:
+With [the stack's env file](deploying.md#on-a-mac), which has the settings above, a file `first.yaml` in the seats' folder, and `stack` as defined there:
 
 ```sh
 stack --profile commands --profile thinking --profile thinking-image build
 stack up --detach --wait
 stack --profile commands run --rm poros migrate
 POROS_WAKER=on stack --profile thinking up --detach
-echo 'run: env' | podman exec -i poros-server_waker_1 poros waker tell -     # prints 1. The stand-in carries out `run:`
+echo 'run: env' | podman exec -i poros-server_waker_1 poros waker tell first -     # prints 1. The stand-in carries out `run:`
 podman exec poros-server_waker_1 poros waker show 1
 podman logs poros-server_waker_1
 stack --profile thinking down
 ```
+
+**A database with updates or turns from before there were seats stops `migrate`,** because they belong to no seat. It changes nothing, and names the tables to empty.
 
 **With the real program,** which calls a model and so waits for the owner's yes: set `CLAUDE_CODE_OAUTH_TOKEN`, name another image and build it from the other target, then start as above.
 
@@ -118,8 +163,10 @@ stack --profile thinking-image build sandbox
 
 ## What real turns have shown
 
+These were all run before there were seats, with one fixed conversation.
+
 Seven were run by hand on a Mac on 31 December 2026, with version 2.1.352, invented prices and invented instructions. Six worked, all with the login in the sandbox. The seventh was the one
-with the login at the gate, and it failed.
+with the login at the gate, and it failed. After the gate was put right, another was run that day with the same version and the login at the gate, and it worked.
 
 - **The lines:** `is_error`, `subtype` and `num_turns` are in the `result` line as the waker reads them. A failed call to the model gives the `subtype` `success` with `is_error` true, and an
   interrupt gives `error_during_execution`. There is one type that the documentation does not name, `rate_limit_event`.
@@ -131,19 +178,20 @@ with the login at the gate, and it failed.
 - **It reads `/instructions/CLAUDE.md`.**
 - **Transcripts** are in `/transcripts/projects`, and are left there. The program keeps other files of its own in `/transcripts` too.
 - **It keeps a memory of its own,** in a folder `memory` beside the transcripts. What it writes there outlives the turn. Nothing of ours reads it.
-- **Left to itself it picks its model.** Those turns were run so. Since then `POROS_WAKER_MODEL` says which.
+- **Left to itself it picks its model.** The first seven turns were run so. A seat's version says which now.
 - **The shell of its Bash tool does not get the login,** but can read it from another process of the container.
 
-**Still open:**
+- **With the login at the gate** the turn ended well. It read a price and made a web search, no process in the sandbox held the login, and the tunnel was refused.
 
-1. **The gate's login.** The model's host refused the call, because the gate handed on its own name as the `Host`. It now sends the name of the model's host, which works with a made-up host that is as strict. No
-   turn of the real program has been run since.
-2. **The model:** that the program keeps to `POROS_WAKER_MODEL` in a conversation that was begun with another. It has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
+**Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
+
+1. **A seat's definition:** no turn of the real program has been run with `--effort`, nor as a seat.
+2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
-5. **A change of the instructions:** whether it reaches a conversation that has begun.
+5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns.
 
 ## What the server will need
 
-A deploy brings four empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+A deploy brings six empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.

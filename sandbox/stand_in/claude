@@ -34,6 +34,7 @@ def arguments() -> argparse.Namespace:
     which.add_argument("--resume", type=uuid.UUID)
     # The real one does without, and then takes a model of its own choice.
     parser.add_argument("--model", required=True)
+    parser.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"], required=True)
     parser.add_argument("--output-format", choices=["stream-json"], required=True)
     parser.add_argument("--verbose", action="store_true", required=True)
     parser.add_argument("--max-turns", type=int, required=True)
@@ -47,6 +48,12 @@ def tools() -> list[str]:
     managed = Path("/etc/claude-code/managed-settings.json")
     denied = json.loads(managed.read_text())["permissions"]["deny"] if managed.exists() else []
     return [name for name in ("Bash", "WebFetch", "WebSearch") if name not in denied]
+
+
+def instructions(folder: str | None) -> str | None:
+    """What the real one reads on every turn, where CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD is set."""
+    file = Path(folder or "", "CLAUDE.md")
+    return file.read_text() if folder and file.exists() else None
 
 
 class Turn:
@@ -123,6 +130,9 @@ class Turn:
             subtype="init",
             cwd=os.getcwd(),
             model=self.asked.model,
+            # These two are the stand-in's own, to show what it got.
+            effort=self.asked.effort,
+            instructions=instructions(self.asked.add_dir),
             tools=tools(),
             mcp_servers=[],
         )

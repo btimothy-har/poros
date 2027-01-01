@@ -34,7 +34,7 @@ And it has named universes, each with the days on which a security is a member, 
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
-| `core/poros/thinking` | A Django app: the waker, which gives an agent its turns, their messages, and the API that the agent submits a plan through | `trading` and `warehouse` |
+| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns, their messages, and the API that a seat submits a plan through | `trading` and `warehouse` |
 | `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
 | `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` or `thinking` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
@@ -89,6 +89,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
   `references/universe.md`. No code names a universe.
 - **A change to the API that the engine calls:** `core/poros/trading/api.py`, then `make api`, then `trade` until it compiles again, as in
   `references/joint.md`.
+- **Another seat, or a change of one:** its YAML file, in a folder outside this repository, as in `references/thinking.md`. No code names a seat, and no prompt
+  enters this repository.
 - **Something more that the agent may reach:** `sandbox/gate/squid.conf`, and what `sandbox/tests/reach.py` expects, as in
   `references/thinking.md`.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
@@ -172,7 +174,7 @@ uv run --project core poros       # Django's command runner: `poros check`, `por
 | What have we seen of the provider's data, and what is not checked? | [references/data-quality.md](references/data-quality.md) |
 | What is reported to Logfire, and what alerts us? | [references/observability.md](references/observability.md) |
 | How do Django and the engine talk, what is a plan, and how do I try both? | [references/joint.md](references/joint.md) |
-| How does the agent get its turns, what can it reach, and how do I try it? | [references/thinking.md](references/thinking.md) |
+| What is a seat's file, how does a seat get its turns, what can it reach, and how do I try it? | [references/thinking.md](references/thinking.md) |
 | How is a version deployed, and what is in the server's stack? | [references/deploying.md](references/deploying.md) |
 | How is a version numbered and released? | [references/releasing.md](references/releasing.md) |
 | What may be taken from the old repository? | [references/argus.md](references/argus.md) |

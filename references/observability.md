@@ -94,6 +94,7 @@ A build of a model by its DAG ([deploying](deploying.md#the-models-dags)) sends 
 | --- | --- |
 | `job` | `waker` |
 | `turn` | The turn's number, which `poros waker show` takes |
+| `seat`, `seat_version` | The seat's name, and the number of the version that it ran with. Never its prompt |
 | `steps` | How many steps the agent's program counted. Not there when it did not get to say |
 | `seconds`, `result` | As for capture |
 | `error` | Only on a failure: why, as in `it ran past its limit of 60 seconds`. Never anything that the agent or its program wrote |
