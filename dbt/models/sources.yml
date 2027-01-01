@@ -5,6 +5,8 @@ sources:
     schema: "{{ target.schema[:-('market_data' | length)] }}eodhd_raw"
     tables:
       - name: daily_prices
+      - name: splits
+      - name: dividends
       - name: symbols
       - name: news
       - name: symbol_changes
@@ -17,3 +19,4 @@ sources:
       - name: securities
       - name: security_codes
       - name: universe_members
+      - name: provider_adjustments

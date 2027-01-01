@@ -111,7 +111,8 @@ def test_a_members_numbers_come_out_exactly_as_they_went_into_bronze(
     numbers = (all_places, very_large, smallest, Decimal("0.1"), Decimal("-2.5"), Decimal("7.25"))
     add_bars(store, MONDAY, ("AAA", *numbers))
     build(tmp_path)
-    assert prices(store, f"security_id, date, {', '.join(PRICES)}") == [(1, MONDAY, *numbers)]
+    columns = f"security_id, date, {', '.join(PRICES)}".replace("adjusted", "provider_adjusted")
+    assert prices(store, columns) == [(1, MONDAY, *numbers)]
 
 
 def test_a_day_captured_twice_has_the_newer_captures_row(store: Client, tmp_path: Path) -> None:
@@ -676,6 +677,199 @@ def test_a_bad_number_fails_the_build_by_the_name_of_its_check(
     assert check in failed_checks(tmp_path)
 
 
+def add_split(
+    client: Client, day: date, ratio: str | None, *, code: str = "AAA", arrived: datetime = NEWER
+) -> None:
+    client.insert(
+        f"{EODHD_RAW}.splits",
+        [(day, arrived, code, "US", day, ratio)],
+        column_names=("session", "arrived_at", "code", "exchange", "date", "split"),
+    )
+
+
+def add_dividend(
+    client: Client,
+    day: date,
+    paid: str | None,
+    *,
+    adjusted: str = "0.01",
+    code: str = "AAA",
+    arrived: datetime = NEWER,
+) -> None:
+    """`adjusted` is the amount that the provider has adjusted for later splits."""
+    amounts = [None if amount is None else Decimal(amount) for amount in (adjusted, paid)]
+    client.insert(
+        f"{EODHD_RAW}.dividends",
+        [(day, arrived, code, "US", day, amounts[0], "USD", amounts[1])],
+        column_names=(
+            *("session", "arrived_at", "code", "exchange", "date"),
+            *("dividend", "currency", "unadjustedValue"),
+        ),
+    )
+
+
+def closes(client: Client, *by_day: tuple[date, int], code: str = "AAA") -> None:
+    """Each day's close, fetched the next morning. The provider's adjusted one is another number."""
+    for day, close in by_day:
+        add_bars(client, day, (code, close, close, close, close, close + 1, 0))
+
+
+ADJUSTED = "date, adjusted_close, adjusted_from, events_since"
+
+
+def test_a_split_and_a_dividend_change_the_prices_before_them_and_no_other(
+    store: Client, tmp_path: Path
+) -> None:
+    """The split is between Monday and Tuesday, and the dividend between Tuesday and Wednesday."""
+    closes(store, (MONDAY, 200), (TUESDAY, 100), (WEDNESDAY, 99))
+    closes(store, (MONDAY, 200), (TUESDAY, 100), (WEDNESDAY, 99), code="BBB")
+    add_split(store, TUESDAY, "2.000000/1.000000")
+    add_dividend(store, WEDNESDAY, "1")
+    build(tmp_path)
+    assert prices(store, ADJUSTED) == [
+        (MONDAY, 99, "close", 2),
+        (TUESDAY, 99, "close", 1),
+        (WEDNESDAY, 99, "close", 0),
+        (MONDAY, 200, "close", 0),
+        (TUESDAY, 100, "close", 0),
+        (WEDNESDAY, 99, "close", 0),
+    ]
+    assert prices(store, "provider_adjusted_close")[0] == (201,)
+
+
+def test_each_event_counts_once_and_a_dividend_as_it_was_paid(
+    store: Client, tmp_path: Path
+) -> None:
+    """Both were captured again after the split, when the provider had adjusted the dividend."""
+    closes(store, (MONDAY, 100), (TUESDAY, 100), (WEDNESDAY, 50))
+    for arrived, adjusted in ((NEWER, "10"), (NEWER + timedelta(days=1), "5")):
+        add_dividend(store, TUESDAY, "10", adjusted=adjusted, arrived=arrived)
+        add_split(store, WEDNESDAY, "2.000000/1.000000", arrived=arrived)
+    build(tmp_path)
+    assert prices(store, ADJUSTED) == [
+        (MONDAY, 45, "close", 2),
+        (TUESDAY, 50, "close", 1),
+        (WEDNESDAY, 50, "close", 0),
+    ]
+
+
+def test_a_factor_that_has_no_end_is_cut_far_behind_the_last_place(
+    store: Client, tmp_path: Path
+) -> None:
+    closes(store, (MONDAY, 3), (TUESDAY, 3))
+    add_split(store, TUESDAY, "3.000000/1.000000")
+    closes(store, (MONDAY, 7), (TUESDAY, 7), code="BBB")
+    add_dividend(store, TUESDAY, "1", code="BBB")
+    closes(store, (WEDNESDAY, 7), code="BBB")
+    add_split(store, WEDNESDAY, "3.000000/1.000000", code="BBB")
+    build(tmp_path)
+    found = [row[0] for row in prices(store, "adjusted_close")]
+    assert found == [1, 3, 2, Decimal("2.333333333333333333"), 7]
+
+
+# Long before the day on which it was fetched, whose close in New York is at 21:00 UTC.
+HISTORY = date(2026, 3, 10)
+MORNING, EVENING = (datetime(2027, 1, 5, hour, tzinfo=UTC) for hour in (13, 22))
+
+
+@pytest.mark.parametrize("arrived", [MORNING, EVENING])
+def test_an_event_of_the_day_on_which_history_was_fetched_goes_by_the_hour_until_it_is_settled(
+    store: Client, tmp_path: Path, arrived: datetime
+) -> None:
+    """The dividend on Tuesday is in doubt. That of Monday is surely in the provider's value, and
+    the split on Wednesday is surely not."""
+    add_bars(store, HISTORY, ("AAA", 90, 90, 90, 90, 80, 0), arrived=arrived)
+    closes(store, (MONDAY, 100), (TUESDAY, 100), (WEDNESDAY, 50))
+    add_dividend(store, MONDAY, "1")
+    add_dividend(store, TUESDAY, "10")
+    add_split(store, WEDNESDAY, "2.000000/1.000000")
+    build(tmp_path)
+    missing, held = (HISTORY, 36, 2), (HISTORY, 40, 1)
+    columns = "date, adjusted_close, events_since, adjusted_from"
+    expected = missing if arrived == MORNING else held
+    assert prices(store, columns)[0] == (*expected, "provider_in_doubt")
+
+    # The newer of two answers counts, whichever way the hour had it.
+    settled = held if arrived == MORNING else missing
+    since = arrived if settled == held else arrived + timedelta(microseconds=1)
+    other = arrived + timedelta(microseconds=1) if settled == held else arrived
+    answers = [(1, TUESDAY, other, MORNING), (1, TUESDAY, since, NEWER)]
+    store.insert(f"{REFERENCE}.provider_adjustments", answers)
+    build(tmp_path)
+    assert prices(store, columns)[0] == (*settled, "provider")
+
+
+def test_a_day_fetched_again_much_later_still_starts_from_its_own_close(
+    store: Client, tmp_path: Path
+) -> None:
+    """And one that was first fetched more than a week after it starts from the provider's value."""
+    later = datetime(2027, 3, 1, 13, tzinfo=UTC)
+    closes(store, (MONDAY, 100), (TUESDAY, 50))
+    add_split(store, TUESDAY, "2.000000/1.000000")
+    add_bars(store, MONDAY, ("AAA", 100, 100, 100, 100, 51, 0), arrived=later)
+    for day, arrives in ((date(2027, 1, 20), 27), (date(2027, 1, 21), 29)):
+        late = datetime(2027, 1, arrives, 13, tzinfo=UTC)
+        add_bars(store, day, ("AAA", 50, 50, 50, 50, 49, 0), arrived=late)
+    build(tmp_path)
+    assert [row[1:3] for row in prices(store, ADJUSTED)] == [
+        (50, "close"),
+        (50, "close"),
+        (50, "close"),
+        (49, "provider"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("split", "paid", "said"),
+    [
+        pytest.param(None, "1", "split without a ratio", id="no ratio"),
+        pytest.param("0.000000/1.000000", "1", "split 0.000000/1.000000", id="zero"),
+        pytest.param("two for one", "1", "split two for one", id="no numbers"),
+        pytest.param("2.000000/1.000000", None, "dividend without an amount USD", id="no amount"),
+    ],
+)
+def test_an_event_that_cannot_be_used_fails_the_build_and_is_named(
+    store: Client, tmp_path: Path, split: str | None, paid: str | None, said: str
+) -> None:
+    closes(store, (MONDAY, 100), (TUESDAY, 100), (WEDNESDAY, 100))
+    add_split(store, TUESDAY, split)
+    add_dividend(store, WEDNESDAY, paid)
+    run = dbt("build", tmp_path)
+    assert run.returncode == 1
+    day = TUESDAY if "split" in said else WEDNESDAY
+    assert f"security 1 on {day}: {said}" in run.stdout
+    assert "every_split_and_dividend_that_a_price_needs_can_be_used" in run.stdout
+
+
+def test_an_odd_event_that_no_price_needs_fails_nothing(store: Client, tmp_path: Path) -> None:
+    """One is of a security that is no member, and one is older than all that was fetched."""
+    closes(store, (MONDAY, 100), (TUESDAY, 100))
+    add_split(store, TUESDAY, None, code="FUND")
+    add_dividend(store, HISTORY, None)
+    build(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("bad", "check"),
+    [
+        pytest.param("0", "adjusted_close_is_there_and_above_zero", id="zero"),
+        pytest.param("NULL", "adjusted_close_is_there_and_above_zero", id="missing"),
+        pytest.param("close + 1", "adjusted_close_without_an_event_is_its_base", id="not its base"),
+    ],
+)
+def test_the_checks_of_the_adjusted_close_fail_on_their_bad_row(
+    store: Client, tmp_path: Path, bad: str, check: str
+) -> None:
+    closes(store, (MONDAY, 100))
+    build(tmp_path)
+    table = f"{MARKET_DATA}.daily_prices"
+    query = f"* REPLACE ({bad} AS adjusted_close, toDate('2027-01-05') AS date)"
+    store.command(f"INSERT INTO {table} SELECT {query} FROM {table}")
+    run = dbt("test", tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
 @pytest.mark.parametrize("name", ["open", "high", "low", "close"])
 def test_a_price_that_is_missing_zero_or_negative_fails_the_build(
     store: Client, tmp_path: Path, name: str
@@ -761,7 +955,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "job": "market_data.daily_prices",
         "model": "daily_prices",
         "models": 5,
-        "good": {"model": 1, "test": 12},
+        "good": {"model": 1, "test": 15},
         "result": "ok",
     }
     assert clickhouse.command(f"SELECT count() FROM {MARKET_DATA}.daily_prices") == 0
@@ -773,7 +967,7 @@ def test_a_failed_test_of_dbts_fails_the_build_and_the_record_names_it(
     add_bars(store, MONDAY, ("AAA", *[1] * 6), ("AAA", *[1] * 6))
     assert report() == 1
     found = record(sent)
-    assert (found["result"], found["good"]) == ("failed", {"model": 1, "test": 11})
+    assert (found["result"], found["good"]) == ("failed", {"model": 1, "test": 14})
     assert found["error"] == "dbt build ended with 1: one_row_for_each_security_and_day (fail)"
 
 
