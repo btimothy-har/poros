@@ -43,7 +43,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
    are all the tables that the model and its checks read, but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
-3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news`,
+3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `splits`, `dividends`, `symbols`, `news`,
    `symbol_changes`, `earnings_calendar`, `exchange_holidays` and `exchange_early_closes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
@@ -126,6 +126,12 @@ that were still in memory. Each is the second of two builds, with all checks pas
 - **A Mac cannot say how fast the server's disk is.** Bronze is about 9 GB there. If none of it is in memory, 600 seconds are
   enough from 15 MB a second on.
 - **While a build runs, silver is there twice,** so it needs about another 0.2 GB.
+
+**With [our own adjusted close](silver.md#the-adjusted-close),** measured on 1 January 2027 on the same Mac, in a database that was dropped
+afterwards: 11.5 million invented bars of 5,750 days, 2,875,000 of them of 500 members, and 120,000 dividends. The `INSERT`
+took 2.1 s and 1.3 GiB, and the slowest check 0.02 s. It reads the bars three times over, so for the real 217 million that is
+about 15 seconds on a Mac. A first shape, which multiplied the factors for each price and not once for each security, took 17.7 s and
+2.8 GiB.
 
 **At the first real build on the server, run this after it.** It gives the time, the rows and the memory of the slowest
 statements:

@@ -2,6 +2,7 @@
 status: active
 areas: [dbt]
 amends: [48]
+amended_by: [74]
 ---
 
 ## 51. Silver says what the provider said, is built whole, and is checked and not repaired

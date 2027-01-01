@@ -146,7 +146,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `code` | `String` | The provider's code |
 | `exchange` | `LowCardinality(Nullable(String))` | As the provider sent it, such as `US` |
 | `date` | `Nullable(Date)` | The date in the row |
-| `split` | `Nullable(String)` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it |
+| `split` | `Nullable(String)` | The ratio as the text that was sent, such as `2.000000/1.000000`. Bronze does not read it, and [silver](silver.md#the-adjusted-close) does |
 
 ### `eodhd_raw.dividends`
 
@@ -155,7 +155,7 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `code` | `String` | The provider's code |
 | `exchange` | `LowCardinality(Nullable(String))` | As the provider sent it, such as `US` |
 | `date` | `Nullable(Date)` | The date in the row |
-| `dividend`, `unadjustedValue` | `Nullable(Decimal(38, 18))` | The amount exactly as in the file's text |
+| `dividend`, `unadjustedValue` | `Nullable(Decimal(38, 18))` | The amount exactly as in the file's text. `unadjustedValue` is the cash as paid, which [silver](silver.md#the-adjusted-close) uses, and `dividend` is adjusted for the splits up to the fetch |
 | `currency` | `LowCardinality(Nullable(String))` | Such as `USD` |
 | `declarationDate`, `recordDate`, `paymentDate` | `Nullable(Date)` | Null when it was null or missing |
 | `period` | `LowCardinality(Nullable(String))` | The word as sent, such as `Semiannual`. Null when it was null or missing |

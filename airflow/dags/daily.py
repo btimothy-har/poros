@@ -105,10 +105,14 @@ with DAG(
         command=["load", "bars", "splits", "dividends", "--job", "daily"],
         passed_on=TO_LOAD,
         trigger_rule="all_done",
-        # The signal that the raw prices are up to date, also when there was nothing new to load.
-        # Airflow gives it only when the task ended well. The tables that `copy` fills have none of
-        # their own: this one comes after them.
-        outlets=[Asset("eodhd_raw.daily_prices")],
+        # The signals that the three tables are up to date, also when there was nothing new to load.
+        # Airflow gives them only when the task ended well. The tables that `copy` fills have none
+        # of their own: these come after them.
+        outlets=[
+            Asset("eodhd_raw.daily_prices"),
+            Asset("eodhd_raw.splits"),
+            Asset("eodhd_raw.dividends"),
+        ],
     )
     # The symbol lists have a load of their own, so that one that is refused holds back no price.
     load_symbols = PorosOperator(
