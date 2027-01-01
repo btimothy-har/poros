@@ -293,7 +293,7 @@ window has to be cut.
 
 One request gives the whole calendar, from 2005 to some years ahead. The provider only tells how it stands now: a closure that is decided late, as a day of mourning, is there from the day the provider adds it. It is [loaded into ClickHouse](bronze.md#eodhd_rawexchange_holidays-and-eodhd_rawexchange_early_closes), and [`market_data.trading_days`](silver.md#market_datatrading_days) is built from it.
 
-- **The request spans 31 years, and that was never tried.** 12 years were the widest. A provider that refuses it fails the capture, which holds back nothing else. One that cuts the answer short cannot be told from a whole one here, and the [model's checks](silver.md#market_datatrading_days) say so.
+- **The request spans 31 years,** which one real request of 1 Jan 2027 [got in one answer](data-quality.md#the-whole-span-comes-in-one-answer). A provider that refuses it fails the capture, which holds back nothing else. One that cuts the answer short cannot be told from a whole one here, and the [model's checks](silver.md#market_datatrading_days) say so.
 - **The width is one line** of `datasets.py`: `since` and `years_ahead`.
 - **The answer is landed without a look at it,** like the others.
 
@@ -302,7 +302,7 @@ One object, as five real calls showed on 1 January 2027:
 | Field | Holds |
 | --- | --- |
 | `ExchangeHolidays` | An object keyed `"0"`, `"1"`, … of `{Date, Holiday, Type}`, all texts. `Type` was always `official`. It reached back to 2005 and ahead to 2035 at least, with 9 to 12 rows a year, one-off closures among them. Some rows fall on a weekend, beside a second row for the day observed |
-| `ExchangeEarlyCloseDays` | The same, with `EarlyClose`, a text whose form was not looked at. Five rows in all, for 2026 to 2028, and none for an earlier year |
+| `ExchangeEarlyCloseDays` | The same, with `EarlyClose`, a text of hours and minutes, without seconds. Five rows in all, for 2026 to 2028, and none for an earlier year |
 | `TradingHours` | `Open`, `Close`, `WorkingDays`, and `OpenUTC` and `CloseUTC`, which are fixed, and so wrong in summer |
 | `Timezone` | `America/New_York` |
 | `Code`, `Name`, `Country`, `Currency`, `OperatingMIC`, `isOpen`, `ActiveTickers`, `UpdatedTickers`, `PreviousDayUpdatedTickers` | Not read |

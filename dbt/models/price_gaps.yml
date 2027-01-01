@@ -1,0 +1,20 @@
+models:
+  - name: price_gaps
+    description: >
+      One row for each security of daily_prices and session on which it has no row, between its first
+      and its last, and for a security that is still a member, up to the newest day with prices.
+      references/silver.md says more.
+    data_tests:
+      - unique:
+          name: no_gap_is_twice
+          arguments:
+            column_name: "(security_id, date)"
+    columns:
+      - name: security_id
+        description: Poros's own number for the security.
+      - name: date
+        description: The day without a row.
+      - name: days_ago
+        description: How many days it lies before the newest day with prices.
+      - name: is_session
+        description: True for a gap. Null when the calendar does not say whether the day was a session.

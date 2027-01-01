@@ -86,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, `market_data.news` one for each article, with the securities that it names, `market_data.earnings_reports` one for each security and period that it reports, `market_data.economic_releases` one for each release of the economic events, and `market_data.trading_days` one for each calendar day, with whether it is a session. What is in them and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, `market_data.news` one for each article, with the securities that it names, `market_data.earnings_reports` one for each security and period that it reports, `market_data.economic_releases` one for each release of the economic events, and `market_data.trading_days` one for each calendar day, with whether it is a session. `market_data.price_gaps` has one for each security and session without a price. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -226,6 +226,11 @@ Measured on 1 January 2027 on the same Mac, with an invented calendar and 20 mil
 11,300 rows, and its build is a fraction of a second. Each of its two checks against SPY scans the code and the date of
 every bar: 21 ms and 3 MiB of ClickHouse's memory over 20 million, so under a second is expected for the server's 217
 million. A Mac cannot say how fast the server's disk is.
+
+### `market_data.price_gaps`
+
+Measured on 1 January 2027 on the same Mac, with an invented calendar and 2.9 million invented prices of 504 members. The
+model's build took 0.2 s and about 320 MiB of ClickHouse's memory.
 
 ## What is fixed, and where it comes from
 

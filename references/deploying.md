@@ -447,7 +447,7 @@ gives the signals `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_cl
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are six, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports`, `market_data.economic_releases` and `market_data.trading_days`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are seven, `market_data.daily_prices`, `market_data.securities`, `market_data.news`, `market_data.earnings_reports`, `market_data.economic_releases`, `market_data.trading_days` and `market_data.price_gaps`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -467,7 +467,8 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 
 - **A DAG that is switched off (paused) loses the signals of that time,** and does not make up for them when it is on again. So after
   you switch one on, start it by hand, or its table stays old until the next day's load. While it is off, "No good daily run in 26
-  hours" [fires](observability.md#no-good-daily-run-in-26-hours).
+  hours" [fires](observability.md#no-good-daily-run-in-26-hours), except for `market_data.price_gaps`, which it does not count: no alert
+  tells that that one is off.
 - **A signal that comes during a run waits,** and starts a run of its own afterwards. One that nobody has taken yet when a deploy stops
   the scheduler is kept, and starts a run once it is back.
 - **The tables in `reference` give no signal,** because `copy` fills them just before the load. When only the copy failed, the model is
@@ -487,7 +488,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 
 - **A query over its limit is ended by ClickHouse, and the build fails with a reason:** "A run failed" says
   `<model> (error, ClickHouse's code 159 TIMEOUT_EXCEEDED)`. **A try over its limit is stopped without a record,** and only
-  "No good daily run in 26 hours" tells of it.
+  "No good daily run in 26 hours" tells of it. Of `price_gaps`, which that alert does not count, nothing tells.
 - **The wait is longer than a query's limit on purpose.** ClickHouse goes on with a query whose client is gone, as seen with an
   insert on ClickHouse 26.8. A build beside it could add the same rows again.
 - **Not measured:** how long a build takes on the server. [On a Mac](dbt.md#how-long-a-build-takes) it was seconds, and the same page has
