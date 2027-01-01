@@ -43,7 +43,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
    are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
-3. A signal for each of them. Models give their own. Of the raw tables only `daily_prices` has one so far, and
+3. A signal for each of them. Models give their own. Of the raw tables `daily_prices` and `symbols` have one so far, and
    `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
@@ -84,9 +84,9 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 - **The other strategies were read in dbt's code, not run.** With a `unique_key` and no strategy, `legacy` copies the whole table.
   `insert_overwrite` replaces each partition that has a new row.
 
-## The model
+## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day. What is in it and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, and `market_data.securities` one row for each admitted security, as it is today. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -139,6 +139,21 @@ WHERE type != 'QueryStart' AND event_time > now() - INTERVAL 1 HOUR AND query LI
 ORDER BY query_duration_ms DESC
 LIMIT 5
 ```
+
+### `market_data.securities`
+
+Measured on 1 January 2027 on the same Mac, with invented rows: 6,000 admitted securities, and 30 symbol lists of 50,000
+rows and then one more, 1,550,000 rows in bronze, 14 MiB on disk. Real names compress less well than invented ones.
+
+| Step | Took |
+| --- | --- |
+| The first load of the 30 lists | 6.8 s |
+| A day's load of one list | 0.3 s |
+| The copy of the register | 0.1 s |
+| `dbt build --select securities`, the whole command with its tests | 0.8 s |
+| Of which the `INSERT` | 22 ms, 34 MiB of ClickHouse's memory |
+
+The model reads one list and not all of them, so its build does not grow with the days.
 
 ## What is fixed, and where it comes from
 

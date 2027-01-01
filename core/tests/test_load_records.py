@@ -74,9 +74,9 @@ def test_a_load_of_all_datasets_sends_one_record_with_what_it_added(sent: Logfir
         "name": "load run",
         "environment": "dev",
         "job": "daily",
-        "captures": {"bars": 1, "splits": 1, "dividends": 0},
-        "rows": {"bars": 2, "splits": 1, "dividends": 0},
-        "untyped": {"bars": 0, "splits": 0, "dividends": 0},
+        "captures": {"bars": 1, "splits": 1, "dividends": 0, "symbols": 0},
+        "rows": {"bars": 2, "splits": 1, "dividends": 0, "symbols": 0},
+        "untyped": {"bars": 0, "splits": 0, "dividends": 0, "symbols": 0},
         "result": "ok",
     }
 
@@ -90,7 +90,7 @@ def test_a_capture_that_cannot_be_loaded_is_in_the_record_by_its_file_and_the_re
     found = record(sent)
     assert (found["job"], found["result"]) == ("by hand", "failed")
     assert found["error"] == f"1 captures not loaded: bars/2027-01-05/{bad.response.name}"
-    assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0}
+    assert found["rows"] == {"bars": 2, "splits": 1, "dividends": 0, "symbols": 0}
     assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.splits") == 1
     assert b"own words" not in b"".join(sent.bodies())
 
@@ -108,7 +108,7 @@ def test_the_record_counts_the_values_that_were_not_typed_and_the_run_ends_well(
     call_command("load")
     found = record(sent)
     assert (found["result"], found["rows"]["dividends"]) == ("ok", 3)
-    assert found["untyped"] == {"bars": 0, "splits": 0, "dividends": 3}
+    assert found["untyped"] == {"bars": 0, "splits": 0, "dividends": 3, "symbols": 0}
     assert clickhouse.command(f"SELECT count() FROM {EODHD_RAW}.dividends") == 3
     assert b"1969" not in b"".join(sent.bodies())
 
@@ -146,7 +146,9 @@ def test_without_clickhouse_the_record_names_each_dataset_and_no_address_or_pass
     break_clickhouse(settings, how)
     with pytest.raises(CommandError) as failure:
         call_command("load")
-    message = "; ".join(f"{name} not loaded: ClickHouse failed {kind}" for name in BODIES)
+    message = "; ".join(
+        f"{name} not loaded: ClickHouse failed {kind}" for name in [*BODIES, "symbols"]
+    )
     assert str(failure.value) == message
     assert record(sent)["error"] == message
 
@@ -170,8 +172,9 @@ def daily(
     *failing: str,
     built: bool = True,
 ) -> None:
-    """Run the five commands of `daily`, and the build as the model's DAG does, of which the
-    `failing` ones cannot end well. Without `built`, the last one never starts."""
+    """Run the six commands of `daily`, and the builds as the models' DAGs do, of which the
+    `failing` ones cannot end well. A failing "build" is that of the prices alone. Without `built`,
+    no build starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
@@ -185,7 +188,8 @@ def daily(
         "observe": ["identity", "observe"],
         "admit": ["identity", "admit", "--all"],
         "copy": ["universe", "copy"],
-        "load": ["load"],
+        "load": ["load", "bars", "splits", "dividends"],
+        "load_symbols": ["load", "symbols"],
     }
     clickhouse = settings.CLICKHOUSE
     for name, command in commands.items():
@@ -197,10 +201,10 @@ def daily(
             assert name in failing
         if name == "observe":  # Somebody has put the files right.
             (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").unlink(missing_ok=True)
-    if built:
-        port = 1 if "build" in failing else clickhouse["port"]
-        settings.CLICKHOUSE = {**clickhouse, "port": port}
-        assert (build() != 0) == ("build" in failing)
+    for model in ("daily_prices", "securities") if built else ():
+        fails = "build" in failing and model == "daily_prices"
+        settings.CLICKHOUSE = {**clickhouse, "port": 1 if fails else clickhouse["port"]}
+        assert (build(model) != 0) == fails
 
 
 @pytest.mark.usefixtures("clickhouse", "db")
@@ -209,13 +213,16 @@ def daily(
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(4, 1, 1)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(4, 1, 1)], id="only the observe failed"),
-        pytest.param(["admit"], "daily", "prod", 1, [(4, 1, 1)], id="only the admission failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(4, 1, 1)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(4, 1, 1)], id="only the load failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(5, 0, None)], id="only the build failed"),
-        pytest.param([], "backfill", "prod", 1, [(0, 1, 1)], id="another job"),
+        pytest.param(["capture"], "daily", "prod", 1, [(5, 2, 2)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(5, 2, 2)], id="only the observe failed"),
+        pytest.param(["admit"], "daily", "prod", 1, [(5, 2, 2)], id="only the admission failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(5, 2, 2)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(5, 2, 2)], id="only the load failed"),
+        pytest.param(
+            ["load_symbols"], "daily", "prod", 1, [(5, 2, 2)], id="only the lists' load failed"
+        ),
+        pytest.param(["build"], "daily", "prod", 1, [(6, 1, 2)], id="only one build failed"),
+        pytest.param([], "backfill", "prod", 1, [(0, 2, 2)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
 )
@@ -241,7 +248,7 @@ def test_the_alert_for_no_good_run_finds_something_when_no_build_was_sent(
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = "prod"
     daily(provider, settings, build, "daily", built=False)
-    assert alert("No good daily run in 26 hours", 1) == [(5, 0, None)]
+    assert alert("No good daily run in 26 hours", 1) == [(6, 0, None)]
 
 
 def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: Alert) -> None:
@@ -252,7 +259,7 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
 @pytest.mark.parametrize(
     ("built", "found"),
     [
-        pytest.param([], [(5, 1, 2)], id="its DAG never ran"),
+        pytest.param([], [(6, 2, 3)], id="its DAG never ran"),
         pytest.param(["added"], [], id="both were built"),
     ],
 )
@@ -271,7 +278,7 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
     (project / "models" / "added.sql").write_text("SELECT 1 AS one")
     settings.LOGFIRE_ENVIRONMENT = "prod"
     daily(provider, settings, build, "daily", built=False)
-    for model in ["daily_prices", *built]:
+    for model in ["daily_prices", "securities", *built]:
         assert reported_build(monkeypatch, tmp_path, settings, model, project) == 0
     assert alert("No good daily run in 26 hours", 1) == found
 
@@ -286,6 +293,9 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
         pytest.param(["admit"], "prod", {"admit run": "no ID mapping"}, id="the admission"),
         pytest.param(["copy"], "prod", {"copy run": "ClickHouse failed"}, id="the copy"),
         pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
+        pytest.param(
+            ["load_symbols"], "prod", {"load run": "symbols not loaded"}, id="the lists' load"
+        ),
         pytest.param(
             ["build"], "prod", {"build run": "daily_prices: dbt build ended with 1"}, id="the build"
         ),

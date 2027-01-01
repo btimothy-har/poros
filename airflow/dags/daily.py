@@ -3,7 +3,7 @@ today's news so far, and today's state of the datasets that have no past, follow
 securities through each new ID mapping, admits the shares that are new, copies them and the
 universes to ClickHouse, and loads every landed capture that ClickHouse does not hold.
 
-It ends there. A load that ended well gives a signal, and it is not said here who listens to it.
+It ends there. Each load that ended well gives a signal, and it is not said here who listens to it.
 """
 
 from datetime import timedelta
@@ -101,7 +101,7 @@ with DAG(
     load = PorosOperator(
         task_id="load",
         container_name="poros-load",
-        command=["load", "--job", "daily"],
+        command=["load", "bars", "splits", "dividends", "--job", "daily"],
         passed_on=TO_LOAD,
         trigger_rule="all_done",
         # The signal that the raw prices are up to date, also when there was nothing new to load.
@@ -109,9 +109,18 @@ with DAG(
         # their own: this one comes after them.
         outlets=[Asset("eodhd_raw.daily_prices")],
     )
+    # The symbol lists have a load of their own, so that one that is refused holds back no price.
+    load_symbols = PorosOperator(
+        task_id="load_symbols",
+        container_name="poros-load-symbols",
+        command=["load", "symbols", "--job", "daily"],
+        passed_on=TO_LOAD,
+        trigger_rule="all_done",
+        outlets=[Asset("eodhd_raw.symbols")],
+    )
     # It does nothing, and has to stay. Airflow judges a run by its last task alone: if that were
     # the load, a run in which another task failed would count as a success.
     all_ended_well = EmptyOperator(task_id="all_ended_well")
     # One after another, because podman on a Mac cannot always start two containers together.
-    capture >> observe >> admit >> copy >> load
-    [capture, observe, admit, copy, load] >> all_ended_well
+    capture >> observe >> admit >> copy >> load >> load_symbols
+    [capture, observe, admit, copy, load, load_symbols] >> all_ended_well

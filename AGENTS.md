@@ -46,7 +46,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | `core/poros/warehouse/capture` | Requests to a provider, and landing what comes back | `providers` |
 | `core/poros/warehouse/providers` | A client for each data provider | None of the above |
 | `core/tests` | The tests, the fixtures that reach the stores, and a stand-in for EODHD to try the stack with | |
-| `dbt` | The dbt project, with one model, `market_data.daily_prices`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
+| `dbt` | The dbt project, with the models `market_data.daily_prices` and `market_data.securities`, an environment and an image of its own, and the script that builds one model and reports it. `core/tests/test_dbt.py` tests it, because the tables it reads are `core`'s | Nothing of `poros` |
 | `trade` | The engine, one Rust program, `poros-trade`, with its image. `api.json` in it is the API's description, and `build.rs` makes its types from that. `core/tests/test_engine.py` runs it against Django | Nothing of `poros` |
 | `sandbox` | What the agent runs in: its image, the gate, which is its only way out, a stand-in for the agent, and the script that tries all it can reach. On trial, and off | Nothing of `poros` |
 | `seats` | The seats' files, one YAML file for each seat, which a deploy brings to the server. There is none yet. `core/tests/test_seats_folder.py` reads each | Nothing of `poros` |
@@ -56,7 +56,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
 **How a session's prices get from the provider to a seat.** It is built as far as silver, which has
-the daily prices alone, and the rest is the design. The server builds silver from the version after 0.5.0 on:
+the daily prices and the list of admitted securities, and the rest is the design. The server builds silver from the version after 0.5.0 on:
 
 ```text
 core/poros/warehouse/management   a command starts it

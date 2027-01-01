@@ -5,8 +5,10 @@ sources:
     schema: "{{ target.schema[:-('market_data' | length)] }}eodhd_raw"
     tables:
       - name: daily_prices
+      - name: symbols
   - name: reference
     schema: "{{ target.schema[:-('market_data' | length)] }}reference"
     tables:
+      - name: securities
       - name: security_codes
       - name: universe_members

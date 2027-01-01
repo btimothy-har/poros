@@ -1,5 +1,5 @@
-"""Copying the codes, members and sectors to ClickHouse, into the database `reference`, where a
-model can join them to the prices.
+"""Copying the securities, codes, members and sectors to ClickHouse, into the database `reference`,
+where a model can read them and join them to the prices.
 
 `references/spine.md` describes the tables there, and the query that reads them.
 """
@@ -17,6 +17,20 @@ _LOCK = 20261230
 # What each table gets. What still holds ends on a far day in place of null, so that a reader needs
 # no second condition, and what never held is left out.
 _ROWS = {
+    # Every admitted security, with the code it holds now. A doubt is a flag that no person has
+    # closed and that stands now, as `code_of` has it.
+    "securities": """
+        SELECT security.id, coalesce(code.code, ''),
+            EXISTS (
+                SELECT FROM identity_flag AS flag
+                WHERE flag.security_id = security.id AND flag.closed_by_id IS NULL
+                    AND flag.since <= now() AND (flag.until IS NULL OR now() < flag.until)
+            ),
+            (SELECT max(at) FROM identity_change)
+        FROM identity_security AS security
+        LEFT JOIN identity_code AS code ON code.security_id = security.id
+            AND code.since <= now() AND (code.until IS NULL OR now() < code.until)
+    """,
     # The moments of the flags that no person has closed are cut out of a code's period. So a code
     # in doubt has no row, and resolves to nobody. One statement, so that the codes and the flags
     # are of one moment.

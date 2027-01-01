@@ -1,12 +1,12 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits and the dividends. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends and the symbol lists. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
 ```sh
-uv run --project core --env-file .env poros load          # all three datasets
-uv run --project core --env-file .env poros load bars    # one of them
+uv run --project core --env-file .env poros load          # all four datasets
+uv run --project core --env-file .env poros load bars    # one of them, or several
 ```
 
 It loads every landed capture that the dataset's table does not hold yet, the oldest arrival first. When one dataset fails, the others are still loaded, and the command fails at its end. It needs two settings, `POROS_ARCHIVE_DIR` for the archive and `POROS_CLICKHOUSE_URL` for the database, and make the tables that are not there. Without an `.env`, leave out `--env-file .env` and set them in the shell.
@@ -23,7 +23,7 @@ Each capture gets a line, and each dataset ends with one that counts the capture
 
 ### A value that cannot be typed
 
-**For splits and dividends, the row is loaded and the value is left out** (decision [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md)). Its column is null, or an empty text for `code`, and the row's `untyped` says which field it was and what was written:
+**For splits, dividends and symbol lists, the row is loaded and the value is left out** (decisions [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) and [64](decisions/064-a-seat-finds-a-security-in-one-model.md)). Its column is null, or an empty text for `code`, and the row's `untyped` says which field it was and what was written:
 
 | In the file | In `untyped`, under the field's name |
 | --- | --- |
@@ -59,7 +59,7 @@ A capture of any dataset is refused when:
 - The body is empty, is not JSON, or is not a list.
 - A row is not an object, or has a field twice or one that is not among its dataset's.
 
-A value breaks its rule when one of these is so. In bars it refuses the capture, and in splits and dividends it is [left out](#a-value-that-cannot-be-typed):
+A value breaks its rule when one of these is so. In bars it refuses the capture, and in the other datasets it is [left out](#a-value-that-cannot-be-typed):
 
 - A field that has to be there is missing, empty or not a text, or a text has a broken character.
 - A date is not a day as `YYYY-MM-DD` from 1970-01-01 to 2149-06-06.
@@ -72,11 +72,12 @@ What has to be there:
 | Bars | `code`, `exchange_short_name`, `date` | The prices and the volume |
 | Splits | `code`, `exchange`, `date`, `split` | Nothing |
 | Dividends | `code`, `exchange`, `date`, `dividend`, `unadjustedValue`, `currency` | `declarationDate`, `recordDate`, `paymentDate`, `period` |
+| Symbol lists | `Code` | `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin` |
 
 ### Is a capture in a table twice?
 
 ```sh
-uv run --project core --env-file .env poros load --check          # all three datasets
+uv run --project core --env-file .env poros load --check          # all four datasets
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
@@ -105,14 +106,14 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other two have their own names. Each has one row for each row of each capture. All three begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other three have their own names. Each has one row for each row of each capture. All four begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
 | `session` | `Date` | The session that was asked for |
 | `arrived_at` | `DateTime64(6, 'UTC')` | When the answer arrived |
 
-Then come the provider's fields, under its own names. Splits and dividends end with `untyped`, a `Map(LowCardinality(String), String)` that is empty for [a row with every value typed](#a-value-that-cannot-be-typed). Null in their tables below also stands for a value that was not typed.
+Then come the provider's fields, under its own names. All but bars end with `untyped`, a `Map(LowCardinality(String), String)` that is empty for [a row with every value typed](#a-value-that-cannot-be-typed). Null in their tables below also stands for a value that was not typed.
 
 - **`session` and `arrived_at` say which capture a row came from,** and so name its file: `bars/2027-01-04/20270105T013000.123456Z.response.gz` for bars of the session 2027-01-04 that arrived 2027-01-05 01:30:00.123456.
 - **A session captured twice is there twice,** and two rows for one code both stay. Choosing is silver's job.
@@ -151,9 +152,22 @@ A zero, a negative number or a missing close is no error here. What real files h
 | `declarationDate`, `recordDate`, `paymentDate` | `Nullable(Date)` | Null when it was null or missing |
 | `period` | `LowCardinality(Nullable(String))` | The word as sent, such as `Semiannual`. Null when it was null or missing |
 
+### `eodhd_raw.symbols`
+
+The symbol list tells only today's state, so its `session` is the day that it was captured, and there is one of some 50,000 rows a day.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `Code` | `String` | The provider's code, without `.US`. Empty when it could not be typed |
+| `Name` | `Nullable(String)` | The company's or fund's name |
+| `Country`, `Exchange`, `Currency`, `Type` | `LowCardinality(Nullable(String))` | As sent, such as `USA`, `NYSE`, `USD` and `Common Stock` |
+| `Isin` | `Nullable(String)` | Mostly null ([data quality](data-quality.md#symbol-list)) |
+
+A list can be refused like any capture. On the server it has [a task of its own](deploying.md#the-daily-load), so that holds back no price.
+
 ## How the tables are defined
 
-By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. The files from 007 on are those of [the reference tables](spine.md#the-tables). Every load and every copy of the reference tables runs them all, in order, and so do the tests, through the command. So:
+By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. Files 007 to 009 and 013 are those of [the reference tables](spine.md#the-tables). Every load and every copy of the reference tables runs them all, in order, and so do the tests, through the command. So:
 
 - **Each file has to be safe to run again,** as `CREATE TABLE IF NOT EXISTS` and `ADD COLUMN IF NOT EXISTS` are.
 - **What a merged file defines is never edited,** since a table that is already there would not change. A change is the next file.
@@ -167,4 +181,4 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 
 ## The code
 
-`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py` and `dividends.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.
+`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py` and `symbols.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.

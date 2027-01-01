@@ -28,9 +28,9 @@ _PLAIN_DECIMAL = re.compile(r"-?[0-9]+(\.[0-9]+)?")
 _FIRST_DATE, _LAST_DATE = date(1970, 1, 1), date(2149, 6, 6)
 
 type Row = tuple[Any, ...]
-# What a column holds for a value that could not be typed, when it is not null. `code` is in every
-# table's sorting key, which cannot take null.
-_NOTHING = {"code": ""}
+# What a column holds for a value that could not be typed, when it is not null. The code is in every
+# table's sorting key, which cannot take null. The symbol list names it `Code`.
+_NOTHING = {"code": "", "Code": ""}
 # Takes the row's number, the field's name and its value, None when it is missing, and returns
 # what the column takes, or raises UnloadableError.
 type Rule = Callable[[int, str, Any], Any]
