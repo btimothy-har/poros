@@ -320,6 +320,14 @@ The samples named below:
 - **Detail:** AAPL has 3 articles on 30 Dec 2020. Before 2016 it has a single one, of 2012, with a text of 45 characters.
 - **Means:** old days can be empty. Where the news becomes dense was not looked for.
 
+## Fundamentals
+
+### An answer is today's state, and says nothing of what was known earlier
+
+- **Seen:** the provider's pages, and five real answers, 1 Jan 2027. A very small sample.
+- **Detail:** one JSON object of named sections, some of them deep, with periods as keys. A large company's is about 1 MB. A fund's has other sections. Most values are texts, and some are JSON numbers. A request costs 10 call units, whatever part is asked for.
+- **Means:** a past period in an answer is what the provider says of it now, and not what was known then. **Only the archive says what was known earlier, and only for the moments when [somebody asked](landing.md#fundamentals).** For a day when nobody did, it cannot be had.
+
 ## What silver takes for granted
 
 The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the build where one of these is not so. **What the checks test was seen to hold from 2005 to 2026,** counted by code and not by security ID. When one breaks on real rows, that is a finding for this page and a question for Brian, and no reason to loosen the check quietly.
@@ -342,4 +350,5 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How often `close` under today's code is adjusted.**
 - **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
+- **Whether the provider counts a request for fundamentals that failed.** Poros counts it.
 - **Which time zone the days of `/news` are in.** What was seen suggests UTC.

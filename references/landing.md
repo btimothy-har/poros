@@ -1,6 +1,6 @@
 # Landing
 
-Landing is where every provider response is kept, unchanged. `poros capture` writes it and reads a response's content for two things only: whether [the key is in it](#what-counts-as-a-capture), and where [an answer of many pages](#a-capture-of-many-pages) ends. Everything downstream is rebuilt from it, so its layout is fixed for good.
+Landing is where every provider response is kept, unchanged. `poros capture` writes it, and a seat's [lookup](#fundamentals) does too. The capture reads a response's content for two things only: whether [the key is in it](#what-counts-as-a-capture), and where [an answer of many pages](#a-capture-of-many-pages) ends. Everything downstream is rebuilt from it, so its layout is fixed for good.
 
 ```sh
 uv run --project core --env-file .env poros capture --missing                    # every dataset, every session not here yet
@@ -49,6 +49,22 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 **The articles are the provider's, and its terms forbid passing them on.** No text, title or link of one goes into this repository, a pull request or a ticket.
 
+### Fundamentals
+
+`fundamentals` is never captured by `poros capture`. One request about one security is made when [a seat looks it up](thinking.md#looking-up-a-company), at any time of day. Why: decision [61](decisions/061-fundamentals-are-looked-up-not-captured.md).
+
+- **Its folders are securities, by Poros's own ID,** and not sessions. The name of the files is the moment of arrival, as everywhere.
+- **The answer is landed whole,** whatever part the seat asked for.
+- **It is not in `DATASETS`,** which the daily run and the loaders go through. It is a `SecurityDataset` beside them, in the same file.
+- **Nothing loads it,** and it has no table in ClickHouse.
+
+```text
+fundamentals/
+  7/                                               the security's ID
+    20270105T150000.123456Z.response.gz
+    20270105T150000.123456Z.manifest.json
+```
+
 ## Layout
 
 A capture of one response is two files under `POROS_ARCHIVE_DIR`, side by side:
@@ -95,7 +111,7 @@ Only an answer of HTTP 200 is landed. A refused request or a failed connection l
 
 ## Manifest
 
-**Look at `manifest_version` first.** Version 1 is a capture of one response, and version 2 one of many pages. `id-mapping` and `news` have version 2, and every other dataset has version 1.
+**Look at `manifest_version` first.** Version 1 is a capture of one response, version 2 one of many pages, and version 3 one response about one security. `id-mapping` and `news` have version 2, `fundamentals` version 3, and every other dataset version 1.
 
 ### Version 1, one response
 
@@ -167,6 +183,10 @@ The fields mean what they do in version 1, with these differences:
 | `requested_at`, `arrived_at` | When the first page was requested, and when the last had arrived. The second is the moment in the file names |
 | `pages` | One entry for each page, in order: its file in the same folder, and its own parameters, times, hash and size |
 
+### Version 3, one security
+
+It is version 1 with one field more, `security_id`, an integer: the security that was asked about, the same as the folder. The `path` has the provider's code that it had then, as in `/fundamentals/AAA.US`.
+
 ## Reading it
 
 From Python, use `poros.warehouse.capture`:
@@ -185,6 +205,7 @@ for capture in captures(settings.ARCHIVE_DIR, DATASETS["bars"]):
 - `load` returns the uncompressed bytes of a capture of one response. It raises `LandingError` when they do not match `content_sha256`.
 - `requested_at` returns when a capture's first request was made, from its manifest. For `news` it tells today so far from a whole day.
 - `load_pages` returns a list with the bytes of each page, in order, for a capture of many. It checks each page's hash the same way. Such a capture has no file at `response`, and `load` refuses it.
+- `security_captures` lists the captures of one security in the same way, as in `security_captures(settings.ARCHIVE_DIR, FUNDAMENTALS, 7)`, and `load` reads one. The last that arrived before a moment is what was known then.
 
 **For bars, splits and dividends, the session is what was asked for, not what the rows are.** Every weekday is asked for, holidays included, and EODHD can answer a day without trading with another day's rows. So a loader has to check the date in each row, and may find the same rows under two sessions.
 
@@ -201,6 +222,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `symbol-changes` | EODHD `/symbol-change-history` with `from` 30 days before today, `to` today, and `fmt=json` | The codes that were replaced by another in those days. Captures overlap, so that a change the provider adds late is still caught |
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
+| `fundamentals` | EODHD `/fundamentals/{code}.US` with `fmt=json`, 10 call units | What the provider says today of one company or fund, when [a seat asked](#fundamentals): one JSON object of named sections |
 
 A dataset with a past that is added later is missing for every session that landed before it. `--missing` fetches that dataset alone for them, and leaves what is there.
 

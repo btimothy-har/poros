@@ -202,16 +202,24 @@ services:
   # starts the API nor looks for the engine's image. references/joint.md says how to start them.
   #
   # Django's API, for the engine with its token, and for the agent with the pass of its turn. No port is published.
-  # It does not start without the engine's token.
+  # It does not start without the engine's token. The threads let it answer others while a lookup waits
+  # for the provider, and keep gunicorn from ending a worker that waits long.
   api:
     profiles: [engine, thinking]
     image: ${POROS_IMAGE:-localhost/poros:dev}
     userns_mode: "keep-id:uid=1000,gid=1000"
     restart: always
-    entrypoint: ["gunicorn", "poros.project.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1"]
+    entrypoint: ["gunicorn", "poros.project.wsgi", "--bind", "0.0.0.0:8000", "--workers", "1", "--threads", "8"]
     environment:
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
       POROS_API_TOKEN: ${POROS_API_TOKEN:-}
+      # For a seat's lookup: what it asks the provider with, and what it may use in a day.
+      EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
+      EODHD_BASE_URL: ${EODHD_BASE_URL:-}
+      POROS_LOOKUP_UNITS_A_DAY: ${POROS_LOOKUP_UNITS_A_DAY:-}
+    volumes:
+      # Where it files each answer, and finds it again.
+      - ${POROS_ROOT:?is the env file there?}/archive:/archive
     depends_on:
       postgres:
         condition: service_healthy

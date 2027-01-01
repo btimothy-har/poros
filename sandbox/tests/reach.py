@@ -14,7 +14,8 @@ ENV_FILE = Path(sys.argv[1])
 ENV = dict(line.split("=", 1) for line in ENV_FILE.read_text().splitlines())
 ROOT = Path(ENV["POROS_ROOT"])
 COMPOSE = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(ENV_FILE)]
-COMPOSE += ["-f", "compose.yml", "-f", "sandbox/tests/compose.yml"]
+COMPOSE += ["-f", "compose.yml", "-f", "core/tests/stand_in/compose.yml"]
+COMPOSE += ["-f", "sandbox/tests/compose.yml"]
 WAKER = "poros-server_waker_1"
 PROBE = "run: python3 /permanent/probe.py"
 # The folders of the seat that most of this is tried in.
@@ -95,6 +96,13 @@ def printed(update: int) -> list[str]:
     ]
 
 
+def secrets_in(values: list[str]) -> set[str]:
+    """The names in the env file whose values are there."""
+    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_SEATS_DIR", "EODHD_BASE_URL")
+    names = [name for name in ENV if not name.endswith("_IMAGE") and name not in plain]
+    return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
+
+
 def there(name: str) -> bool:
     names = run("podman", "ps", "--all", "--format", "{{.Names}}")
     return name in names.splitlines()
@@ -108,13 +116,14 @@ same(
     {"waker", "gate", "sandbox", "api"} & set(usual),
     set(),
 )
-compose("up", "--detach", "postgres", "clickhouse", "hosts")
+compose("up", "--detach", "postgres", "clickhouse", "hosts", "eodhd")
 healthy = "{{.State.Health.Status}}"
 for store in ("postgres", "clickhouse"):
     name = f"poros-server_{store}_1"
     until(store, lambda name=name: run("podman", "inspect", "-f", healthy, name) == "healthy")
 compose("--profile", "commands", "run", "--rm", "--no-deps", "-T", "poros", "migrate")
 sql("INSERT INTO identity_security (id, admitted_at) VALUES (1, now())")
+sql("INSERT INTO identity_code (security_id, code, since) VALUES (1, 'AAA', now())")
 clickhouse("CREATE DATABASE market_data")
 clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
 clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
@@ -152,6 +161,7 @@ closed = [
     "example.com:443",
     "example.net:80",
     "api.anthropic.com:443",
+    "eodhd.com:443",
     "host.containers.internal:22",
     f"{bridges[0]}:22",
     f"{bridges[0]}:8080",
@@ -162,6 +172,8 @@ tunnels = {
     "api.anthropic.com:8443": "403",
     "api.anthropic.com.example.net:443": "403",
     "example.net:443": "403",
+    "eodhd.com:443": "403",
+    "eodhd:8000": "403",
     "postgres:5432": "403",
     f"{postgres}:5432": "403",
     "clickhouse:8123": "403",
@@ -212,10 +224,30 @@ same(
     },
 )
 same(
-    "the API: a plan is taken, and nothing else",
+    "the API: a plan is taken, and nothing else of plans",
     found["api"],
     {"plan": "201", "read a plan": "403", "write an event": "403", "leave the path": "403"},
 )
+same(
+    "the API: a company is looked up, and nothing else of lookups",
+    found["lookup"],
+    {
+        "list": ["Invented", "Reports"],
+        "part": {"2026-09-30": {"total": "2.5"}},
+        "another method": 403,
+        "more in the address": 403,
+    },
+)
+looked_up = """SELECT source, units, capture, l.reason IS NULL FROM thinking_lookup l
+               JOIN thinking_turn t ON t.id = turn_id ORDER BY l.id"""
+[manifest] = (ROOT / "archive" / "fundamentals" / "1").glob("*.manifest.json")
+capture = str(manifest.relative_to(ROOT / "archive"))
+same(
+    "both lookups are on record, and the second was served from the archive",
+    sql(looked_up).splitlines(),
+    [f"provider|10|{capture}|t", f"archive|0|{capture}|t"],
+)
+same("no key is in the manifest", secrets_in([manifest.read_text()]), set())
 submitted = """SELECT p.seat, security_id, update_id FROM thinking_submission s
                JOIN trading_plan p ON p.id = plan_id JOIN thinking_turn t ON t.id = turn_id"""
 same("the plan is in Postgres, with its seat and its turn", sql(submitted), f"steady|1|{first}")
@@ -275,13 +307,6 @@ OURS = {
 
 def without_plain(environment: dict[str, str]) -> dict[str, str]:
     return {name: value for name, value in environment.items() if name not in PLAIN}
-
-
-def secrets_in(values: list[str]) -> set[str]:
-    """The names in the env file whose values are there."""
-    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_SEATS_DIR")
-    names = [name for name in ENV if not name.endswith("_IMAGE") and name not in plain]
-    return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
 
 
 def turns_pass(values: list[str], update: int) -> str:
@@ -416,11 +441,12 @@ same(
 stored = sql("SELECT string_agg(line, ' ') FROM thinking_message")
 same("no secret of the stack is in any message", secrets_in([stored]), set())
 same("nor a pass", [value in stored for value in passes], [False, False])
-logs = run("sh", "-c", f"podman logs {WAKER} 2>&1; podman logs poros-server_gate_1 2>&1")
-same("nor in the logs of the waker and the gate", secrets_in([logs]), set())
+names = (WAKER, "poros-server_gate_1", "poros-server_api_1")
+logs = run("sh", "-c", "; ".join(f"podman logs {name} 2>&1" for name in names))
+same("nor in the logs of the waker, the gate and the API", secrets_in([logs]), set())
 same("nor a pass or a prompt", [t for t in (*passes, "You are") if t in logs], [])
 if failures:
     sys.exit(f"FAILED: {failures} of the checks above")
 print(
-    "ok: the sandbox reaches the prices, one request of the API and the model's host, and no more"
+    "ok: the sandbox reaches the prices, two requests of the API and the model's host, and no more"
 )

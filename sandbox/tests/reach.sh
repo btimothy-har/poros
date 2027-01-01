@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Shows what the agent in the sandbox can reach and what it cannot, from inside turns that the waker
 # started, with the real services of compose.yml. The stand-in takes the place of Claude Code, and one
-# local container that of every host outside.
+# local container that of every host outside. The market data provider has a stand-in of its own.
 #
 # It builds three images and starts the stack's Postgres, ClickHouse and API, without Airflow. All of
 # it is gone afterwards. Needs podman, its socket, and podman-compose.
@@ -15,7 +15,7 @@ mkdir -p var
 root=$(mktemp -d "$PWD/var/reach.XXXXXX")
 env_file=$root/reach.env
 read -ra podman_compose <<<"${PODMAN_COMPOSE:-podman-compose}"
-compose() { "${podman_compose[@]}" --env-file "$env_file" -f compose.yml -f sandbox/tests/compose.yml "$@"; }
+compose() { "${podman_compose[@]}" --env-file "$env_file" -f compose.yml -f core/tests/stand_in/compose.yml -f sandbox/tests/compose.yml "$@"; }
 clean() {
   code=$?
   if [ $code != 0 ]; then podman logs --tail 30 poros-server_waker_1 2>&1 || true; fi
@@ -53,7 +53,9 @@ POROS_CLICKHOUSE_PASSWORD=$(secret)
 AIRFLOW_DATABASE_PASSWORD=$(secret)
 AIRFLOW_ADMIN_PASSWORD=$(secret)
 AIRFLOW_SECRET_KEY=$(secret)
-EODHD_API_KEY=$(secret)
+EODHD_API_KEY=not-a-real-key
+EODHD_BASE_URL=http://eodhd:8000/api
+POROS_LOOKUP_UNITS_A_DAY=10
 POROS_API_TOKEN=$(secret)
 POROS_SANDBOX_CLICKHOUSE_PASSWORD=$clickhouse_password
 POROS_SANDBOX_CLICKHOUSE_PASSWORD_SHA256=$(printf %s "$clickhouse_password" | openssl dgst -sha256 -r | cut -d' ' -f1)

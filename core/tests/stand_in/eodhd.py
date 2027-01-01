@@ -67,7 +67,14 @@ def news(asked: dict[str, str]) -> list[dict[str, object]]:
     ]
 
 
+def fundamentals() -> dict[str, object]:
+    quarters = {"2026-06-30": {"total": "1.5"}, "2026-09-30": {"total": "2.5"}}
+    return {"Invented": {"Name": "Invented A Inc", "Number": 1.50}, "Reports": quarters}
+
+
 def answer(path: str, asked: dict[str, str]) -> object:
+    if path.endswith("/fundamentals/AAA.US"):
+        return fundamentals()
     if path.endswith("/exchange-symbol-list/US"):
         return symbols()
     if path.endswith("/id-mapping"):

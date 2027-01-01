@@ -2,14 +2,15 @@
 
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial of the frame, and nothing thinks in it:**
 there is no real seat, and the real program has been run [by hand only](#what-real-turns-have-shown). It is off, and no deploy starts it. Why it is built like this is in the decisions
-[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md) and [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md).
+[59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md) and [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), and of [the lookup](#looking-up-a-company) in
+[61](decisions/061-fundamentals-are-looked-up-not-captured.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
                                    │                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, to submit a plan
+                                                                                      ├──────▶ Django's API, to submit a plan or look up a company
                                                                                       └──────▶ the model's host
 ```
 
@@ -100,12 +101,13 @@ SHA-256, and the waker takes it out of every line that it stores.
 
 ### The gate
 
-A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets three things through:
+A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets four things through:
 
 | To | What |
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
 | `api:8000` | `POST /seats/plans` alone. It takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in |
+| `api:8000` | `POST /seats/fundamentals` alone, which [looks up a company](#looking-up-a-company) |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **What it refuses is in `POROS_ROOT/thinking/gate/refused.log`,** with the time, the host and the port, and nothing else of the request.
@@ -122,12 +124,52 @@ In both, the words of a web search go on from there to a search service.
 
 In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
 
+## Looking up a company
+
+`POST /seats/fundamentals`, with the pass of the turn. Django asks the provider, files the whole answer in [landing](landing.md#fundamentals), and gives the seat a part of it. The seat never has the
+provider's address or key, and never names a code: Django takes the one that the security has now.
+
+```sh
+curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API_TOKEN" -H 'Content-Type: application/json' \
+  -d '{"security": 1, "part": ["Financials", "Income_Statement", "quarterly"], "newest": 4}'
+```
+
+| Field | Is |
+| --- | --- |
+| `security` | [Poros's own ID](identity.md) of an admitted security |
+| `part` | The keys that lead to the part, from the outside in, as the lists name them. An entry of a list goes by its place, from `"0"`. Left out, the seat gets the list of all there is |
+| `newest` | Only the last so many periods, the newest first. For a part whose keys are all dates, or whose entries all have a `date`. A year or a month is a date too |
+
+| The answer has | Is |
+| --- | --- |
+| `fetched_at` | When the provider's answer arrived. It is [today's state](data-quality.md#fundamentals) of that moment |
+| `characters` | The size of what was asked for |
+| `content` | The part |
+| `parts` | In place of `content` when no part was named, or when the part has over 100,000 characters and parts of its own: each with its `name`, its `characters`, and its `periods` if it has any, as `count`, `newest` and `oldest` |
+
+- **Every number is a text,** with the provider's own characters, also where the provider sent a JSON number. So the seat cannot tell the two apart.
+- **No code knows a section by name,** so a fund's answer works like a company's.
+- **An answer younger than 12 hours is not bought again.** The part is cut from the archive's capture, and no request is made. One that was asked for by another code than today's is passed over, and so is one that cannot be read.
+- **A day's budget of call units is `POROS_LOOKUP_UNITS_A_DAY`.** A request costs 10, and one that failed counts too, because nobody knows whether the provider counted it. The day begins at midnight GMT, as the provider's does.
+  The setting has no default: **without it only the archive answers.**
+- **A failure is an answer:** status 422 with a short `detail`, and `fetched_at` when there is an answer that lacks the part. So it is when the security is not admitted, its code is [in doubt](identity.md#flags), the budget is used up, or the provider fails or does not know it.
+- **Every lookup is a row in `thinking_lookup`,** also one that failed: the turn, the security, the part, `provider` or `archive`, the units, the capture, when, and the reason. A question that the API cannot read, or one without a valid pass, is none.
+- **Lookups go one at a time,** over all seats, so that two cannot buy one answer twice or go over the budget together.
+
+`poros lookups` prints today's, one on a line, and the units used today. `--day 2027-01-04` prints another day's, and `--seat SEAT` one seat's, of all days unless one is named. Days are GMT's.
+
+### What the API service holds
+
+The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** It already had Poros's database and the engine's token.
+Nothing of the agent's runs in it, and the gate lets only the two requests through. It answers with eight threads, so a lookup that waits for the provider does not hold up the others.
+
 ## What is checked, and where
 
 | What | Where |
 | --- | --- |
 | The seats' files and versions, the queue, turns, messages, limits and failures, with the stand-in as a plain process | `core/tests/test_waker.py` |
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
+| What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
 | All that the sandbox can and cannot reach, another seat's files among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
 
 `reach.sh` brings up the stack's own services but Airflow, and takes about a minute and a half after the images are built. It needs `podman-compose`, and that no other
@@ -193,5 +235,5 @@ with the login at the gate, and it failed. After the gate was put right, another
 
 ## What the server will need
 
-A deploy brings six empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+A deploy brings seven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
+the two images, bring the settings above, the lookups' budget and the seats' files, start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
