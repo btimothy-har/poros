@@ -345,9 +345,21 @@ The samples named below:
 
 ### An answer is today's state, and says nothing of what was known earlier
 
-- **Seen:** the provider's pages, and five real answers, 1 Jan 2027. A very small sample.
-- **Detail:** one JSON object of named sections, some of them deep, with periods as keys. A large company's is about 1 MB. A fund's has other sections. Most values are texts, and some are JSON numbers. A request costs 10 call units, whatever part is asked for.
+- **Seen:** the provider's pages, and seven real answers, 1 Jan 2027. A very small sample.
+- **Detail:** one JSON object of named sections, some of them deep, with periods as keys. A request costs 10 call units, whatever part is asked for.
 - **Means:** a past period in an answer is what the provider says of it now, and not what was known then. **Only the archive says what was known earlier, and only for the moments when [somebody asked](landing.md#fundamentals).** For a day when nobody did, it cannot be had.
+
+### A company's answer is about 1 MB, nearly all of it in one section
+
+- **Seen:** 1 Jan 2027, one large company and one fund.
+- **Detail:** the company's had 990 kB, 92 kB in gzip, and 13 sections, of which `Financials` is about 940,000 characters. The fund's had 106 kB and 3 sections, `General`, `Technicals` and `ETF_Data`, the last with 26 parts.
+- **Means:** no seat can read an answer whole. The largest section of each came as [the list of its own parts](thinking.md#looking-up-a-company).
+
+### Many numbers are JSON numbers, and not texts
+
+- **Seen:** 1 Jan 2027, the same two answers.
+- **Detail:** by a rough count, about 1,100 places in the company's and about 600 in the fund's. Most other values are texts.
+- **Means:** whoever reads an answer has to keep these from becoming floats. A lookup gives each as a text.
 
 ## What silver takes for granted
 
@@ -372,5 +384,5 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **How often `close` under today's code is adjusted.**
 - **Whether an article changes, is taken out, or enters after its day.** It takes the same day captured twice, some days apart. A day is fetched whole the morning after, and not again.
 - **How many articles a busy day has,** such as one in the season of quarterly reports.
-- **Whether the provider counts a request for fundamentals that failed.** Poros counts it.
+- **Whether the provider counts a request for fundamentals that failed,** such as one for a code that it does not know. Poros counts it.
 - **Which time zone the days of `/news` are in.** What was seen suggests UTC.

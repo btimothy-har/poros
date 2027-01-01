@@ -272,6 +272,13 @@ Three turns of two seats were then run with notes, and all ended well:
 - **A conversation begins with the notes.** A seat that does not resume wrote a note in one turn, and in its next one quoted it before running anything, struck it and got an empty list.
 - **Of `/instructions`,** which held `CLAUDE.md` and `update.txt`, it took its instructions from the first: each seat knew what only its own prompt says.
 
+Three turns of two seats looked companies up that day, with the real provider. Of nine lookups three were requests, one for each security, and the archive served the rest or the lookup was refused before a request:
+
+- **The parts of a large company's answer can be read.** The list came first. A small part came as content, four quarters of a deep one as about 4,800 characters, and the largest as the list of its own parts. What the answers hold is in [data quality](data-quality.md#fundamentals).
+- **A failure is an answer:** a code that the provider does not know, a security that is not admitted and a part that is not there each gave status 422 with its reason, and a record.
+- **The records** had the right source, units and capture for each lookup.
+- **The key stayed in Django.** The sandbox's environment had nothing of the provider, and the gate refused the provider's host. The key was in no manifest, answer, record, stored turn or log.
+
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
 1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
@@ -279,6 +286,7 @@ Three turns of two seats were then run with notes, and all ended well:
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
 5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns. Its [notes](#notes) it is told of in every turn.
+6. **Lookups with the real provider:** the day's budget running out, an answer that is bought again after 12 hours, a provider that fails, and four lookups at once. Tests with a made-up provider cover these.
 
 ## What the server will need
 
