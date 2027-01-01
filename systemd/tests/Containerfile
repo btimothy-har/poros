@@ -2,8 +2,8 @@
 # It is newer than the one on GitHub's runner, 4.9, which cannot make the user that Airflow's image needs.
 FROM quay.io/fedora/fedora:44
 # podman-compose is the server's version.
-RUN dnf -y --setopt=install_weak_deps=False install systemd systemd-pam dbus-broker podman crun passt netavark aardvark-dns \
-      git-core openssl procps-ng python3-pip tar util-linux \
+RUN dnf -y --setopt=install_weak_deps=False install systemd systemd-pam dbus-broker util-linux \
+      podman crun passt netavark aardvark-dns python3-pip diffutils openssl procps-ng tar \
   && dnf clean all \
   && pip install --no-cache-dir podman-compose==1.6.0 \
   # An image's layers drop the right that these two come with.
