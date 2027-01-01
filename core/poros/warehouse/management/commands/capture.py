@@ -18,7 +18,8 @@ _SATURDAY = 5
 
 
 class _DayOverLimitError(CommandError):
-    """The provider does not give all of one day. The other days can still be had."""
+    """The provider does not give all of one day, or of one answer. What else is due can still be
+    had."""
 
 
 class Command(BaseCommand):
@@ -218,9 +219,11 @@ class Command(BaseCommand):
             pages.append(page)
             if rows < size:
                 return pages
+        # Without a past it is today's whole window that is asked for, and not a day.
+        asked, what = ("answer", "one answer") if dataset.today_only else ("day", "one day")
         raise _DayOverLimitError(
-            f"{dataset.name} for {session}: the day has {most * size} rows or more, the provider's"
-            " limit for one day, so it cannot be had whole"
+            f"{dataset.name} for {session}: the {asked} has {most * size} rows or more, the"
+            f" provider's limit for {what}, so it cannot be had whole"
         )
 
     def _land_pages(self, dataset: Dataset, session: date, pages: list[Page]) -> int:

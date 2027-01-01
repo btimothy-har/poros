@@ -44,7 +44,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
    are all the tables that the model and its checks read, but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
 3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news`,
-   `symbol_changes`, `earnings_calendar`, `exchange_holidays` and `exchange_early_closes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
+   `symbol_changes`, `earnings_calendar`, `economic_events`, `exchange_holidays` and `exchange_early_closes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
 No alert changes. **With more than one signal, a DAG waits until each has come.** Models that listen to the same signal start at the same
@@ -86,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, `market_data.news` one for each article, with the securities that it names, `market_data.earnings_reports` one for each security and period that it reports, and `market_data.trading_days` one for each calendar day, with whether it is a session. What is in them and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, `market_data.news` one for each article, with the securities that it names, `market_data.earnings_reports` one for each security and period that it reports, `market_data.economic_releases` one for each release of the economic events, and `market_data.trading_days` one for each calendar day, with whether it is a session. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 

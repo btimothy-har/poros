@@ -100,6 +100,8 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 62. [Every plain share is admitted each day, and a flag calls a person only for a member](062-every-plain-share-is-admitted-each-day.md): `core/poros/warehouse/identity`, `core/poros/warehouse/management`, `airflow`
 - 64. [A seat finds a security in one model of the admitted securities](064-a-seat-finds-a-security-in-one-model.md): `dbt`, `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `airflow`
 - 72. [The trading calendar is one table of days, checked against SPY](072-the-calendar-is-one-table-of-days.md): `core/poros/warehouse/capture`, `core/poros/warehouse/raw`, `dbt`, `airflow`
+- 73. [One model says when each of our companies reports](073-one-model-says-when-our-companies-report.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
+- 75. [The economic releases are captured, and one model says what is released when](075-one-model-says-what-is-released-when.md): `dbt`, `core/poros/warehouse/capture`, `core/poros/warehouse/raw`, `airflow`
 
 ### The two sides and the server
 
@@ -133,7 +135,6 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 68. [The pages are read-only, behind a login, and a service of their own](068-the-pages-are-read-only-and-behind-a-login.md): `core/poros/thinking`, `core/poros/project`
 - 69. [A seat reads the news by security, in one model](069-a-seat-reads-the-news-by-security.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 - 71. [The news has one row for each article, and a search by word](071-the-news-has-one-row-for-each-article.md): `dbt`, `seats`
-- 73. [One model says when each of our companies reports](073-one-model-says-when-our-companies-report.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 
 ## Superseded
 

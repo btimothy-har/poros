@@ -292,6 +292,29 @@ The samples named below:
 - **Detail:** `before_after_market` and `estimate` are missing on many rows. The provider's page says that `difference` is 0 when the estimate is missing, and names no field for a confirmed day.
 - **Means:** a `difference` of 0 does not show that the estimate was met, and a report day may still move.
 
+## Economic events
+
+Seen in two real answers for the United States, 1 Jan 2027, with `limit=1000`. Both answered with a plain list of objects,
+about 240 KB and 200 KB. Only their shape and counts were looked at.
+
+### A month has a few hundred releases, most without an estimate
+
+- **Seen:** 1 Jan 2027, December 2026.
+- **Detail:** 636 rows of 288 different names, much of it small, such as weekly export sales and bill auctions. `actual` was there in 620, `estimate` in 133. Numbers are JSON numbers, whole or with a point, or null.
+- **Means:** a release without an estimate is the usual one, and the name alone does not say what matters.
+
+### The schedule ends about six weeks ahead
+
+- **Seen:** 1 Jan 2027, a year ahead asked for.
+- **Detail:** 534 rows for January 2027, 5 for February, and none later.
+- **Means:** what is due is known about a month ahead. A date that is further off is not in the calendar yet, which does not say that nothing is due.
+
+### A release's date names no time zone
+
+- **Seen:** 1 Jan 2027, the same answers.
+- **Detail:** `date` is a day and a time of day, as `YYYY-MM-DD HH:MM:SS`.
+- **Means:** which moment it is has to be assumed. Compare a release whose hour is public, such as the consumer price index, which comes out at 08:30 in New York.
+
 ## Exchange details
 
 ### The calendar reaches far, its early closes do not
@@ -404,6 +427,10 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
+- **Economic events:** the time zone of `date`; the values of `importance`, `status`, `category`, `unit` and `scale`, and
+  whether the last two are texts; the unit of `updated_at`; how far back the provider goes; whether a release keeps its `id`
+  when it is moved or renamed; whether an answer of more than 1,000 rows is continued by `offset` as the provider's page
+  says, and in what order; what a request costs.
 - **Whether the calendar agrees with SPY's prices.** [The check](silver.md#what-is-checked-4) has run on invented rows only.
 - **Whether one request of the exchange details may span 31 years,** as the [capture](landing.md#the-exchange-details) asks. 12 years worked. What form `EarlyClose` has, and whether past years keep their early closes, were not looked at.
 - **How soon after the close a session's file is complete.**

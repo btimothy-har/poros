@@ -35,6 +35,7 @@ MODELS = {
         "eodhd_raw.daily_prices",
     ],
     "market_data.earnings_reports": ["eodhd_raw.earnings_calendar"],
+    "market_data.economic_releases": ["eodhd_raw.economic_events"],
 }
 
 # For one try, a model and its checks together. The first model took seconds on a Mac, and nothing
