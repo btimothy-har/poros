@@ -90,9 +90,10 @@ models:
           `provider_in_doubt` when it is not known whether that one held an event of the 14 days up to its fetch.
       - name: events_since
         description: How many splits and dividends adjusted_close has on top of its base.
-      - name: event_factor
+      - name: recent_events
         description: >
-          What a split or dividend with this ex-day multiplies the prices before it by. 1 on a day without one,
-          and on a day too long before the first prices were fetched, whose events are not looked at.
+          For a row that starts from the provider's value, the splits and dividends after its day whose ex-day is
+          in the 14 days up to its fetch, newest first: the ex-day, what it multiplies the prices before it by, and
+          whether adjusted_close takes the provider's value to hold it. Empty for every other row.
       - name: arrived_at
         description: When the capture arrived that the row is from. No model filters by it yet.

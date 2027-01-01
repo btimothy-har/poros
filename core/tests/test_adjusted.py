@@ -143,6 +143,38 @@ def test_an_event_in_doubt_is_settled_by_the_series_and_the_next_build_takes_the
     assert prices(members, columns)[:2] == [(value, "provider") for value in after]
 
 
+@pytest.mark.parametrize(
+    "priced",
+    [
+        pytest.param((MONDAY, TUESDAY), id="the later one is after our newest price"),
+        pytest.param((MONDAY, TUESDAY, THURSDAY), id="the later one is between two prices"),
+        pytest.param((MONDAY, WEDNESDAY), id="its own day has none"),
+        pytest.param((MONDAY, THURSDAY), id="both days have none"),
+    ],
+)
+def test_an_event_is_settled_also_when_we_have_no_price_of_its_day_or_of_a_later_events(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    priced: tuple[date, ...],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    """A dividend of 10 on Tuesday, the day of the fetch, which the old price lacks, and one of 9 on
+    Wednesday, which is a tenth of the close before."""
+    days = {MONDAY: 100, TUESDAY: 90, WEDNESDAY: 81, THURSDAY: 81}
+    add_bars(members, HISTORY, ("AAA", 100, 100, 100, 100, 100, 0), arrived=MORNING)
+    closes(members, *((day, days[day]) for day in priced))
+    add_dividend(members, TUESDAY, "10")
+    add_dividend(members, WEDNESDAY, "9" if TUESDAY in priced else "10")
+    build(tmp_path)
+    series = {HISTORY: (100, 81), MONDAY: (100, 81), TUESDAY: (90, 81), WEDNESDAY: (81, 81)}
+    serve(provider, AAA={**series, THURSDAY: (81, 81)})
+    call_command("adjusted", since=MONDAY)
+    assert f"the event of {TUESDAY} is settled for 1 days" in capsys.readouterr().out
+    build(tmp_path)
+    assert prices(members, "adjusted_close, adjusted_from")[0] == (81, "provider")
+
+
 def two_old_events(client: Client, folder: Path) -> None:
     """A dividend of a tenth on Tuesday and a split on Wednesday, and an old day, 36 with both taken
     off, that was fetched on Friday with the split alone."""

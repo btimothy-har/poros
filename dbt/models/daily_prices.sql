@@ -8,8 +8,7 @@
     It has to stay below the 10 weekdays that the daily run looks back. -#}
 {%- set days_until_history = 7 %}
 {#- The provider can take up a split or dividend days after its day, so an older price may lack one of the
-    days before it was fetched. These are as many as the daily run looks back. PRICES_IN_DOUBT in
-    core/poros/warehouse/management/comparing.py is the same number. -#}
+    days before it was fetched. These are as many as the daily run looks back. -#}
 {%- set days_in_doubt = 14 %}
 {%- set new_york = "'America/New_York'" %}
 
@@ -122,9 +121,7 @@ based AS (
             not_held,
             if(later = 0, toDecimal256(1, 36), of_security.products[later + 1])
         ) AS factor,
-        if(later = 0, 0, of_security.counts[later + 1]) + arraySum(one -> one.4, not_held) AS events_since,
-        arrayFirstIndex(one -> one.1 = picked.date, of_security.list) AS own_event,
-        if(own_event = 0, toDecimal256(1, 36), of_security.list[own_event].5) AS event_factor
+        if(later = 0, 0, of_security.counts[later + 1]) + arraySum(one -> one.4, not_held) AS events_since
     FROM picked
     LEFT JOIN of_security ON of_security.security_id = picked.security_id
 )
@@ -152,7 +149,10 @@ SELECT
         'LowCardinality(String)'
     ) AS adjusted_from,
     toUInt32(based.events_since) AS events_since,
-    CAST(round(based.event_factor, 18) AS Decimal(38, 18)) AS event_factor,
+    CAST(
+        arrayMap(one -> (one.1, round(one.5, 18), one.2 <= based.arrived_at), based.recent),
+        'Array(Tuple(ex_day Date, factor Decimal(38, 18), held Bool))'
+    ) AS recent_events,
     based.arrived_at AS arrived_at
 FROM based
 JOIN {{ source('reference', 'universe_members') }} AS member

@@ -13,6 +13,7 @@ from poros.warehouse.capture.landing import land_security
 from poros.warehouse.identity.register import code_of
 from poros.warehouse.management.comparing import (
     Answer,
+    Event,
     Price,
     SeriesError,
     compare,
@@ -136,14 +137,23 @@ def _with_an_event(client: Client, since: date) -> list[int]:
 def _prices(client: Client, security_id: int) -> list[Price]:
     found = client.query(
         "SELECT date, close, adjusted_close, provider_adjusted_close, adjusted_from = 'close',"
-        f" arrived_at, event_factor FROM {_ours(client)}"  # noqa: S608
+        " arrived_at, arrayMap(one -> (one.1, one.2, one.3), recent_events)"
+        f" FROM {_ours(client)}"  # noqa: S608
         " WHERE security_id = {security_id:Int64} AND close > 0 AND adjusted_close IS NOT NULL"
         " ORDER BY date",
         parameters={"security_id": security_id},
     )
     return [
-        Price(day, close, adjusted, provider, bool(own), arrived_at.replace(tzinfo=UTC), event)
-        for day, close, adjusted, provider, own, arrived_at, event in found.result_rows
+        Price(
+            day,
+            close,
+            adjusted,
+            provider,
+            bool(own),
+            arrived_at.replace(tzinfo=UTC),
+            {Event(ex_day, factor): held for ex_day, factor, held in recent},
+        )
+        for day, close, adjusted, provider, own, arrived_at, recent in found.result_rows
     ]
 
 

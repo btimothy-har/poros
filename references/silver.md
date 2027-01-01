@@ -23,7 +23,7 @@ One row for each security and day that it has a price while it is a member of a 
 | `provider_adjusted_close` | `Nullable(Decimal(38, 18))` | The provider's own adjusted close as sent, so as of `arrived_at`. **No check covers it,** and [it can be negative](data-quality.md#adjusted_close-can-be-negative) |
 | `adjusted_from` | `LowCardinality(String)` | The base of `adjusted_close`: `close`, `provider`, or [`provider_in_doubt`](#an-event-in-doubt) |
 | `events_since` | `UInt32` | How many splits and dividends `adjusted_close` has on top of its base |
-| `event_factor` | `Decimal(38, 18)` | What a split or dividend with this ex-day multiplies every price before it by. 1 on a day without one, and on every day from more than 14 days before our first prices arrived, whose events are not looked at |
+| `recent_events` | `Array(Tuple(ex_day Date, factor Decimal(38, 18), held Bool))` | For a row that starts from the provider's value, the events after its day whose ex-day is in the 14 days up to its fetch, newest first: what each multiplies the prices before it by, and whether `adjusted_close` takes the provider's value to hold it. Empty for every other row |
 | `arrived_at` | `DateTime64(6, 'UTC')` | When the capture arrived that the row is from. For the history that is long after the day |
 
 **Nothing is ours but the ID, the choice of the row and the adjusted close with the three columns that explain it.** No other
@@ -78,15 +78,10 @@ before. With the answers the row is `provider`.
 **Which securities are in doubt, and by how much at most,** which is the whole of each event without an answer:
 
 ```sql
-SELECT old.security_id AS security_id, event.date AS ex_day, count() AS rows_in_doubt,
-    round(100 * abs(1 - toFloat64(any(event.event_factor))), 2) AS percent_at_most
-FROM market_data.daily_prices AS old
-JOIN (SELECT security_id, date, event_factor FROM market_data.daily_prices WHERE event_factor != 1) AS event
-    ON event.security_id = old.security_id
-WHERE old.adjusted_from = 'provider_in_doubt' AND event.date > old.date
-    AND event.date <= toDate(old.arrived_at, 'America/New_York')
-    AND event.date >= toDate(old.arrived_at, 'America/New_York') - 14
-    AND (event.security_id, event.date) NOT IN (SELECT security_id, ex_day FROM reference.provider_adjustments)
+SELECT security_id, event.1 AS ex_day, count() AS rows_in_doubt,
+    round(100 * abs(1 - toFloat64(any(event.2))), 2) AS percent_at_most
+FROM market_data.daily_prices ARRAY JOIN recent_events AS event
+WHERE (security_id, event.1) NOT IN (SELECT security_id, ex_day FROM reference.provider_adjustments)
 GROUP BY security_id, ex_day ORDER BY security_id, ex_day;
 ```
 
@@ -134,8 +129,8 @@ answer is a row written by hand, with a `held_since` later than every old row's 
 INSERT INTO reference.provider_adjustments VALUES (7, '2026-12-24', '2027-01-01 00:00:00', now());
 ```
 
-When it was not, nothing takes our event out yet. An event whose ex-day has no price of the security is not settled by the command either, and
-neither is one that is too small to be told from rounding, which it says.
+When it was not, nothing takes our event out yet. An event that is too small to be told from rounding is not settled by the
+command either, and neither is one before or after which the series has no day. It says which of these it was.
 
 ### Which rows are in it
 

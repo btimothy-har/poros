@@ -947,7 +947,9 @@ def test_an_older_event_can_be_missing_while_a_newer_one_is_held(
         store.insert(f"{REFERENCE}.provider_adjustments", [answer])
         build(tmp_path)
         assert prices(store, columns)[0] == (HISTORY, 72, 1, source)
-    assert [row[0] for row in prices(store, "event_factor")] == [1, 1, Decimal("0.9"), 1, 0.5]
+    recent = prices(store, "arrayMap(one -> (one.1, one.2, one.3), recent_events)")
+    assert recent[0][0] == [(thursday, Decimal("0.5"), True), (TUESDAY, Decimal("0.9"), False)]
+    assert [row[0] for row in recent[1:]] == [[]] * 4
 
 
 def test_a_day_fetched_again_much_later_still_starts_from_its_own_close(
