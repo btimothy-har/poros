@@ -653,7 +653,7 @@ of the stack that runs on the Mac. There is no systemd there, so it runs `stack.
 off.
 
 **The unit itself is proven in a Linux machine** that [`machine.sh`](../systemd/tests/machine.sh) makes and removes, with systemd and a podman of its own. GitHub's runner does it when a file changes that the proof is about, and so can a Mac, in about 10 minutes. The
-proof, [`prove.sh`](../systemd/tests/prove.sh), makes an account as drydock does, deploys 0.8.0 the old way and today's version over it, kills a container, stops and starts the account with and without the env file and in the middle of a start, and deploys once more.
+proof, [`prove.sh`](../systemd/tests/prove.sh), makes an account as drydock does, deploys 0.8.0 the old way and today's version over it, kills a container, stops and starts the account with and without the env file and in the middle of a start, and goes back to 0.8.0 through the unit.
 
 ```sh
 mkdir var/old && git archive v0.8.0 | tar -x -C var/old

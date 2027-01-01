@@ -198,13 +198,16 @@ until_active 400
 runs "after the account's start"
 data_is_there
 
-step "another version is deployed through the unit, with the profile of the API switched on"
+# 0.8.0 has no unit, so it gets the one of the deploy.
+step "0.8.0 is deployed again, through the unit, with the profile of the API switched on"
 a_task
 printf 'COMPOSE_PROFILES=engine\nPOROS_API_TOKEN=%s\n' "$(secret)" >>"$secrets"
 expected="airflow-api airflow-dag-processor airflow-scheduler api clickhouse eodhd postgres"
-deploy "$new" v0.9.1 "$new"
+deploy "$new" v0.8.0 "$home/old"
 runs "after the second deploy"
-[ "$(cat "$root/release-version")" = v0.9.1 ] || wrong "the version is not the new one"
+[ "$(cat "$root/release-version")" = v0.8.0 ] || wrong "the version is not the other one"
+diff -r "$new/systemd" "$root/release/systemd" || wrong "0.8.0 did not get the unit of the deploy"
+cmp "$home/old/compose.yml" "$root/release/compose.yml" || wrong "the files are not those of 0.8.0"
 ! containers | grep poros-build-trial || wrong "the task's container is still there"
 data_is_there
 
