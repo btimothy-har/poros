@@ -77,7 +77,8 @@ layer has a database that is named for what it holds (decision [49](decisions/04
   and dividends waits until something needs it.
 - **It also lands who is who, every day:** the symbol list, the symbol changes and the ID mapping, for the whole market
   (decision [40](decisions/040-who-is-who-is-captured-every-day.md)). They have no past to fetch, and stop at landing.
-- **And the [earnings calendar](landing.md#the-earnings-calendar),** as it stands each day. It is [loaded into bronze](bronze.md#eodhd_rawearnings_calendar).
+- **And the [earnings calendar](landing.md#the-earnings-calendar),** as it stands each day. Of our companies,
+  [`market_data.earnings_reports`](silver.md#market_dataearnings_reports) says when each reports.
 - **And the news of the whole market,** for every calendar day and for today so far, with the full text (decision
   [54](decisions/054-the-whole-markets-news-is-captured-every-day.md)). A seat reads it article by article in [`market_data.news`](silver.md#market_datanews).
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is

@@ -27,6 +27,8 @@ from poros.warehouse.universe.copying import copy
 from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
 from tests.test_identity_command import land_mapping
+from tests.test_load_earnings import landed as landed_calendar
+from tests.test_load_earnings import report as calendar_row
 from tests.test_load_news import article, landed
 
 PROJECT = Path(__file__).parents[2] / "dbt"
@@ -510,6 +512,148 @@ def test_the_checks_of_the_news_fail_on_their_bad_row(
     assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
 
 
+# When each capture of the calendar arrives, as `landed_calendar` has it.
+MONDAYS, TUESDAYS = (datetime(2027, 1, day, 13) for day in (4, 5))  # noqa: DTZ001
+# HAND was security 2 until this moment, between the two captures, and is security 3 from then on.
+HANDED = datetime(2027, 1, 5, tzinfo=UTC)
+REPORTS = "security_id, period_end, report_date, actual, first_captured_at, report_day_since"
+
+
+@pytest.fixture
+def diary(clickhouse: Client) -> Client:
+    """AAA is security 1, a member of the universe, and HAND changes hands."""
+    create_tables(clickhouse)
+    codes = [
+        ("AAA", 1, LONG_AGO, FOREVER),
+        ("HAND", 2, LONG_AGO, HANDED),
+        ("HAND", 3, HANDED, FOREVER),
+    ]
+    clickhouse.insert(f"{REFERENCE}.security_codes", codes)
+    member = ("sp-500", 1, date(2015, 1, 1), date(2200, 1, 1))
+    clickhouse.insert(f"{REFERENCE}.universe_members", [member])
+    return clickhouse
+
+
+def reports_built(
+    archive: Path, folder: Path, *captures: tuple[date, list[dict[str, Any]]]
+) -> None:
+    """Land each day's calendar, load them all, and build the model."""
+    for day, rows in captures:
+        landed_calendar(archive, day, *rows)
+    call_command("load", "earnings-calendar")
+    build(folder)
+
+
+def reports(client: Client, columns: str = REPORTS) -> list[tuple[Any, ...]]:
+    query = f"SELECT {columns} FROM {MARKET_DATA}.earnings_reports ORDER BY security_id, period_end"
+    return [tuple(row) for row in client.query(query).result_rows]
+
+
+def test_a_report_day_that_moves_says_since_when_it_has_been_the_present_one(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    september = calendar_row(date="2026-09-30", report_date="2026-11-05")
+    reports_built(
+        archive,
+        tmp_path,
+        (MONDAY, [calendar_row(), september]),
+        (TUESDAY, [calendar_row(report_date="2027-02-17"), september]),
+        (WEDNESDAY, [calendar_row(report_date="2027-02-17", estimate=None)]),
+    )
+    columns = f"{REPORTS}, estimate, last_captured_at, universes"
+    wednesdays = datetime(2027, 1, 6, 13)  # noqa: DTZ001
+    assert reports(diary, columns) == [
+        # Wednesday's calendar no longer holds the older period, which keeps what it had.
+        (1, date(2026, 9, 30), date(2026, 11, 5), None, MONDAYS, MONDAYS, Decimal("1.25"))
+        + (TUESDAYS, ["sp-500"]),
+        # The newest capture has no estimate, and the older one's is not kept.
+        (1, date(2026, 12, 31), date(2027, 2, 17), None, MONDAYS, TUESDAYS, None)
+        + (wednesdays, ["sp-500"]),
+    ]
+
+
+def test_an_actual_that_arrives_after_the_report_is_taken_and_moves_no_day(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    reports_built(
+        archive,
+        tmp_path,
+        (MONDAY, [calendar_row()]),
+        (TUESDAY, [calendar_row(actual=1.5, estimate=1.25)]),
+    )
+    assert reports(diary, f"{REPORTS}, estimate") == [
+        (1, date(2026, 12, 31), date(2027, 2, 10), Decimal("1.5"), MONDAYS, MONDAYS)
+        + (Decimal("1.25"),)
+    ]
+
+
+def test_a_row_without_estimate_and_time_of_day_is_there_and_a_code_that_is_not_ours_is_not(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    bare = calendar_row(before_after_market=None, estimate=None)
+    others = [calendar_row("ZZZ.US"), calendar_row("AAA.LSE"), calendar_row("AAA")]
+    reports_built(archive, tmp_path, (MONDAY, [bare, *others]))
+    assert reports(diary, "security_id, before_after_market, estimate, currency") == [
+        (1, None, None, "USD")
+    ]
+
+
+def test_a_code_that_changed_hands_goes_to_its_holder_when_the_capture_arrived(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    theirs = calendar_row("HAND.US", report_date="2027-03-01")
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row("HAND.US")]), (TUESDAY, [theirs]))
+    assert reports(diary, f"{REPORTS}, universes") == [
+        (2, date(2026, 12, 31), date(2027, 2, 10), None, MONDAYS, MONDAYS, []),
+        (3, date(2026, 12, 31), date(2027, 3, 1), None, TUESDAYS, TUESDAYS, []),
+    ]
+
+
+def test_a_period_twice_in_one_capture_is_one_row_with_the_one_that_has_an_actual(
+    diary: Client, archive: Path, tmp_path: Path
+) -> None:
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row(), calendar_row(actual=2)]))
+    assert reports(diary, "security_id, actual") == [(1, Decimal(2))]
+
+
+@pytest.mark.parametrize(
+    ("bad", "check"),
+    [
+        pytest.param("security_id", "one_row_for_each_security_and_period", id="twice"),
+        pytest.param("0 AS security_id", "report_security_id_is_there", id="no ID"),
+        pytest.param(
+            "toDate('1970-01-01') AS report_date", "no_report_day_is_before_1970", id="day"
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS first_captured_at",
+            "report_first_captured_at_is_there",
+            id="first",
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS report_day_since",
+            "report_day_since_is_there",
+            id="since",
+        ),
+        pytest.param(
+            "toDateTime64(0, 6, 'UTC') AS last_captured_at",
+            "last_captured_at_is_there",
+            id="last",
+        ),
+    ],
+)
+def test_the_checks_of_the_reports_fail_on_their_bad_row(
+    diary: Client, archive: Path, tmp_path: Path, bad: str, check: str
+) -> None:
+    reports_built(archive, tmp_path, (MONDAY, [calendar_row()]))
+    # The model's own query cannot make such a row, so one is put into the table that it made.
+    table = f"{MARKET_DATA}.earnings_reports"
+    query = f"* REPLACE ({bad})" if " AS " in bad else "*"
+    diary.command(f"INSERT INTO {table} SELECT {query} FROM {table}")
+    run = dbt("test", tmp_path)
+    assert run.returncode == 1, run.stdout + run.stderr
+    assert check in [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
+
+
 # Good, and as odd as good rows are: a zero volume, or one with decimals, and no adjusted close.
 GOOD = {"open": 3, "high": 4, "low": 2, "close": 3, "adjusted_close": None, "volume": 0}
 
@@ -616,7 +760,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 3,
+        "models": 4,
         "good": {"model": 1, "test": 12},
         "result": "ok",
     }

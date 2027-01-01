@@ -1,0 +1,57 @@
+models:
+  - name: earnings_reports
+    description: >
+      One row for each admitted security and period that the earnings calendar ever held for its
+      code: when it reports, as the newest capture that held the period has it, and since when. It
+      says what is known now, and no replay may read it as what was known earlier.
+      references/silver.md says more.
+    data_tests:
+      - unique:
+          name: one_row_for_each_security_and_period
+          arguments:
+            column_name: "(security_id, period_end)"
+      - holds:
+          name: report_security_id_is_there
+          arguments:
+            condition: "security_id > 0"
+      # A null that is inserted into such a column becomes the first day, or moment, of 1970.
+      - holds:
+          name: no_report_day_is_before_1970
+          arguments:
+            condition: "ifNull(report_date > toDate('1970-01-01'), 0)"
+      - holds:
+          name: report_first_captured_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(first_captured_at), 0) > 0"
+      - holds:
+          name: report_day_since_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(report_day_since), 0) > 0"
+      - holds:
+          name: last_captured_at_is_there
+          arguments:
+            condition: "ifNull(toUnixTimestamp64Micro(last_captured_at), 0) > 0"
+    columns:
+      - name: security_id
+        description: Poros's own number for the security, which never changes hands.
+      - name: period_end
+        description: The end of the period that is reported.
+      - name: report_date
+        description: The day of the report, past or to come. The provider does not say whether it is confirmed.
+      - name: before_after_market
+        description: Such as BeforeMarket or AfterMarket, as sent. Often null.
+      - name: currency
+      - name: estimate
+        description: As the provider sent it, and often null.
+      - name: actual
+        description: Null until the report is in the calendar.
+      - name: universes
+        description: The universes that the security is a member of today, not on the report day.
+      - name: first_captured_at
+        description: When the first capture that held the period arrived.
+      - name: report_day_since
+        description: When the first of the captures arrived that have had the present report day without a change.
+      - name: last_captured_at
+        description: >
+          When the newest capture that held the period arrived. One that is older than the newest
+          calendar no longer holds it, which can be because the report is past the window.

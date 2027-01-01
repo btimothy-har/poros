@@ -345,7 +345,7 @@ no price and no securities table. A task `news_done` then gives the signals `eod
 `eodhd_raw.earnings_calendar`.
 
 - **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
-  `market_data.news` is still built, from those. `load_news` and `all_ended_well` are red, and
+  `market_data.news` and `market_data.earnings_reports` are still built, from those. `load_news` and `all_ended_well` are red, and
   [the alert for a failed run](observability.md#a-run-failed) comes every day until [the capture can be loaded](bronze.md#a-capture-that-cannot-be-loaded).
 - **The first run after the deploy loads every landed day of news,** which `daily` has no time limit for. The
   [times and sizes](dbt.md#market_datanews) were measured on a Mac. **Look at the server's free disk before that run,** since
@@ -354,7 +354,7 @@ no price and no securities table. A task `news_done` then gives the signals `eod
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there are three, `market_data.daily_prices`, `market_data.securities` and `market_data.news`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are four, `market_data.daily_prices`, `market_data.securities`, `market_data.news` and `market_data.earnings_reports`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
