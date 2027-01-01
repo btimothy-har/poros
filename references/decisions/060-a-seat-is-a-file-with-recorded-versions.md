@@ -3,7 +3,7 @@ status: active
 areas: [core/poros/thinking, sandbox]
 supersedes: [12]
 amends: [59]
-amended_by: [66]
+amended_by: [66, 67]
 ---
 
 ## 60. A seat is a file, and each change of it is a recorded version

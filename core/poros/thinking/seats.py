@@ -5,7 +5,7 @@ What a reason says here can reach a log, so it never quotes a file, which holds 
 """
 
 import re
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +15,11 @@ from poros.thinking.models import Version
 
 # The levels that the agent's program knows.
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
-_KEYS = ("model", "effort", "resume", "prompt")
+# What can wake a seat: the day's prices, and a claim that it may rule on.
+DAY, CLAIM = "day", "claim"
+WAKES = (DAY, CLAIM)
+_NEEDED = ("model", "effort", "resume", "prompt")
+_KEYS = (*_NEEDED, "wakes_on")
 # It becomes a folder's name.
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,49}")
 
@@ -30,6 +34,7 @@ class Definition:
     effort: str
     resume: bool
     prompt: str
+    wakes_on: list[str] = field(default_factory=list)
 
 
 def names(folder: Path) -> list[str]:
@@ -54,7 +59,7 @@ def read(folder: Path, seat: str) -> Definition:
 
 
 def _mapping(content: bytes) -> dict[str, Any]:
-    """The file's values, when it has each of the four keys once and no other."""
+    """The file's values, when it has each needed key, none twice and no unknown one."""
     try:
         # The nodes still have a key that comes twice, and the line of each.
         node = yaml.compose(content, yaml.SafeLoader)
@@ -76,7 +81,7 @@ def _mapping(content: bytes) -> dict[str, Any]:
         if key.value in found:
             raise DefinitionError(f"{key.value} is there twice")
         found.append(key.value)
-    if missing := [name for name in _KEYS if name not in values]:
+    if missing := [name for name in _NEEDED if name not in values]:
         raise DefinitionError(f"{' and '.join(missing)} missing")
     return values
 
@@ -89,6 +94,13 @@ def _check(values: dict[str, Any]) -> None:
         raise DefinitionError(f"effort is none of {', '.join(EFFORTS)}")
     if not isinstance(values["resume"], bool):
         raise DefinitionError("resume is neither true nor false")
+    wakes = values.get("wakes_on", [])
+    if not isinstance(wakes, list):
+        raise DefinitionError("wakes_on is not a list")
+    if any(word not in WAKES for word in wakes):
+        raise DefinitionError(f"wakes_on has a word that is none of {', '.join(WAKES)}")
+    if len(set(wakes)) < len(wakes):
+        raise DefinitionError("wakes_on has a word twice")
 
 
 def _storable(value: object) -> bool:
