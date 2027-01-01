@@ -2,8 +2,9 @@
 # Shows that poros.service starts and stops the whole stack, in an account that is made as drydock makes one:
 #   systemd/tests/prove.sh <folder with the files of v0.8.0>
 #
-# machine.sh beside it makes the Linux machine for it, which is thrown away afterwards: this leaves an account, /data, /nix and /run/drydock behind. The stand-in takes
-# EODHD's place, so no real call is made. Version 0.8.0 is the last one that had no unit.
+# machine.sh beside it makes the Linux machine for it, which is thrown away afterwards: this leaves an
+# account, /data, /nix and /run/drydock behind. The stand-in takes EODHD's place, so no real call is made.
+# Version 0.8.0 is the last one that had no unit.
 set -euo pipefail
 old=$(realpath "$1")
 repository=$(cd "$(dirname "$0")/../.." && pwd)
@@ -182,8 +183,16 @@ until_active 400
 runs "after the secrets appeared"
 data_is_there
 
-step "the account stops and starts, with the secrets there"
+step "the account stops and starts, with the secrets there, and stops again in the middle of that start"
 account_stops
+systemctl start "user@$uid.service"
+began=$SECONDS
+until containers | grep -q airflow-api; do
+  [ $((SECONDS - began)) -lt 120 ] || wrong "the start did not come as far as Airflow"
+  sleep 1
+done
+account_stops
+step "the account starts, with the secrets there"
 systemctl start "user@$uid.service"
 until_active 400
 runs "after the account's start"

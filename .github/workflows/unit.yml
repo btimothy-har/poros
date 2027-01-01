@@ -1,5 +1,6 @@
 # Shows that the server's stack starts, stops and is switched through its systemd unit, in a Linux machine
-# that is made for it. It takes minutes, so it only runs when a file changes that it is about. Nothing is published, and a stand-in answers in EODHD's place.
+# that is made for it. It takes minutes, so it only runs when a file changes that it is about. Nothing is
+# published, and a stand-in answers in EODHD's place.
 name: unit
 
 on:
