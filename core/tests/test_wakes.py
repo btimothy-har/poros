@@ -198,6 +198,9 @@ def test_a_claim_wakes_one_seat_which_gets_what_the_api_gives_and_neither_probab
     [
         pytest.param(TUESDAY, MONDAY, TUESDAY, "judge", id="not due"),
         pytest.param(WEDNESDAY, MONDAY, TUESDAY, "judge", id="due, and its prices are not in"),
+        pytest.param(
+            WEDNESDAY, MONDAY, WEDNESDAY, "judge", id="due, and an older session came late"
+        ),
         pytest.param(WEDNESDAY, TUESDAY, WEDNESDAY, "writer", id="its own seat's"),
     ],
 )

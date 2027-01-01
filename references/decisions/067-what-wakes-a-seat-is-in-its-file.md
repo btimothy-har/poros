@@ -11,7 +11,7 @@ Settled on 1 January 2027. The owner decided that seats meet only through record
 - **What it changes in decision [60](060-a-seat-is-a-file-with-recorded-versions.md):** a seat's file can have a fifth value, `wakes_on`, a list. It is part of the version, as the others are. Without it only a person wakes the seat.
 - **There are two words.** `day` wakes a seat once on a day when new prices came, and `claim` once for each claim that it may rule on.
 - **The waker reads Poros's own stores, and no DAG tells it.** Airflow runs data and knows no seat.
-- **The prices are in when the newest session's rows arrived:** today in New York for `day`, and after the end of its due day for a claim. So a judge never rules before Poros has the close.
+- **The prices are in when the newest session's rows arrived:** today in New York for `day`, and after the end of its due day for a claim, for which the session must not be older than that day either. So a judge never rules before Poros has the close.
 - **A day without new prices wakes nobody,** whether the run failed or there was no session, and it is not made up for.
 - **A claim whose turn ended without a verdict comes again on the next day, three turns at most.** Then a person can see that it was given up.
 

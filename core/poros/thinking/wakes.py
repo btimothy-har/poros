@@ -91,8 +91,10 @@ def for_claim(seats: Iterable[str], prices: Prices) -> Update | None:
         .filter(Q(last_day=None) | Q(last_day__lt=today), turns__lt=MOST_TURNS)
     )
     for claim in waiting:
-        # By due day, so those after it are not covered by the prices either.
-        if not can_be_ruled_on(claim.due, prices.arrived_at):
+        # An older session can arrive late, and has not the close that the claim waits for. The claims
+        # come by due day, so those after it are not covered either.
+        covered = prices.session >= claim.due
+        if not covered or not can_be_ruled_on(claim.due, prices.arrived_at):
             break
         if seat := next((judge for judge in judges if judge != claim.thesis.seat), None):
             return Update(seat=seat, woken_on=today, claim=claim, text=_about(claim))

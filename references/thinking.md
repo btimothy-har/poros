@@ -187,7 +187,7 @@ The texts are fixed in code and the same for every seat. What to do with them is
 
 **The waker looks when the newest session in [`market_data.daily_prices`](silver.md#market_datadaily_prices) arrived** (`arrived_at`), once a minute at most.
 
-- **For `day`,** that has to be today in New York. **For a claim,** it has to be after the end of its due day there.
+- **For `day`,** that has to be today in New York. **For a claim,** it has to be after the end of its due day there, and that session must not be older than the due day: one that was missed can arrive late, and has not the close that the claim waits for.
 - **It goes by the newest session and not by the newest arrival,** because a backfill of old sessions arrives today too, and says nothing of yesterday's close.
 - **A day without new prices wakes nobody,** and is not made up for on the next. That is so when the daily run failed, and on every morning that does not follow a session: Sunday, mostly Monday, and the day after a holiday. A claim that is due on a Saturday or a Sunday mostly comes up on Tuesday.
 - **What this leaves out: the news lands every day.** A seat with `day` sleeps from Saturday to Tuesday, and reads the weekend's news only after Monday's session. Another word could later wake a seat on every day that the daily run ended, without changing `day`. There is none yet.
