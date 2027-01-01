@@ -9,6 +9,9 @@
 # Its output ends up in a public log, so it prints only its own words, and never a value from the
 # env file, nor its path.
 # What podman says, and every error of the shell, goes to deploy.log in the root folder.
+#
+# It starts and stops nothing of the stack by itself: poros.service does, which is in the version's folder
+# systemd/, with the script that it runs.
 set -euo pipefail
 umask 077
 
@@ -17,12 +20,12 @@ image=$2
 dbt_image=$3
 files=$4
 env_file=$5
-wait_seconds=${POROS_DEPLOY_WAIT:-300}
 # Podman may copy a whole image the first time that it starts for a container's user. For Airflow's
 # that took 116 seconds on the server, and a slower disk or a larger image takes longer.
 check_seconds=${POROS_DEPLOY_CHECK_LIMIT:-600}
 units=/nix/var/nix/profiles/drydock-app/share/systemd/user
 project=poros-server
+here=$(cd "$(dirname "$0")" && pwd)
 
 say() { echo "deploy: $*"; }
 told=no
@@ -79,16 +82,15 @@ if [ -z "${POROS_PODMAN_SOCKET:-}" ]; then
   POROS_PODMAN_SOCKET=$(podman info --format '{{.Host.RemoteSocket.Path}}' 2>>"$log")
   export POROS_PODMAN_SOCKET=${POROS_PODMAN_SOCKET#unix://}
 fi
-# On a Mac the socket is inside podman's own machine, and always there. On Linux podman gives its
-# path whether it is there or not.
-if [ "$(podman info --format '{{.Host.ServiceIsRemote}}' 2>>"$log")" = false ] &&
-  ! [ -S "$POROS_PODMAN_SOCKET" ]; then
+# On a Mac podman runs in a machine of its own. There is no systemd to ask, and the socket is always there.
+# On Linux podman gives the socket's path whether it is there or not.
+managed=no
+if [ "$(podman info --format '{{.Host.ServiceIsRemote}}' 2>>"$log")" = false ]; then managed=yes; fi
+if [ $managed = yes ] && ! [ -S "$POROS_PODMAN_SOCKET" ]; then
   say "switching podman's socket on"
-  # podman-restart brings the containers back after a reboot.
   {
-    systemctl --user link "$units"/podman.{socket,service} "$units/podman-restart.service" &&
-      systemctl --user enable --now podman.socket &&
-      systemctl --user enable podman-restart.service
+    systemctl --user link "$units"/podman.{socket,service} &&
+      systemctl --user enable --now podman.socket
   } >>"$log" 2>&1 || fail "podman's socket could not be switched on"
   [ -S "$POROS_PODMAN_SOCKET" ] || fail "podman's socket was switched on, and is not where podman says"
 fi
@@ -138,58 +140,63 @@ check "the check of the DAGs" "Airflow cannot read one of this version's DAGs" \
   -e CONNECTION_CHECK_MAX_COUNT=0 airflow-scheduler \
   bash -c 'for file in /opt/airflow/dags/*.py; do python "$file" || exit; done'
 
+# A version from before the unit gets today's, which came with this script or is in its repository.
+for own in "$files/systemd" "$here/systemd" "$here/../../systemd"; do
+  ! [ -e "$own/stack.sh" ] || break
+done
+[ -e "$own/stack.sh" ] || fail "the unit's files did not come with the deploy. What runs was not touched"
+
 # 2. The old version makes way. A capture that runs is stopped, and so are an observe, an admission, a
 # copy, a load, a build and a backfill: what they landed, observed, admitted, loaded or built stays, and
 # a copy leaves whole tables. The next daily run goes on from there, a backfill waits for a new start,
 # and a signal that no model's DAG has taken yet is kept in Airflow's database.
+unit=poros.service
+export POROS_ENV_FILE=$env_file
 say "stopping what runs"
-containers() { podman ps -aq --filter "label=io.podman.compose.project=$project"; }
-old=$(containers)
-# shellcheck disable=SC2086
-[ -z "$old" ] || podman stop --time 60 $old >>"$log" 2>&1 || fail "the old version could not be stopped"
-# podman can leave a container that others depend on, and still say that all went well. What stays
-# would run on in the new version, so this goes on until none is left.
-for _ in 1 2 3; do
-  old=$(containers)
-  # shellcheck disable=SC2086
-  [ -z "$old" ] || podman rm --force --depend --ignore $old >>"$log" 2>&1 || true
-done
-[ -z "$(containers)" ] || fail "the old version's containers could not be removed"
-# A build's container is named for its model, and only the running version knows which there are.
-# shellcheck disable=SC2046
-podman rm --force --ignore poros-capture poros-observe poros-admit poros-copy poros-load \
-  poros-load-symbols poros-load-news poros-load-calendar poros-backfill $(podman ps -aq --filter 'name=^poros-build') >>"$log" 2>&1
+if [ $managed = yes ] && systemctl --user cat $unit >/dev/null 2>&1; then
+  systemctl --user stop $unit >>"$log" 2>&1 || fail "the old version's unit could not be stopped"
+fi
+# Without the unit this takes down what runs, and with it there is nothing left to do.
+bash "$own/stack.sh" stop >/dev/null 2>>"$log" || fail "the old version's containers could not be removed"
+# Before the unit, podman's own started the containers after a reboot. Two would start them twice.
+if [ $managed = yes ] && systemctl --user is-enabled --quiet podman-restart.service; then
+  {
+    systemctl --user stop podman-restart.service && systemctl --user disable podman-restart.service
+  } >>"$log" 2>&1 || fail "podman-restart.service could not be switched off"
+fi
+rm -rf "$POROS_ROOT/release.new"
+cp -R "$files" "$POROS_ROOT/release.new"
+[ -e "$files/systemd/stack.sh" ] || cp -R "$own" "$POROS_ROOT/release.new/systemd"
 rm -rf "$POROS_ROOT/release"
-cp -R "$files" "$POROS_ROOT/release"
+mv "$POROS_ROOT/release.new" "$POROS_ROOT/release"
 echo "$version" >"$POROS_ROOT/release-version"
-compose_in "$POROS_ROOT/release"
 
 # 3. The new version.
-not_healthy() {
-  local service state
-  for service in "$@"; do
-    state=$(podman inspect --format '{{.State.Health.Status}}' "${project}_${service}_1" 2>/dev/null) ||
-      state="not there"
-    [ "$state" = healthy ] || echo "$service ($state)"
-  done
-}
-# podman-compose waits without end for a container that never gets healthy, so it gets a limit.
-bring_up() {
-  local ended=0 bad deadline
-  deadline=$((SECONDS + wait_seconds))
-  timeout "$wait_seconds" "${compose[@]}" up --detach --no-build "$@" >>"$log" 2>&1 || ended=$?
-  while bad=$(not_healthy "$@") && [ -n "$bad" ]; do
-    [ "$ended" = 0 ] && [ "$SECONDS" -lt "$deadline" ] ||
-      fail "version $version did not come up. Not healthy: $(tr '\n' ' ' <<<"$bad")"
-    sleep 3
-  done
-}
-say "starting the databases"
-bring_up postgres clickhouse
-say "running poros migrate"
-timeout "$wait_seconds" "${compose[@]}" --profile commands run --rm --no-deps -T poros migrate \
-  >>"$log" 2>&1 || fail "poros migrate failed"
-say "starting the rest"
-# shellcheck disable=SC2046
-bring_up $("${compose[@]}" config --services 2>>"$log")
+began=$(wc -c <"$log")
+say "starting version $version"
+if [ $managed = yes ]; then
+  config=${XDG_CONFIG_HOME:-$HOME/.config}
+  mkdir -p "$config/poros" "$config/systemd/user/scope.d"
+  # What the unit needs to know at each start, also when no deploy is there to say it. The secrets stay in
+  # their file, and this has its path.
+  for name in POROS_ROOT POROS_ENV_FILE POROS_IMAGE POROS_DBT_IMAGE POROS_STAND_IN; do
+    echo "$name=${!name:-}"
+  done >"$config/poros/stack.env"
+  {
+    cp "$POROS_ROOT/release/systemd/$unit" "$config/systemd/user/$unit" &&
+      cp "$POROS_ROOT/release/systemd/scope.conf" "$config/systemd/user/scope.d/poros.conf" &&
+      systemctl --user daemon-reload &&
+      systemctl --user enable $unit
+  } >>"$log" 2>&1 || fail "the unit could not be put in place. Nothing runs now"
+  up() { systemctl --user start $unit; }
+  after="The unit goes on trying. "
+else
+  up() { bash "$POROS_ROOT/release/systemd/stack.sh" start; }
+  after=
+fi
+ended=0
+up >/dev/null 2>>"$log" || ended=$?
+# The script's own words, which are made for a public log
+tail -c "+$((began + 1))" "$log" | grep '^stack: ' || true
+[ $ended = 0 ] || fail "version $version did not come up. ${after}deploy.log says more"
 say "version $version runs, and every container is healthy"

@@ -1,0 +1,38 @@
+# Shows that the server's stack starts, stops and is switched through its systemd unit, in a Linux machine
+# that is made for it. It takes minutes, so it only runs when a file changes that it is about. Nothing is
+# published, and a stand-in answers in EODHD's place.
+name: unit
+
+on:
+  pull_request:
+    paths:
+      - .github/deploy/**
+      - .github/workflows/unit.yml
+      - airflow/database.sh
+      - clickhouse/**
+      - compose.yml
+      - core/tests/stand_in/**
+      - systemd/**
+
+permissions:
+  contents: read
+
+concurrency:
+  group: unit-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The last version that ran without the unit
+      - run: .github/deploy/fetch-version.sh v0.8.0 "$RUNNER_TEMP/old"
+      # Ubuntu lets only programs that it knows make user namespaces, which podman without root lives on.
+      - run: sudo sysctl --quiet --write kernel.apparmor_restrict_unprivileged_userns=0
+      - run: systemd/tests/machine.sh "$RUNNER_TEMP/old"
+        env:
+          PODMAN: sudo podman
