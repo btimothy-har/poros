@@ -206,8 +206,8 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | --- | --- | --- |
 | File | [`airflow/dags/daily.py`](../airflow/dags/daily.py) | [`airflow/dags/backfill.py`](../airflow/dags/backfill.py) |
 | Starts | Every day, weekends too, at 08:00 New York time | Only when somebody starts it |
-| Datasets | All eight | One: bars, unless the start names another |
-| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the four that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
+| Datasets | All nine | One: bars, unless the start names another |
+| Sessions | What is missing of the last 10 weekdays, and [today's state](landing.md#todays-state) of the five that have no past. For [news](landing.md#news) the last 10 calendar days, and today so far | What is missing before those, back to 2005-01-03, newest first |
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
@@ -227,7 +227,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
   to EODHD, as many as the cap allows.
 - **Missed days are not made up one by one.** After an outage Airflow starts only the newest missed run of `daily`, which
   fetches what is missing of the last 10 weekdays, and of the last 10 calendar days for news. After a longer outage, the older sessions are a backfill's. What today's news were on the morning of a missed day can't be had again either. The symbol
-  list, the symbol changes, the earnings calendar and the ID mapping of a missed day stay missing: the provider only tells today's.
+  list, the symbol changes, the earnings calendar, the economic events and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
   capture gets only the key, an observe and an admission only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
@@ -339,10 +339,10 @@ holds back no price.
 
 ### The daily news
 
-The task `load_news` runs `poros load symbol-changes earnings-calendar news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
-`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news or an earnings calendar that the loader refuses holds back
-no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news`, `eodhd_raw.symbol_changes` and
-`eodhd_raw.earnings_calendar`.
+The task `load_news` runs `poros load symbol-changes earnings-calendar economic-events news --job daily-news` ([bronze](bronze.md#eodhd_rawnews)) after
+`load_symbols`, whatever became of the tasks before it. It is apart, so that a page of news or a calendar that the loader refuses holds back
+no price and no securities table. A task `news_done` then gives the signals `eodhd_raw.news`, `eodhd_raw.symbol_changes`,
+`eodhd_raw.earnings_calendar` and `eodhd_raw.economic_events`.
 
 - **`news_done` gives them also when the load failed.** A refused capture is left out, and the others are in the tables, so
   `market_data.news` and `market_data.earnings_reports` are still built, from those. `load_news` and `all_ended_well` are red, and
@@ -446,11 +446,12 @@ The cap counts requests, and they do not cost the same:
 | --- | --- | --- |
 | Bars, splits and dividends | 3 after a session, and 30 at most, because the run looks at 10 weekdays | 100 each: 300, and 3,000 at most |
 | The symbol list, the symbol changes and the earnings calendar | 3 | About 1 each. The provider's page says 1 for the calendar, and no counter was read |
+| The economic events | 1 or 2 pages | Taken as 1 each. No counter was read |
 | News of today so far | 1 or 2, and 10 at most | 5 each: 5 to 10, and 50 at most |
-| The ID mapping | 111 pages on 30 December 2026. 157 are left for it when the others take all of theirs | About 1 each |
+| The ID mapping | 111 pages on 30 December 2026. 155 are left for it when the others take all of theirs | About 1 each |
 | News of past days | 1 or 2 for yesterday. About 10 to 20 at a first start, for 10 days | 5 each: 5 to 10, and 50 to 100 at a first start |
-| **One usual run** | **About 121** | **About 431** |
-| **The run of a first start** | **About 166** | **About 3,220** |
+| **One usual run** | **About 123** | **About 433** |
+| **The run of a first start** | **About 168** | **About 3,222** |
 | **Any run** | **200 at most** | **About 3,400 at most, with a mapping of 111 pages** |
 
 - **When the mapping outgrows the cap,** it fails after its first page and says so, and the others still land.

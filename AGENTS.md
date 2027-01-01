@@ -25,9 +25,9 @@ This file gives the direction, the map and the rules for whoever changes the rep
 The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, `trade`, the
 engine in Rust, of which only [its joint with Django](references/joint.md) is built, `seats`, the seats' files, and the
 stack that runs them on a server, `compose.yml` with `airflow` and `clickhouse`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
-market's daily bars, splits and dividends, each day's symbol list, symbol changes, earnings calendar and ID mapping, and the whole market's news of every calendar day. It catches up on the
+market's daily bars, splits and dividends, each day's symbol list, symbol changes, earnings calendar, economic events and ID mapping, and the whole market's news of every calendar day. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, admits every plain share that is new, and then loads bars, splits and dividends into ClickHouse, all
-once a day by Airflow. News, symbol changes and the earnings calendar are loaded too, in a task of their own. One model keeps the news, one row for each article, for a seat to read, and one says when each of our companies reports. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
+once a day by Airflow. News, symbol changes, the earnings calendar and the economic events are loaded too, in a task of their own. One model keeps the news, one row for each article, for a seat to read, and one says when each of our companies reports. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
 starts when what it reads was loaded. The register of security IDs is filled from the landed ID mapping, and the first admission of the whole market is by hand.
 Admitted means only that we know who a security is. What is priced, scored and tradable are the named universes, each with the days on which a security is a member, which a command loads from files.
 A seat can look up a company's fundamentals through Django, which files each answer in landing.

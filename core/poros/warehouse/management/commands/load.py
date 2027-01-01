@@ -19,6 +19,7 @@ from poros.warehouse.raw import (
     bars,
     dividends,
     earnings_calendar,
+    economic_events,
     news,
     splits,
     symbol_changes,
@@ -35,6 +36,7 @@ _TABLES = {
     "symbol-changes": symbol_changes.TABLE,
     "news": news.TABLE,
     "earnings-calendar": earnings_calendar.TABLE,
+    "economic-events": economic_events.TABLE,
 }
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
 

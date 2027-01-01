@@ -34,7 +34,7 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 
 | Field | Holds |
 | --- | --- |
-| `job` | `daily`, `daily-news` for the load of news, symbol changes and the earnings calendar, or `by hand` for a run that no DAG started |
+| `job` | `daily`, `daily-news` for the load of news, symbol changes, the earnings calendar and the economic events, or `by hand` for a run that no DAG started |
 | `captures` | How many captures it added for each dataset, as in `{"bars": 1, "splits": 0, "dividends": 1}`. One without rows is not counted |
 | `rows` | How many rows it added for each dataset |
 | `untyped` | How many [values it did not type](bronze.md#a-value-that-cannot-be-typed) in the rows it added, for each dataset. Always 0 for bars. They don't make the run fail |
@@ -196,7 +196,7 @@ It gives no row when `daily` had a good capture, a good observe run, a good admi
 - **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
 - **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
 - **The two loads of `daily` send the same record.** The query tells them apart by the datasets in `captures`.
-- **The load of news, symbol changes and the earnings calendar is not asked for.** It records its job as `daily-news`, so it can neither fail this alert nor stand in for a load of `daily`. A failed one is found by [the alert for a failed run](#a-run-failed), every day until it is put right. The builds of their models are counted like any other.
+- **The load of news, symbol changes, the earnings calendar and the economic events is not asked for.** It records its job as `daily-news`, so it can neither fail this alert nor stand in for a load of `daily`. A failed one is found by [the alert for a failed run](#a-run-failed), every day until it is put right. The builds of their models are counted like any other.
 - **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md), [52](decisions/052-each-model-has-a-dag-of-its-own.md) and [62](decisions/062-every-plain-share-is-admitted-each-day.md)). An observe run, an admission, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
 - **Until the whole market was admitted by hand once,** there is no good admission, so this alert fires.
 - **The good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.

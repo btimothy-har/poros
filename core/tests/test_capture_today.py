@@ -24,9 +24,10 @@ TODAY = date(2027, 1, 11)
 MAPPING = DATASETS["id-mapping"]
 PRICES = ["bars", "splits", "dividends"]
 CALENDAR = DATASETS["earnings-calendar"]
-STATES = ["symbols", "symbol-changes", "earnings-calendar", "id-mapping"]
+STATES = ["symbols", "symbol-changes", "earnings-calendar", "economic-events", "id-mapping"]
 PATHS = {
     "/api/calendar/earnings": "earnings-calendar",
+    "/api/economic-events": "economic-events",
     "/api/exchange-symbol-list/US": "symbols",
     "/api/id-mapping": "id-mapping",
     "/api/news": "news",
@@ -68,7 +69,7 @@ class Eodhd:
             name = PATHS[request.url.path]
         self.asked.append((name, params))
         offset = params.get("page[offset]")
-        for key in (name, f"{name} {offset}"):
+        for key in (name, f"{name} {offset or params.get('offset')}"):
             if key in self.instead:
                 return self.instead[key]
         content = page(int(offset)) if offset else usual(name)
@@ -140,6 +141,17 @@ def test_a_run_lands_all_of_todays_state_for_the_day_in_new_york(
         ("symbols", {"fmt": "json"}),
         ("symbol-changes", {"from": "2026-12-12", "to": "2027-01-11", "fmt": "json"}),
         ("earnings-calendar", {"from": "2026-12-12", "to": "2027-05-11", "fmt": "json"}),
+        (
+            "economic-events",
+            {
+                "from": "2026-12-12",
+                "to": "2027-03-12",
+                "limit": "1000",
+                "offset": "0",
+                "country": "US",
+                "fmt": "json",
+            },
+        ),
         *(
             ("id-mapping", {"filter[ex]": "US", "page[limit]": "1000", "page[offset]": offset})
             for offset in ("0", "1000", "2000")
@@ -153,8 +165,9 @@ def test_a_run_lands_all_of_todays_state_for_the_day_in_new_york(
     assert mapping.session == TODAY
     assert load_pages(mapping) == [page(0), page(1000), page(2000)]
     assert said.splitlines()[-1] == (
-        "landed 7, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
-        "0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of news, 0 of id-mapping"
+        "landed 8, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
+        "0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of economic-events, "
+        "0 of news, 0 of id-mapping"
     )
 
 
@@ -197,7 +210,8 @@ def test_an_answer_that_is_not_the_calendar_is_not_landed_and_the_others_are(
         "earnings-calendar for 2027-01-11: the answer is not a list of rows"
     )
     assert not (archive / "earnings-calendar").exists()
-    assert landed(archive) == [*PRICES, "symbols", "symbol-changes", "id-mapping"]
+    others = ["symbols", "symbol-changes", "economic-events", "id-mapping"]
+    assert landed(archive) == [*PRICES, *others]
 
 
 def test_the_manifest_of_many_pages_lists_each_with_its_request(archive: Path) -> None:
@@ -231,9 +245,9 @@ def test_a_second_capture_on_the_same_day_adds_files_and_changes_none(archive: P
     for name in STATES:
         capture(name, "--session", "2027-01-11")
     both = files(archive)
-    assert len(both) == 2 * len(first) == 20
+    assert len(both) == 2 * len(first) == 24
     assert {path: both[path] for path in first} == first
-    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2, 2]
+    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2, 2, 2]
 
 
 @pytest.mark.parametrize(
@@ -316,6 +330,40 @@ def test_missing_asks_for_today_once_and_never_for_a_day_that_was_missed(
     assert sessions == [TODAY, TODAY + timedelta(days=3)]
 
 
+def releases(count: int) -> bytes:
+    """A page of the economic events: a plain list of `count` invented rows."""
+    return json.dumps([{"id": f"invented-{number}"} for number in range(count)]).encode()
+
+
+EVENTS = DATASETS["economic-events"]
+
+
+def test_a_window_of_more_releases_than_a_page_holds_lands_both_pages(
+    archive: Path, eodhd: Eodhd
+) -> None:
+    eodhd.instead["economic-events 0"] = httpx.Response(200, content=releases(1000))
+    eodhd.instead["economic-events 1000"] = httpx.Response(200, content=releases(3))
+    capture("economic-events", "--missing")
+    assert [params["offset"] for _, params in eodhd.asked] == ["0", "1000"]
+    [found] = captures(archive, EVENTS)
+    assert load_pages(found) == [releases(1000), releases(3)]
+
+
+def test_a_window_of_more_releases_than_the_provider_gives_lands_nothing_and_says_so(
+    archive: Path, eodhd: Eodhd
+) -> None:
+    for offset in ("0", "1000"):
+        eodhd.instead[f"economic-events {offset}"] = httpx.Response(200, content=releases(1000))
+    with pytest.raises(CommandError) as failure:
+        capture("economic-events", "--missing")
+    assert str(failure.value) == (
+        "economic-events for 2027-01-11: the answer has 2000 rows or more, the provider's limit"
+        " for one answer, so it cannot be had whole"
+    )
+    assert len(eodhd.asked) == 2
+    assert not (archive / "economic-events").exists()
+
+
 @pytest.mark.usefixtures("news_has_landed")
 def test_the_older_sessions_of_every_dataset_leave_todays_state_out(
     eodhd: Eodhd, settings: Settings
@@ -385,6 +433,7 @@ def test_when_all_of_todays_state_fails_the_prices_land_and_the_run_fails(
     assert str(failure.value) == (
         "symbols for 2027-01-11: HTTP 503; symbol-changes for 2027-01-11: HTTP 503; "
         "earnings-calendar for 2027-01-11: HTTP 503; "
+        "economic-events for 2027-01-11, page 1: HTTP 503; "
         "id-mapping for 2027-01-11, page 1: HTTP 503"
     )
     assert landed(archive) == PRICES

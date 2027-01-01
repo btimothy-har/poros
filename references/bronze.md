@@ -1,11 +1,11 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news and the earnings calendar. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news, the earnings calendar and the economic events. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
 ```sh
-uv run --project core --env-file .env poros load          # all seven datasets
+uv run --project core --env-file .env poros load          # all eight datasets
 uv run --project core --env-file .env poros load bars    # one of them, or several
 ```
 
@@ -66,6 +66,7 @@ A value breaks its rule when one of these is so. In bars it refuses the capture,
 
 - A field that has to be there is missing, empty or not a text, or a text has a broken character.
 - A date is not a day as `YYYY-MM-DD` from 1970-01-01 to 2149-06-06.
+- A `date` of an economic event is not a day and a time as `YYYY-MM-DD HH:MM:SS`, or its `updated_at` is no whole number.
 - A moment of news is not one with a time zone, a list is not a list of texts, or the sentiment is not an object of numbers.
 - A number is not as its dataset sends it, or has more digits than the column holds. A price or the volume is a JSON number. A dividend's amount is a text of digits, with at most a minus sign and a point.
 
@@ -79,12 +80,13 @@ What has to be there:
 | Symbol lists | `Code` | `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin` |
 | Symbol changes | `old_symbol`, `new_symbol` | `company_name`, `effective`, `exchange` |
 | Earnings calendar | `code` | `report_date`, `date`, `before_after_market`, `currency`, `actual`, `estimate`, `difference`, `percent` |
+| Economic events | `id` | All the others |
 | News | Nothing | `date`, `title`, `content`, `link`, `symbols`, `tags`, `sentiment`. A missing list is empty |
 
 ### Is a capture in a table twice?
 
 ```sh
-uv run --project core --env-file .env poros load --check          # all seven datasets
+uv run --project core --env-file .env poros load --check          # all eight datasets
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
@@ -113,7 +115,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, `earnings-calendar` in `earnings_calendar`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, `earnings-calendar` in `earnings_calendar`, `economic-events` in `economic_events`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -214,7 +216,23 @@ table by `arrived_at`.** A reader who wants our companies as known now takes
 
 The answer's `type`, `description`, `from` and `to` say what was asked for, and stay in landing.
 
-On the server the news, the symbol changes and the earnings calendar have [a task of their own](deploying.md#the-daily-news).
+### `eodhd_raw.economic_events`
+
+**Every row of every capture,** so one release is there once for each capture that holds it, as the provider had it then.
+A replay reads this table by `arrived_at`. It has `requested_at` after the capture's two columns, as `news` has.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `id` | `String` | The provider's key of the release |
+| `type` | `Nullable(String)` | The release's name |
+| `category`, `importance`, `status`, `country` | `LowCardinality(Nullable(String))` | As sent |
+| `date` | `Nullable(String)` | When it is due or came out, **as written,** such as `2027-01-13 13:30:00`. The provider names [no time zone](data-quality.md#a-releases-date-names-no-time-zone) |
+| `period`, `comparison` | `Nullable(String)` | As sent, such as `Dec 2026` and `mom` |
+| `actual`, `estimate`, `previous`, `previous_revised_from`, `change`, `change_percentage` | `Nullable(Decimal(38, 18))` | The number exactly as in the file |
+| `unit`, `scale` | `LowCardinality(Nullable(String))` | As sent |
+| `updated_at` | `Nullable(Int64)` | A whole number of the provider's, whose unit is not known |
+
+On the server the news, the symbol changes, the earnings calendar and the economic events have [a task of their own](deploying.md#the-daily-news).
 
 ## How the tables are defined
 
@@ -232,4 +250,4 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 
 ## The code
 
-`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py`, `symbols.py`, `symbol_changes.py`, `news.py` and `earnings_calendar.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.
+`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py`, `symbols.py`, `symbol_changes.py`, `news.py`, `earnings_calendar.py` and `economic_events.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.
