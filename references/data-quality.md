@@ -205,6 +205,12 @@ The samples named below:
 - **Detail:** 50,190 codes, each with a name, country, exchange, currency and type. The types: 20,556 FUND, 17,549 Common Stock, 5,978 ETF, 4,716 Mutual Fund, and the rest others. Of 5,570 common stocks on NYSE and NASDAQ, 1,221 have an ISIN. Of 30 big names, none has one.
 - **Means:** an ISIN cannot be what tells securities apart. A reused ticker carries its new holder's name: S is SentinelOne.
 
+### One exchange has two names
+
+- **Seen:** 1 Jan 2027, one list.
+- **Detail:** the exchange now called NYSE American is `AMEX` for 237 common stocks, and `NYSE MKT` for 17.
+- **Means:** a check that names an exchange needs both.
+
 ## ID mapping
 
 ### It repeats rows, always with the same values

@@ -4,7 +4,7 @@ A ticker is not a company: tickers are renamed and reused. So Poros gives each s
 
 - **A security is one share class.** Two classes of one company are two securities, with two FIGIs and one CIK.
 - **A FIGI names a share class, a CIK the company.** The provider's ID mapping has both. The rule goes by the FIGI alone. The CIK is only recorded, and only a person changes it.
-- **Nothing here knows of an index or a universe.** Any code with a FIGI can be admitted, on any day.
+- **Nothing here knows of an index or a universe.** Admitted means only that we know who it is. On the server every plain share is [admitted by itself](#the-daily-admission).
 
 All codes, FIGIs and CIKs on this page are invented.
 
@@ -12,12 +12,13 @@ All codes, FIGIs and CIKs on this page are invented.
 
 ```sh
 uv run --project core --env-file .env poros identity admit OLDX --file codes.txt --etf FUND   # give IDs, from the newest mapping
+uv run --project core --env-file .env poros identity admit --all --look                        # what would be admitted of the whole symbol list
 uv run --project core --env-file .env poros identity observe                                  # follow and flag, by every new mapping
 uv run --project core --env-file .env poros identity flags                                    # what a person has to look at
 uv run --project core --env-file .env poros identity rebuild                                  # fill an empty database from the files
 ```
 
-They read the ID mapping and the symbol list from [landing](landing.md#who-is-who) and ask the provider for nothing. The sections below have each one: [admit](#the-command), [observe](#observing), [flags](#when-the-alert-comes) and [rebuild](#rebuilding). On the server the DAG `daily` runs `observe` every day after the capture ([deploying](deploying.md#the-daily-observe)). The others are only started by hand.
+They read the ID mapping and the symbol list from [landing](landing.md#who-is-who) and ask the provider for nothing. The sections below have each one: [admit](#the-command), [observe](#observing), [flags](#when-the-alert-comes) and [rebuild](#rebuilding). On the server the DAG `daily` runs `observe` every day after the capture, and then `admit --all` ([deploying](deploying.md#the-daily-observe)). The others are only started by hand.
 
 **What admit, observe and flags print holds real FIGIs.** Don't paste it into a pull request or an issue: this repository is public.
 
@@ -85,7 +86,7 @@ They are Django models in `identity/models.py`, in Poros's Postgres database. `s
 
 It reads the newest landed `id-mapping` and the newest `symbols` of the same day. **A code is admitted when it passes every check** (decision [43](decisions/043-which-codes-may-be-admitted.md)):
 
-1. The symbol list has it as `Common Stock`, on `NYSE`, `NASDAQ`, `NYSE ARCA`, `NYSE MKT` or `BATS`. An `ETF` on one of those is admitted only when it is named with `--etf CODE`, which can be repeated.
+1. The symbol list has it as `Common Stock`, on `NYSE`, `NASDAQ`, `NYSE ARCA`, `NYSE MKT`, `AMEX` or `BATS`. `AMEX` and `NYSE MKT` are [one exchange](data-quality.md#one-exchange-has-two-names). An `ETF` on one of those is admitted only when it is named with `--etf CODE`, which can be repeated.
 2. The mapping shows it with exactly one FIGI, and shows that FIGI on no other code.
 3. The register does not refuse it ([below](#the-function)).
 
@@ -95,6 +96,7 @@ The CIK is recorded when the mapping has one. When it has none, or its rows name
 
 - **A code that fails is listed with its reason,** the others are admitted, and the command ends with an error.
 - **It can be run again.** A code that a security already holds with that FIGI is left as it is, and nothing is checked or written for it.
+- **With `--look` it says what it would admit, with the IDs,** and changes nothing.
 - **The moment of admission is the arrival of the mapping.** `--since MOMENT --reason TEXT` gives all codes of the run an earlier start, for bars that were fetched before. The moment needs a time zone, as in `2027-01-05T13:00:00Z`.
 
 **Nothing at all is admitted when:**
@@ -106,7 +108,27 @@ The CIK is recorded when the mapping has one. When it has none, or its rows name
 | No symbol list has landed for the day of the newest mapping | The type and exchange cannot be checked. Capture `symbols` on that same day, or wait for the next |
 | A file cannot be read as it should be | The message names it |
 
-The newest mapping itself may be unobserved. When a ticker was reused, observe first all the same: until the register has followed the old company away, it refuses the code.
+The same holds for `--all`, and the run then fails. The newest mapping itself may be unobserved. When a ticker was reused, observe first all the same: until the register has followed the old company away, it refuses the code.
+
+### The daily admission
+
+`poros identity admit --all` takes every code of the symbol list in place of named ones (decision [61](decisions/061-every-plain-share-is-admitted-each-day.md)). On the server `daily` runs it after `observe`, with `--at-most 100`.
+
+- **The checks are the same. A code that fails one is counted by reason and is no error.** The run prints the counts and [reports them](observability.md#by-admit). To see why one code is refused, name it: `poros identity admit CODE --look`.
+- **The IDs follow the order of the codes,** so the same lists give the same IDs on any machine.
+- **No ETF gets in this way.** One is named with `--etf`, in a run of its own.
+- **With `--at-most N`, nobody is admitted when there are more than N,** and the command fails. IDs are for good, so somebody has to look first. Without it there is no ceiling.
+
+**The first admission of the whole market is by hand,** and so is one after the ceiling was hit:
+
+```sh
+poros identity admit --all --look                                           # the codes, and the counts by reason
+poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…"        # the same codes, for good
+```
+
+`--since` is for bars that were fetched before. The daily run never gives one, so its codes start at the moment of their mapping.
+
+On a Mac, a list of 60,800 invented codes of which 5,800 could be admitted took half a second to look at and 7 seconds to admit, and its file had 3.4 MB. The next day, with five new ones, took under a second.
 
 ### The function
 
@@ -116,7 +138,7 @@ from poros.warehouse.identity.register import admit
 admit("OLDX", figi="FIGI-A", cik="CIK-A", at=moment)  # returns the new ID
 ```
 
-`at` is the moment of the capture that showed the code with this FIGI. **The next ID is the highest one plus one,** taken under a lock. There is no other counter.
+`at` is the moment of the capture that showed the code with this FIGI. **The next ID is the highest one plus one,** taken under a lock. There is no other counter. `admit_all` does the same for many as one change, and says for each its ID or why it has none.
 
 - **An earlier start:** the code starts at `at`, unless the caller gives an earlier `since` with a `reason`. It means "this code was this security's from then on". Without it, bars that were fetched before the admission resolve to nobody.
 - **Without a FIGI,** a security is admitted only with `without_figi=True`, because the rule cannot follow it.
@@ -154,6 +176,8 @@ Following is the only thing that the rule does by itself. Two securities can swa
 | `code_opened_at_this_moment` | `FIGI-A` is on `NEWX`, but `OLDX` was opened at the very moment of this observation | The admission or the decision does not agree with its own capture. Close `OLDX` if it was wrong |
 | `code_gone` | Security 9 was admitted without a FIGI, and its code is not there | As for `figi_gone` |
 
+**When a renamed company also got a new FIGI, [the daily admission](#the-daily-admission) has made the new code a security of its own,** and the two functions refuse it. For a member, close the old code, and [load a list](universe.md#the-file) with the new one: the universe goes on with the new security.
+
 - **What a flag records** in `details`: `code` and `figi`, the security's own; `code_shows`, the FIGIs that its code shows now, or null when the code is not there; `figi_on`, the codes that its FIGI is on now; and `other_security`, the one that holds the new code, or that the new FIGI belongs to. `str(flag)` says it in a sentence.
 - **A flag stands from one moment to another, like a code.** It ends by itself at the first observation in which it is no longer so. While it stands, it is not raised again, not even after a person has closed it. If the same trouble comes back later, that is a new flag.
 - **When what is seen changes, so does the flag:** the old one ends, and a new one is raised.
@@ -182,7 +206,7 @@ It costs prices that are missing until somebody looks, and that is the better mi
 - **A mapping that cannot be read, or that the register refuses, is named and passed over.** The later ones are still observed, and the command ends with an error. Once a newer one is observed, it is not tried again.
 - **A field that is missing, or neither text nor null, makes a mapping unreadable.** Read as empty, it would flag every security.
 - **An empty text for a FIGI or a CIK is read as none,** like null, and the run says how many there were. Real mappings have [a few](data-quality.md#a-mapping-can-have-an-empty-text-where-another-has-null).
-- **It costs well under a second for each mapping,** nearly all of it for reading the pages: 0.2 seconds on a Mac, for 111 invented pages with 110,805 rows. With nothing new it reads no page. Admitting 500 codes took 4 seconds there.
+- **It costs well under a second for each mapping,** nearly all of it for reading the pages: 0.2 seconds on a Mac, for 111 invented pages with 110,805 rows. With nothing new it reads no page.
 
 It is a thin layer over this function:
 
@@ -199,12 +223,12 @@ observe(Observation.of(moment, [("NEWX", "FIGI-A"), ("OLDX", None)]))
 
 ## When the alert comes
 
-[The alert](observability.md#a-flag-is-open) says that a flag is open, and not on which security. It comes every day until the flag is closed. **New prices of that security are held back until somebody decides,** so do this the same day:
+[The alert](observability.md#a-flag-is-open) says that a flag is open on a member of a universe, and not on which security. A flag on any other security calls nobody, holds its rows back all the same, and is in the list below too. The alert comes every day until the flag is closed. **New prices of that security are held back until somebody decides,** so do this the same day:
 
-1. **See what it is about:** `poros identity flags` lists each open flag:
+1. **See what it is about:** `poros identity flags` lists each open flag, and says whether its security is in a universe today:
 
    ```text
-   flag 3: security 7, code OLDX, code_shows_another_figi, since 2026-03-10T01:00:00.000000Z and still stands
+   flag 3: security 7, code OLDX, code_shows_another_figi, since 2026-03-10T01:00:00.000000Z and still stands, a member of sp-500
      Security 7: OLDX shows FIGI-B, and FIGI-A is on no code
    ```
 
@@ -245,7 +269,7 @@ Each function refuses what does not fit, with the reason, and then nothing is ch
 
 ## The files
 
-**The files are the register, and the tables are what they add up to.** Every admission, observation and decision is one file:
+**The files are the register, and the tables are what they add up to.** Every run of `admit`, every observation and every decision is one file. Up to 0.7.0 each admitted security had a file of its own:
 
 ```text
 identity/                       under POROS_ARCHIVE_DIR

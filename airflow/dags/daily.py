@@ -1,7 +1,7 @@
 """The scheduled DAG. It captures what is missing of the last sessions and of the last days' news,
 today's news so far, and today's state of the datasets that have no past, follows the admitted
-securities through each new ID mapping, copies them and the universes to ClickHouse, and loads every
-landed capture that ClickHouse does not hold.
+securities through each new ID mapping, admits the shares that are new, copies them and the
+universes to ClickHouse, and loads every landed capture that ClickHouse does not hold.
 
 It ends there. A load that ended well gives a signal, and it is not said here who listens to it.
 """
@@ -13,6 +13,7 @@ from airflow.sdk import DAG, Asset
 from airflow.timetables.trigger import CronTriggerTimetable
 from poros_operator import (
     LAST_DAYS,
+    TO_ADMIT,
     TO_CAPTURE,
     TO_COPY,
     TO_LOAD,
@@ -33,6 +34,11 @@ MAX_REQUESTS = "200"
 # For one try. A mapping takes under a second, but another program's lock on the register can hold
 # it up without end, and the load waits for it.
 OBSERVE_LIMIT = timedelta(minutes=10)
+# The same lock can hold up an admission.
+ADMIT_LIMIT = timedelta(minutes=10)
+# In one run. A day has a few new shares, and a month without a run some dozens. An ID is for good,
+# so more than that waits for somebody to look, and so does the first admission of the market.
+ADMIT_AT_MOST = "100"
 # For one try too. A copy takes seconds, but a store that does not answer can hold it up.
 COPY_LIMIT = timedelta(minutes=10)
 
@@ -46,9 +52,9 @@ with DAG(
     max_active_runs=1,
     # Airflow holds a new DAG back until somebody switches it on, and this has to run unattended.
     is_paused_upon_creation=False,
-    # A retry asks only for what has not landed, observes and loads only what is new, and copies
-    # all again, which is small. The most that a retry spends again at the provider is the whole ID
-    # mapping.
+    # A retry asks only for what has not landed, observes, admits and loads only what is new, and
+    # copies all again, which is small. The most that a retry spends again at the provider is the
+    # whole ID mapping.
     default_args={"retries": 2, "retry_delay": timedelta(minutes=5)},
 ):
     capture = PorosOperator(
@@ -68,7 +74,17 @@ with DAG(
         trigger_rule="all_done",
         execution_timeout=OBSERVE_LIMIT,
     )
-    # Also when the observe failed: then it copies the register as it stands. It comes before the
+    # Also when the observe failed: the command itself refuses while a mapping before the newest is
+    # not observed. It comes after it, so that a code whose old company has just left it is free.
+    admit = PorosOperator(
+        task_id="admit",
+        container_name="poros-admit",
+        command=["identity", "admit", "--all", "--at-most", ADMIT_AT_MOST, "--job", "daily"],
+        passed_on=TO_ADMIT,
+        trigger_rule="all_done",
+        execution_timeout=ADMIT_LIMIT,
+    )
+    # Also when one of the two failed: then it copies the register as it stands. It comes before the
     # load for the same reason, and is the only task that needs both stores.
     copy = PorosOperator(
         task_id="copy",
@@ -96,5 +112,5 @@ with DAG(
     # the load, a run in which another task failed would count as a success.
     all_ended_well = EmptyOperator(task_id="all_ended_well")
     # One after another, because podman on a Mac cannot always start two containers together.
-    capture >> observe >> copy >> load
-    [capture, observe, copy, load] >> all_ended_well
+    capture >> observe >> admit >> copy >> load
+    [capture, observe, admit, copy, load] >> all_ended_well

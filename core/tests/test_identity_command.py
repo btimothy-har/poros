@@ -4,7 +4,7 @@ invented. As in `test_identity.py`, going back to a savepoint is how a test empt
 
 import io
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -16,12 +16,14 @@ from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, Page, land, land_pages
 from poros.warehouse.identity.models import Code, Flag, Key, Security
 from poros.warehouse.identity.register import close_flag, give_figi, resolve
+from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import Alert, Logfire
 from tests.test_identity import HOUR, codes, day, everything, files
 
 pytestmark = [pytest.mark.django_db, pytest.mark.usefixtures("archive")]
 
 ELSE = ("ELSE", "FIGI-Z")  # A company that nobody admits.
+LONG_AGO, ENDED = date(2015, 6, 1), date(2026, 2, 1)
 
 
 def land_mapping(archive: Path, at: datetime, *rows: tuple[str, str | None]) -> Capture:
@@ -217,29 +219,156 @@ def test_admitting_and_observing_one_mapping_is_quiet_also_with_older_ones_lande
     land_mapping(archive, day(1), ELSE, ("OLDX", "FIGI-A"))
     land_symbols(archive, day(2))
     land_mapping(archive, day(2), ELSE, ("AAA", "FIGI-A"))
-    assert identity("observe") == "observed 0, followed 0, flags raised 0, flags open 0\n"
+    assert (
+        identity("observe")
+        == "observed 0, followed 0, flags raised 0, flags open 0, on members 0\n"
+    )
     assert not (archive / "identity").exists()
 
     identity("admit", "AAA")
     assert identity("observe") == (
         "the mapping that arrived at 2026-03-02T01:00:00.000000Z:\n"
         "  nothing changed\n"
-        "observed 1, followed 0, flags raised 0, flags open 0\n"
+        "observed 1, followed 0, flags raised 0, flags open 0, on members 0\n"
     )
 
 
-def test_nothing_is_admitted_while_an_older_mapping_waits_to_be_observed(archive: Path) -> None:
+@pytest.mark.parametrize("which", ["CCC", "--all"])
+def test_nothing_is_admitted_while_an_older_mapping_waits_to_be_observed(
+    archive: Path, which: str
+) -> None:
     live_through_three_mappings(archive)
     land_symbols(archive, day(3), CCC=("Common Stock", "NYSE"))
-    assert "run `poros identity observe` first" in identity("admit", "CCC")
+    assert "run `poros identity observe` first" in identity("admit", which)
     assert Security.objects.count() == 2
 
 
-def test_nothing_is_admitted_without_a_symbol_list_of_the_mappings_day(archive: Path) -> None:
+@pytest.mark.parametrize("which", ["AAA", "--all"])
+def test_nothing_is_admitted_without_a_symbol_list_of_the_mappings_day(
+    archive: Path, which: str
+) -> None:
     land_symbols(archive, day(1))
     land_mapping(archive, day(2), ("AAA", "FIGI-A"))
-    assert "no symbol list has landed for 2026-03-02" in identity("admit", "AAA")
+    assert "no symbol list has landed for 2026-03-02" in identity("admit", which)
     assert not Security.objects.exists()
+
+
+# A market in which AAA, BBB and SMALL can be admitted.
+LISTED = {
+    "SMALL": ("Common Stock", "AMEX"),
+    "NOFIGI": ("Common Stock", "NYSE"),
+    "TWICE": ("Common Stock", "NYSE"),
+    "WARR": ("Warrant", "NYSE"),
+    "OTC": ("Common Stock", "PINK"),
+    "FUND": ("ETF", "NYSE ARCA"),
+}
+MARKET = [
+    ("SMALL", "FIGI-S"),
+    ("NOFIGI", None),
+    ("TWICE", "FIGI-T"),
+    ("TWICE_old", "FIGI-T"),
+    ("WARR", "FIGI-W"),
+    ("OTC", "FIGI-O"),
+    ("FUND", "FIGI-F"),
+    ("BBB", "FIGI-B"),
+    ("AAA", "FIGI-A"),
+]
+DAILY = ("admit", "--all", "--at-most", "2", "--job", "daily")
+
+
+def test_the_daily_admission_admits_each_new_share_once_and_counts_the_others_by_reason(
+    archive: Path, sent: Logfire, settings: Settings
+) -> None:
+    land_symbols(archive, day(1))
+    land_mapping(archive, day(1), ("AAA", "FIGI-A"), ELSE)
+    identity("admit", "AAA")
+    settings.LOGFIRE_TOKEN = "invented-token"
+    land_symbols(archive, day(2), **LISTED)
+    land_mapping(archive, day(2), *MARKET)
+    identity("observe")
+    counts = (
+        "from the mapping that arrived at 2026-03-02T01:00:00.000000Z\n"
+        "  refused, another_exchange: 1\n"
+        "  refused, another_type: 2\n"
+        "  refused, figi_on_two_codes: 1\n"
+        "  refused, no_figi: 1\n"
+    )
+    assert identity(*DAILY) == (
+        "BBB: admitted as security 2\n"
+        "SMALL: admitted as security 3\n"
+        f"admitted 2, already there 1, refused 5, {counts}"
+    )
+    assert codes() == [
+        (1, "AAA", day(1), None),
+        (2, "BBB", day(2), None),
+        (3, "SMALL", day(2), None),
+    ]
+    before = everything(), files(archive)
+    assert identity(*DAILY) == f"admitted 0, already there 3, refused 5, {counts}"
+    assert (everything(), files(archive)) == before
+
+    _, first, second = sent.records()
+    refused = {"another_exchange": 1, "another_type": 2, "figi_on_two_codes": 1, "no_figi": 1}
+    for record, admitted, there in ((first, 2, 1), (second, 0, 3)):
+        assert (record["name"], record["job"], record["result"]) == ("admit run", "daily", "ok")
+        assert (record["admitted"], record["already_there"]) == (admitted, there)
+        assert record["refused"] == refused
+    bodies = b"".join(sent.bodies())
+    for secret in (b"FIGI-", b"CIK-", b"SMALL"):
+        assert secret not in bodies
+
+
+def test_more_new_shares_than_the_run_may_admit_wait_for_a_run_by_hand(
+    archive: Path, sent: Logfire, settings: Settings
+) -> None:
+    settings.LOGFIRE_TOKEN = "invented-token"
+    land_symbols(archive, day(5), **LISTED)
+    land_mapping(archive, day(5), *MARKET)
+    said = identity(*DAILY)
+    assert said.startswith("failed: 3 codes would be admitted and at most 2 may be, so none was.")
+    assert not Security.objects.exists()
+    assert not (archive / "identity").exists()
+    [record] = sent.records()
+    assert (record["result"], f"failed: {record['error']}\n") == ("failed", said)
+
+    identity("admit", "--all", "--since", "2026-03-02T01:00:00Z", "--reason", "fetched before")
+    assert codes() == [
+        (1, "AAA", day(2), None),
+        (2, "BBB", day(2), None),
+        (3, "SMALL", day(2), None),
+    ]
+    assert "admitted 0, already there 3" in identity(*DAILY)
+
+
+def test_a_look_shows_what_the_run_then_admits_and_changes_nothing(archive: Path) -> None:
+    land_symbols(archive, day(1), **LISTED)
+    land_mapping(archive, day(1), *MARKET)
+    look = identity("admit", "--all", "--look")
+    assert "SMALL: would be admitted as security 3\n" in look
+    assert "would be admitted 3, already there 0, refused 5" in look
+    assert not Security.objects.exists()
+    assert not (archive / "identity").exists()
+    assert identity("admit", "--all") == look.replace("would be admitted", "admitted")
+
+
+def test_the_same_lists_give_the_same_ids_in_one_file_whatever_order_the_provider_has(
+    archive: Path, settings: Settings
+) -> None:
+    empty = transaction.savepoint_create()
+    registers = []
+    listed = {**LISTED, "ZED": ("Common Stock", "NYSE")}
+    for number, step in enumerate((1, -1)):
+        settings.ARCHIVE_DIR = archive / str(number)
+        land_symbols(settings.ARCHIVE_DIR, day(1), **dict(list(listed.items())[::step]))
+        land_mapping(settings.ARCHIVE_DIR, day(1), *[*MARKET, ("ZED", "FIGI-ZED")][::step])
+        identity("admit", "--all")
+        registers.append({name: rows for name, rows in everything().items() if name != "changes"})
+        assert list(files(settings.ARCHIVE_DIR)) == ["000000001.change.json"]
+        transaction.savepoint_rollback(empty)
+    assert registers[0] == registers[1]
+
+    assert identity("rebuild") == "rebuilt from 1 files: 4 securities, the highest ID is 4\n"
+    assert {name: rows for name, rows in everything().items() if name != "changes"} == registers[1]
 
 
 def test_a_mapping_older_than_what_the_register_knows_is_neither_observed_nor_admitted_from(
@@ -265,7 +394,7 @@ def test_mappings_are_observed_in_order_in_one_run_and_only_once(archive: Path) 
         "  security 1: AAA is now NEWX\n"
         "the mapping that arrived at 2026-03-03T01:00:00.000000Z:\n"
         "  flagged security 2: BBB shows FIGI-N, and FIGI-B is on no code\n"
-        "observed 3, followed 1, flags raised 1, flags open 1\n"
+        "observed 3, followed 1, flags raised 1, flags open 1, on members 0\n"
     )
     assert codes() == [
         (1, "AAA", day(1), day(2)),
@@ -273,7 +402,10 @@ def test_mappings_are_observed_in_order_in_one_run_and_only_once(archive: Path) 
         (1, "NEWX", day(2), None),
     ]
     before = everything(), files(archive)
-    assert identity("observe") == "observed 0, followed 0, flags raised 0, flags open 1\n"
+    assert (
+        identity("observe")
+        == "observed 0, followed 0, flags raised 0, flags open 1, on members 0\n"
+    )
     assert (everything(), files(archive)) == before
 
 
@@ -338,7 +470,7 @@ def test_an_empty_figi_or_cik_is_read_as_none_and_counted(archive: Path) -> None
         "the mapping that arrived at 2026-03-02T01:00:00.000000Z:\n"
         "  read as none, being an empty text: 2 FIGIs or CIKs\n"
         "  flagged security 1: AAA shows no FIGI, and FIGI-A is on no code\n"
-        "observed 1, followed 0, flags raised 1, flags open 1\n"
+        "observed 1, followed 0, flags raised 1, flags open 1, on members 0\n"
     )
 
 
@@ -347,12 +479,12 @@ def test_an_open_flag_is_listed_until_a_person_decides(archive: Path) -> None:
     identity("observe")
     assert identity("flags") == (
         "flag 1: security 2, code BBB, code_shows_another_figi, "
-        "since 2026-03-03T01:00:00.000000Z and still stands\n"
+        "since 2026-03-03T01:00:00.000000Z and still stands, in no universe\n"
         "  Security 2: BBB shows FIGI-N, and FIGI-B is on no code\n"
-        "flags open 1\n"
+        "flags open 1, on members 0\n"
     )
     close_flag(1, reason="looked at")
-    assert identity("flags") == "flags open 0\n"
+    assert identity("flags") == "flags open 0, on members 0\n"
 
 
 def test_the_rebuild_command_gives_the_same_register_in_an_empty_database(archive: Path) -> None:
@@ -364,7 +496,7 @@ def test_the_rebuild_command_gives_the_same_register_in_an_empty_database(archiv
     transaction.savepoint_rollback(empty)
     assert not Flag.objects.exists()
 
-    assert identity("rebuild") == "rebuilt from 6 files: 2 securities, the highest ID is 2\n"
+    assert identity("rebuild") == "rebuilt from 5 files: 2 securities, the highest ID is 2\n"
     assert everything() == lived
 
 
@@ -374,15 +506,15 @@ def test_observing_with_nothing_admitted_ends_well_writes_no_file_and_reports_a_
     settings.LOGFIRE_TOKEN = "invented-token"
     land_mapping(archive, day(1), ("AAA", "FIGI-A"))
     assert identity("observe", "--job", "daily") == (
-        "observed 0, followed 0, flags raised 0, flags open 0\n"
+        "observed 0, followed 0, flags raised 0, flags open 0, on members 0\n"
     )
     assert not (archive / "identity").exists()
     [record] = sent.records()
     assert (record["name"], record["job"], record["result"]) == ("observe run", "daily", "ok")
 
 
-def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_while_a_flag_is_open(
-    archive: Path, sent: Logfire, settings: Settings, alert: Alert
+def test_an_observe_run_sends_one_record_without_a_figi_or_cik(
+    archive: Path, sent: Logfire, settings: Settings
 ) -> None:
     settings.LOGFIRE_TOKEN = "invented-token"
     settings.LOGFIRE_ENVIRONMENT = "prod"
@@ -398,7 +530,8 @@ def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_while_
         }
         for record in sent.records()
     ]
-    of_a_run = {"name": "observe run", "environment": "prod", "flags_open": 1, "result": "ok"}
+    of_a_run: dict[str, str | int] = {"name": "observe run", "environment": "prod", "result": "ok"}
+    of_a_run |= {"flags_open": 1, "flags_open_on_members": 0}
     raised = {"observed": 3, "arrived_at": "2026-03-03T01:00:00.000000Z", "followed": 1}
     assert records == [
         {**of_a_run, "job": "daily", **raised, "flags_raised": 1},
@@ -408,9 +541,37 @@ def test_an_observe_run_sends_one_record_without_a_figi_or_cik_and_alerts_while_
     assert b"FIGI-" not in bodies
     assert b"CIK-" not in bodies
 
-    close_flag(1, reason="looked at")
-    identity("observe", "--job", "daily")
-    assert [row[2:] for row in alert("A flag is open", 0)] == [
-        ("daily", "1", "1"),
-        ("by hand", "0", "1"),
+
+def test_an_open_flag_alerts_only_while_its_security_is_a_member_of_a_universe(
+    archive: Path, settings: Settings, alert: Alert
+) -> None:
+    """AAA, which was a member once, and BBB, which is one, are flagged, and so is CCC, in none."""
+    settings.LOGFIRE_TOKEN = "invented-token"
+    settings.LOGFIRE_ENVIRONMENT = "prod"
+    land_symbols(archive, day(1), CCC=("Common Stock", "NYSE"))
+    land_mapping(archive, day(1), ELSE, *((code, f"FIGI-{code}") for code in ("AAA", "BBB", "CCC")))
+    identity("admit", "--all")
+    land_mapping(archive, day(2), ELSE)
+    tens = Universe.objects.create(name="tens", first_day=LONG_AGO, last_day=LONG_AGO)
+    Member.objects.create(
+        universe=tens,
+        security_id=1,
+        since=LONG_AGO,
+        until=ENDED,
+        written_at=day(1),
+        until_written_at=day(1),
+    )
+    assert "flags open 3, on members 0" in identity("observe", "--job", "before")
+    Member.objects.create(universe=tens, security_id=2, since=LONG_AGO, written_at=day(1))
+    assert "flags open 3, on members 1" in identity("observe", "--job", "daily")
+
+    listed = [line for line in identity("flags").splitlines() if line.startswith("flag")]
+    assert [line.rpartition(", ")[2] for line in listed] == [
+        "in no universe",
+        "a member of tens",
+        "in no universe",
+        "on members 1",
     ]
+    close_flag(2, reason="looked at")
+    identity("observe", "--job", "after")
+    assert [row[2:] for row in alert("A flag is open", 0)] == [("daily", "0", "1")]

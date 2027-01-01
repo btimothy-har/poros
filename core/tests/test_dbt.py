@@ -18,7 +18,10 @@ from clickhouse_connect.driver.client import Client
 from django.conf import settings
 from pytest_django.fixtures import Settings
 
+from poros.warehouse.identity.register import admit
 from poros.warehouse.raw.tables import create_tables
+from poros.warehouse.universe.copying import copy
+from poros.warehouse.universe.models import Member, Universe
 from tests.conftest import EODHD_RAW, MARKET_DATA, REFERENCE, Logfire
 
 PROJECT = Path(__file__).parents[2] / "dbt"
@@ -154,6 +157,29 @@ def test_every_universe_of_the_project_is_built_with_one_row_for_each_security_a
     assert [row[:2] for row in prices(store)] == [
         (number, day) for number in (1, 4) for day in (long_before, MONDAY)
     ]
+
+
+@pytest.mark.django_db
+@pytest.mark.usefixtures("archive")
+def test_a_share_that_is_admitted_and_in_no_universe_changes_no_row(
+    clickhouse: Client, tmp_path: Path
+) -> None:
+    """AAA is the only member. Each share is admitted and copied as `daily` does it."""
+    create_tables(clickhouse)
+    admit("AAA", figi="FIGI-A", cik=None, at=LONG_AGO)
+    now = datetime.now(UTC)
+    universe = Universe.objects.create(name="sp-500", first_day=MONDAY, last_day=MONDAY)
+    Member.objects.create(universe=universe, security_id=1, since=MONDAY, written_at=now)
+    add_bars(clickhouse, MONDAY, ("AAA", *[1] * 6), ("BBB", *[1] * 6))
+    copy(clickhouse)
+    build(tmp_path)
+    before = prices(clickhouse, "*")
+    assert [row[0] for row in prices(clickhouse)] == [1]
+
+    admit("BBB", figi="FIGI-B", cik=None, at=LONG_AGO)
+    assert copy(clickhouse)["security_codes"] == 2
+    build(tmp_path)
+    assert prices(clickhouse, "*") == before
 
 
 @pytest.mark.parametrize("table", ["security_codes", "universe_members"])

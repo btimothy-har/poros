@@ -1,6 +1,6 @@
 # Observability
 
-`poros capture`, `poros load`, `poros identity observe`, `poros universe copy` and the builds of the models send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
+`poros capture`, `poros load`, `poros identity observe`, `poros identity admit --all`, `poros universe copy` and the builds of the models send records of their runs to [Pydantic Logfire](https://pydantic.dev/docs/logfire/), and three alerts there watch the server's (decision [32](decisions/032-logs-and-alerts-go-to-logfire.md)). Nothing else in Poros reports anything yet.
 
 | Setting | Meaning |
 | --- | --- |
@@ -55,10 +55,25 @@ Each record is sent when its run or capture ends, however it ends. A process tha
 | `arrived_at` | The moment of the newest of them. Not there when there was none |
 | `followed` | How many times a security was followed to another code |
 | `flags_raised` | How many flags this run raised |
-| `flags_open` | How many flags are open after it, older ones included |
+| `flags_open` | How many flags are open after it, older ones included, on any security |
+| `flags_open_on_members` | How many of those are on a security that is in a universe today, in New York. The alert reads this one |
 | `seconds`, `result`, `error` | As for capture. `error` names the mappings that could not be observed, and why |
 
 They are counts only: **no FIGI and no CIK is ever sent.** `poros identity flags` says which security it is.
+
+### By admit
+
+`poros identity admit --all` ([identity](identity.md#the-daily-admission)) sends one record for each run, `admit run`. A run with named codes or with `--look` sends none:
+
+| Field | Holds |
+| --- | --- |
+| `job` | What was given as `--job`, or `by hand` |
+| `admitted` | How many securities got an ID |
+| `already_there` | How many codes a security had already, with that FIGI |
+| `refused` | How many codes failed each check, as in `{"another_type": 2, "no_figi": 1}`. They don't make the run fail |
+| `seconds`, `result`, `error` | As for capture. `error` says why nobody could be admitted, or that there were more than `--at-most`. The three counts are not there then |
+
+The reasons are `another_type`, `another_exchange`, `not_in_mapping`, `no_figi`, `two_figis`, `figi_on_two_codes`, `figi_of_another_security` and `code_of_another_security`. **No code, FIGI or CIK is sent.**
 
 ### By copy
 
@@ -116,7 +131,7 @@ Logfire's SDK adds the environment, the version of Poros (but not for a build, w
 - **No exception is attached to a record.** That is why the records are logs and not Logfire's spans, which attach an exception with its traceback and its causes.
 - **Logfire's scrubbing is not relied on.** It stays on, except that it would blank out every value named `session`.
 
-`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, `core/tests/test_identity_command.py` checks that observe sends no FIGI and no CIK, `core/tests/test_universe_copy.py` checks both for copy, and `core/tests/test_dbt.py` checks the build.
+`core/tests/test_capture_records.py` checks this for capture over every byte that would have been sent, `core/tests/test_load_records.py` for load, `core/tests/test_identity_command.py` checks that observe and admit send no FIGI and no CIK, `core/tests/test_universe_copy.py` checks both for copy, and `core/tests/test_dbt.py` checks the build.
 
 ## The alerts
 
@@ -136,11 +151,11 @@ SELECT trace_id, start_timestamp, span_name, attributes->>'job' AS job,
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
-  AND span_name IN ('capture run', 'observe run', 'copy run', 'load run', 'build run', 'turn run')
+  AND span_name IN ('capture run', 'observe run', 'admit run', 'copy run', 'load run', 'build run', 'turn run')
   AND attributes->>'result' = 'failed'
 ```
 
-The captures of both jobs count here, the observe runs, the copies, the loads, the builds and the agent's turns. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)). **When it is a `turn run`,** the agent failed at one update, which is [not tried again](thinking.md#the-waker). **When it names `news`,** the next run asks again for the days that are missing. A day with `10000 rows or more` fails each time, and [comes back](landing.md#news) until it is older than the 10 days.
+The captures of both jobs count here, the observe runs, the admissions, the copies, the loads, the builds and the agent's turns. `span_name` says which it was, and `job` whose. **When a load names a capture,** the alert comes back every day until [somebody has looked](bronze.md#a-capture-that-cannot-be-loaded). **When it is an `observe run`,** no security was followed or flagged by the mappings that `error` names, or by any when it names none ([deploying](deploying.md#the-daily-observe)). **When it is an `admit run`,** nobody new was admitted, and `error` says why. When it is that there are too many, [somebody has to look](deploying.md#the-daily-admission). **When it is a `copy run`,** the models go on reading the last good copy ([deploying](deploying.md#the-daily-copy)). **When it is a `build run`,** `model` says which model, and `error` what failed of it. `daily` itself can have ended well. A model whose query failed has its old rows, or [some of the new ones](dbt.md#adding-a-day-without-a-rewrite), and one whose test failed has the rows that the test found. **When the message names `symbols`, `symbol-changes` or `id-mapping`,** and the retries of `daily` fail too, that day can only be had until midnight in New York ([landing](landing.md#todays-state)). **When it is a `turn run`,** the agent failed at one update, which is [not tried again](thinking.md#the-waker). **When it names `news`,** the next run asks again for the days that are missing. A day with `10000 rows or more` fails each time, and [comes back](landing.md#news) until it is older than the 10 days.
 
 ### No good daily run in 26 hours
 
@@ -158,24 +173,24 @@ FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
   AND (
-    (span_name IN ('capture run', 'observe run', 'copy run', 'load run') AND attributes->>'job' = 'daily')
+    (span_name IN ('capture run', 'observe run', 'admit run', 'copy run', 'load run') AND attributes->>'job' = 'daily')
     OR (span_name = 'build run' AND attributes->>'job' != 'by hand')
   )
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) < 4
+HAVING count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) < 5
   OR count(DISTINCT attributes->>'model') < coalesce(max((attributes->>'models')::int), 1)
 ```
 
-It gives no row when `daily` had a good capture, a good observe run, a good copy and a good load, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 4, or `good_models` less than `models`.
+It gives no row when `daily` had a good capture, a good observe run, a good admission, a good copy and a good load, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 5, or `good_models` less than `models`.
 
 - **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So the alert finds a new model whose DAG never ran, as soon as another one was built.
 - **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
 - **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
-- **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md) and [52](decisions/052-each-model-has-a-dag-of-its-own.md)). An observe run, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
-- **While no security is admitted,** the observe run, the copy and the build still send their records and end well, so this alert stays quiet.
+- **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md), [52](decisions/052-each-model-has-a-dag-of-its-own.md) and [61](decisions/061-every-plain-share-is-admitted-each-day.md)). An observe run, an admission, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
+- **Until the whole market was admitted by hand once,** there is no good admission, so this alert fires.
 - **The good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
-- **Of the first four only those of `daily` count.** A backfill that ends well says nothing about the newest sessions. Of the builds those of the models' DAGs count, whoever started them.
+- **Of the first five only those of `daily` count.** A backfill that ends well says nothing about the newest sessions. Of the builds those of the models' DAGs count, whoever started them.
 - **A model's DAG that is switched off** is found this way too, and what to do then is in [deploying](deploying.md#the-models-dags).
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.
@@ -191,19 +206,20 @@ It gives no row when `daily` had a good capture, a good observe run, a good copy
 
 ```sql
 SELECT trace_id, start_timestamp, attributes->>'job' AS job,
-  attributes->>'flags_raised' AS flags_raised, attributes->>'flags_open' AS flags_open
+  attributes->>'flags_raised' AS flags_raised,
+  attributes->>'flags_open_on_members' AS flags_open_on_members
 FROM records
 WHERE service_name = 'poros'
   AND deployment_environment = 'prod'
   AND span_name = 'observe run'
-  AND (attributes->>'flags_open')::int > 0
+  AND (attributes->>'flags_open_on_members')::int > 0
 ```
 
-It fires within the hour after a run that left a flag open, also when that run failed over another mapping. What to do then is in [identity](identity.md#when-the-alert-comes).
+It fires within the hour after a run that left a flag open on a member of a universe, also when that run failed over another mapping. A flag on any other security never fires it, and `poros identity flags` lists it. What to do then is in [identity](identity.md#when-the-alert-comes).
 
-- **It comes again with every day's run until a person closes the flag.** So a second email is not a second flag: `flags_raised` says how many are new with this run, and `flags_open` how many are open in all. A flag that has ended by itself counts until it is closed.
-- **A run that is killed after it raised a flag sends no record.** The next run that ends does, and counts the flag in `flags_open`.
-- **A run that cannot reach the database has no `flags_open`,** and does not fire this alert, but the one for a failed run.
+- **It comes again with every day's run until a person closes the flag.** So a second email is not a second flag: `flags_raised` says how many are new with this run, and `flags_open_on_members` how many are open on members. `flags_raised` counts those on other securities too. A flag that has ended by itself counts until it is closed.
+- **A run that is killed after it raised a flag sends no record.** The next run that ends does, and counts the flag.
+- **A run that cannot reach the database has no count of flags,** and does not fire this alert, but the one for a failed run.
 
 ## Creating them
 
@@ -219,7 +235,8 @@ Once, in Logfire's web app, by the project's owner. The free plan (Personal) has
 
 | The alert has the queries of | Paste in |
 | --- | --- |
-| 0.5.0, without `build run` | The first two. A model that is added later needs nothing more |
+| 0.6.0 or 0.7.0, without `admit run` | All three. The third at once, or it also fires for securities in no universe |
+| 0.5.0, without `build run` | All three. A model that is added later needs nothing more |
 | Older, without `observe run` and `copy run` | All three |
 
 Change the second one only after the first `daily` of the version that brings the tasks has ended well, and the models have been built after it: before that it would fire, because the records it asks for are not there yet.

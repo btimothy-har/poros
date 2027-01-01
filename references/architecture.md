@@ -15,7 +15,7 @@ Airflow's DAG `daily` runs one loop for each US trading session. The seats decid
 scores. Every step lands in an append-only event log.
 
 1. Capture last session's bars, splits and dividends, today's symbol list, symbol changes and ID mapping, and the news,
-   follow the admitted securities through that mapping, and load into bronze every bar, split and dividend that it lacks
+   follow the admitted securities through that mapping, admit the shares that are new, and load into bronze every bar, split and dividend that it lacks
 2. Fill the last run's approved orders at that session's open
 3. Regime decides: trade, reduce or stand down
 4. Position manager decides: hold, trail or close
@@ -82,7 +82,8 @@ layer has a database that is named for what it holds (decision [49](decisions/04
 - **History comes through the same daily requests,** one past session at a time, by a DAG of its own, `backfill`, which is
   started by hand (decision [38](decisions/038-the-history-has-its-own-job.md)).
 - **The trading calendar** comes from EODHD's exchange details.
-- **A security is admitted through checks,** and gets its ID then. Being in a universe is another matter: named universes
+- **A security is admitted through checks,** and gets its ID then. Every plain share is, by itself each day (decision
+  [61](decisions/061-every-plain-share-is-admitted-each-day.md)). Being in a universe is another matter: named universes
   have members with a first and a last day, loaded from files ([universes](universe.md), decision
   [44](decisions/044-the-universe-is-a-table-of-named-universes.md)).
 - **The register of security IDs** says which security a provider's code meant at a moment of capture, and follows a
