@@ -2,8 +2,8 @@
 # Sends a version's stack to the server and has it run there, in one login:
 #   send-version.sh <version> <image> <dbt's image, or nothing> <folder with the version's files>
 # All of the version's files go, so that no list here has to follow where they are, and beside them
-# today's switch-version.sh. Where they go, and which env file the server has, comes from the
-# environment.
+# today's switch-version.sh, and today's unit for a version that has none. Where they go, and which env
+# file the server has, comes from the environment.
 set -euo pipefail
 version=$1
 image=$2
@@ -17,6 +17,7 @@ trap 'rm -rf "$work"' EXIT
 mkdir "$work/send"
 cp -R "$files" "$work/send/version"
 cp "$(dirname "$0")/switch-version.sh" "$work/send/"
+cp -R "$(dirname "$0")/../../systemd" "$work/send/"
 tar -c -C "$work/send" -f "$work/send.tar" .
 
 # The tailnet already proves which machine answers, so a host key that is new is taken.

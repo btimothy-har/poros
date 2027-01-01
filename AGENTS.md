@@ -24,7 +24,7 @@ This file gives the direction, the map and the rules for whoever changes the rep
 
 The top level lists the parts of Poros. So far they are `core`, the Python side, `dbt`, the models in ClickHouse, `trade`, the
 engine in Rust, of which only [its joint with Django](references/joint.md) is built, `seats`, the seats' files, and the
-stack that runs them on a server, `compose.yml` with `airflow` and `clickhouse`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
+stack that runs them on a server, `compose.yml` with `airflow`, `clickhouse` and `systemd`. `core` holds one package, `poros`, with its project files and tests. The package lands the whole
 market's daily bars, splits and dividends, each day's symbol list, symbol changes, earnings calendar, economic events, exchange details and ID mapping, and the whole market's news of every calendar day. It catches up on the
 sessions that are missing, follows the admitted securities through each new ID mapping, admits every plain share that is new, and then loads bars, splits and dividends into ClickHouse, all
 once a day by Airflow. News, symbol changes, the earnings calendar and the economic events are loaded too, in a task of their own. One model keeps the news, one row for each article, for a seat to read, one says when each of our companies reports, and one what economic figures are released when. The exchange's calendar is loaded in a task of its own, and from it a model says which days are sessions and when they close. The same run copies the codes and the universes' members to ClickHouse, and ends with the load. Each of dbt's models there has a DAG of its own, which
@@ -52,6 +52,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | `seats` | The seats' files, one YAML file for each seat, which a deploy brings to the server: the Researcher and the judge. `core/tests/test_seats_folder.py` reads each | Nothing of `poros` |
 | `clickhouse` | The ClickHouse users of the engine and of the agent, who can only read | |
 | `airflow` | Airflow's DAGs: `daily`, `backfill`, `engine`, which only somebody's start runs, and in `dags/models.py` one for each dbt model. And the script that makes its database | Nothing of `poros`: the DAGs start its image and dbt's. `core/tests/test_dags.py` tests what they pass, and holds the list of models against dbt's graph |
+| `systemd` | The one unit that starts and stops the server's stack, the script that it runs, and in `tests` what proves both on a Linux machine | Nothing of `poros` |
 
 `.github` has CI and the deploy workflow, and `.github/deploy` the scripts that workflow uses.
 
@@ -98,6 +99,8 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Something else that wakes a seat:** a word in `core/poros/thinking/seats.py`, and what it means in `wakes.py` beside it, as in `references/thinking.md`.
 - **Something more that the agent may reach:** `sandbox/gate/squid.conf`, and what `sandbox/tests/reach.py` expects, as in
   `references/thinking.md`.
+- **How the server's stack starts and stops:** `systemd`, and `references/deploying.md`. A container that is started through podman's socket is named
+  `poros-<something>`, or a stop leaves it behind.
 - **A new setting:** `core/poros/project/settings.py`, and a line in `.env.example`. If the server needs it, also
   `compose.yml`, `server.env.example`, and the list in `airflow/dags/poros_operator.py` that a task's container gets.
 
