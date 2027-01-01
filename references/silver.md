@@ -1,7 +1,7 @@
 # Silver
 
 Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
-database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has four tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews) and [`trading_days`](#market_datatrading_days).
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has five tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports) and [`trading_days`](#market_datatrading_days).
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
@@ -185,6 +185,66 @@ SELECT countIf(empty(security_ids)) / count() FROM market_data.news;
 | `no_article_is_twice` | No `article_id` has two rows |
 | `no_security_id_is_zero`, `no_security_id_is_twice_in_a_row` | No ID of `security_ids` is 0, or there twice |
 | `published_at_is_there`, `first_captured_at_is_there` | Neither moment is empty. A row of bronze without a moment of publication is left out |
+
+## `market_data.earnings_reports`
+
+One row for each of our securities and each period that it reports: what a seat reads to know when a company reports, and
+who reports in some days. The seat's and the engine's users may read it. Why it is like this is in decision
+[73](decisions/073-one-model-says-when-our-companies-report.md).
+
+```sql
+-- One company's report days
+SELECT period_end, report_date, before_after_market, estimate, actual
+FROM market_data.earnings_reports WHERE security_id = 7 ORDER BY period_end;
+
+-- Who of a universe reports in a span of days. Without `has`, everybody
+SELECT report_date, before_after_market, security_id
+FROM market_data.earnings_reports
+WHERE report_date BETWEEN '2027-02-01' AND '2027-02-07' AND has(universes, 'sp-500')
+ORDER BY report_date, security_id;
+```
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `security_id` | `Int64` | [Poros's own number](identity.md) for the security |
+| `period_end` | `Date` | The end of the period that is reported |
+| `report_date` | `Date` | The day of the report, past or to come |
+| `before_after_market` | `LowCardinality(Nullable(String))` | As sent, such as `BeforeMarket`. Often null |
+| `currency` | `LowCardinality(Nullable(String))` | As sent |
+| `estimate`, `actual` | `Nullable(Decimal(38, 18))` | The provider's numbers as sent. `actual` is null until the calendar has it |
+| `universes` | `Array(String)` | The universes that the security is a member of **today**, not on the report day |
+| `first_captured_at` | `DateTime64(6, 'UTC')` | When the first capture that held the period arrived |
+| `report_day_since` | `DateTime64(6, 'UTC')` | When the first capture arrived of those that have had the present report day without a change. Later than `first_captured_at` when the day has moved |
+| `last_captured_at` | `DateTime64(6, 'UTC')` | When the newest capture that held the period arrived |
+
+### What is known now, and no more
+
+**No replay may read this table.** It says what the newest capture of each period says. A replay reads
+[`eodhd_raw.earnings_calendar`](bronze.md#eodhd_rawearnings_calendar) by capture: the rows with `arrived_at` at or
+before the moment that is replayed, and of those the newest.
+
+### Which rows are in it
+
+- **A row of bronze whose code ends in `.US` and was surely a security's when its capture arrived,**
+  [as the spine tells it](spine.md#the-query). A code that is not ours, or was in doubt, has no row here and stays in
+  bronze. A security keeps its periods when its code changes, and a code that changes hands gives each holder its own.
+- **One without a period's end or a report day is left out.** A value that [could not be typed](bronze.md#a-value-that-cannot-be-typed) counts as none.
+- **Each value is the newest capture's,** also when that one has none where an older one had it.
+- **A period twice in one capture is one row,** the one with an actual number, and then with the later report day.
+- **A period that newer captures no longer hold keeps its row.** The [capture](landing.md#the-earnings-calendar) starts 30
+  days back, so every past report drops out of it. A report day to come whose `last_captured_at` is older than the newest
+  calendar was withdrawn, or its period's end was changed, and may not be true any more.
+- **The provider does not say whether a report day is confirmed or its own guess.**
+- **Every build starts from nothing,** from every capture in bronze.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `one_row_for_each_security_and_period` | No security has two rows for a period |
+| `report_security_id_is_there` | The ID is there and is not 0 |
+| `no_report_day_is_before_1970` | There is a report day, after 1 January 1970 |
+| `report_first_captured_at_is_there`, `report_day_since_is_there`, `last_captured_at_is_there` | No moment is empty |
 
 ## `market_data.trading_days`
 

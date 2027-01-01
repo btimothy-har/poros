@@ -250,7 +250,7 @@ The answer is a JSON list with one object for each dividend whose `date` is the 
 
 ### The earnings calendar
 
-One request gives every market's rows. The provider only tells how the calendar stands now, so a report day that was moved cannot be had again as it stood. The 30 days before today bring what was reported and late corrections of it, and the 120 days after it the report days to come. Nothing loads or reads it yet.
+One request gives every market's rows. The provider only tells how the calendar stands now, so a report day that was moved cannot be had again as it stood. The 30 days before today bring what was reported and late corrections of it, and the 120 days after it the report days to come. It is [loaded into ClickHouse](bronze.md#eodhd_rawearnings_calendar), and of our companies [a model](silver.md#market_dataearnings_reports) says when each reports.
 
 The answer is one object with `type`, `description`, `from`, `to` and `earnings`, a list of rows. In a row: `code`, `report_date`, `date` (the period's end), `before_after_market`, `currency`, `actual`, `estimate`, `difference` and `percent`. [What was seen](data-quality.md#earnings-calendar) of them.
 

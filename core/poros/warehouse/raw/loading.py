@@ -74,15 +74,17 @@ class Table:
     With `paged`, a capture is many pages, whose rows are all its rows. The capture's two columns
     are then followed by `requested_at`, when its first page was asked for.
 
-    With `under`, the answer is not a list of rows but an object, and the rows are the values of the
-    object that it has under that name. An empty list there is no rows.
+    With `rows_under`, a response is an object, and its rows are the list under this name. With
+    `values_under`, its rows are the values of the object under this name. An empty list there is
+    no rows.
     """
 
     name: str
     fields: Mapping[str, Rule]
     keeps_untyped: bool = False
     paged: bool = False
-    under: str | None = None
+    rows_under: str | None = None
+    values_under: str | None = None
 
     def held(self, client: Client) -> set[tuple[date, datetime]]:
         """The session and arrival of every capture in the table, the only record of them."""
@@ -104,11 +106,11 @@ class Table:
 
     def rows_landed(self, capture: Capture) -> int:
         """How many rows a capture's file has, or raise UnloadableError."""
-        return sum(len(rows) for _, rows in _answer(capture, paged=self.paged, under=self.under))
+        return sum(len(rows) for _, rows in self._answer(capture))
 
     def read(self, capture: Capture) -> list[Row]:
         """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
-        answer = _answer(capture, paged=self.paged, under=self.under)
+        answer = self._answer(capture)
         first = (capture.session, capture.arrived_at, *self._requested(capture))
         rows = []
         for file, sent in answer:
@@ -144,6 +146,11 @@ class Table:
     def untyped_in(self, rows: list[Row]) -> int:
         """How many values of the rows that `read` returned could not be typed."""
         return sum(len(row[-1]) for row in rows) if self.keeps_untyped else 0
+
+    def _answer(self, capture: Capture) -> list[tuple[Path, list[Any]]]:
+        return _answer(
+            capture, paged=self.paged, rows_under=self.rows_under, values_under=self.values_under
+        )
 
     def _requested(self, capture: Capture) -> tuple[datetime, ...]:
         if not self.paged:
@@ -276,7 +283,9 @@ def _written(value: Any) -> str:
     return json.dumps(value)
 
 
-def _answer(capture: Capture, *, paged: bool, under: str | None) -> list[tuple[Path, list[Any]]]:
+def _answer(
+    capture: Capture, *, paged: bool, rows_under: str | None, values_under: str | None
+) -> list[tuple[Path, list[Any]]]:
     """The file and the list of each of the capture's responses, with each JSON number as a Decimal
     and each object as its pairs. One bad page of many refuses the whole capture."""
     try:
@@ -293,7 +302,7 @@ def _answer(capture: Capture, *, paged: bool, under: str | None) -> list[tuple[P
     answer = []
     for file, content in responses:
         try:
-            answer.append((file, _rows(content, under)))
+            answer.append((file, _rows(content, rows_under, values_under)))
         except UnloadableError as error:
             raise UnloadableError(str(error), file) from error
     return answer
@@ -303,7 +312,7 @@ def _unreadable(error: Exception) -> UnloadableError:
     return UnloadableError(f"its files cannot be read ({type(error).__name__}: {error})")
 
 
-def _rows(content: bytes, under: str | None) -> list[Any]:
+def _rows(content: bytes, rows_under: str | None, values_under: str | None) -> list[Any]:
     if not content:
         raise UnloadableError("the body is empty")
     try:
@@ -314,8 +323,18 @@ def _rows(content: bytes, under: str | None) -> list[Any]:
         )
     except (ValueError, RecursionError) as error:
         raise UnloadableError(f"the body is not JSON ({error})") from error
-    if under is not None:
-        return _values_under(answer, under)
+    if values_under is not None:
+        return _values_under(answer, values_under)
+    if rows_under is not None:
+        # The object is a tuple of its pairs here. The list under the name is taken, and what
+        # stands beside it says only what was asked for.
+        pairs = answer if isinstance(answer, tuple) else ()
+        found = [value for name, value in pairs if name == rows_under]
+        if len(found) != 1 or not isinstance(found[0], list):
+            raise UnloadableError(
+                f"the body is not an object with a list of rows under {rows_under}"
+            )
+        return found[0]
     if not isinstance(answer, list):
         raise UnloadableError("the body is not a list of rows")
     return answer

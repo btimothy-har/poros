@@ -404,7 +404,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
 - **Whether the fewer dividend rows of old days are a thinner market or gaps.**
 - **What an empty dividends day looks like.** [Landing](landing.md#a-dividend) assumes `[]`, as for splits.
 - **Whether the [earnings calendar](#earnings-calendar)'s window of 150 days is answered whole,** or cut at some number of rows. The provider's page says that a request costs one call unit, and that one without days covers 7.
-- **Whether the calendar agrees with SPY's prices.** [The check](silver.md#what-is-checked-3) has run on invented rows only.
+- **Whether the calendar agrees with SPY's prices.** [The check](silver.md#what-is-checked-4) has run on invented rows only.
 - **Whether one request of the exchange details may span 31 years,** as the [capture](landing.md#the-exchange-details) asks. 12 years worked. What form `EarlyClose` has, and whether past years keep their early closes, were not looked at.
 - **How soon after the close a session's file is complete.**
 - **Whether the data agrees with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). No price, split or dividend has.

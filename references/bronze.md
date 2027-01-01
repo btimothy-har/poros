@@ -1,11 +1,11 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news, and the exchange's holidays and early closes. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes, the news, the earnings calendar, and the exchange's holidays and early closes. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
 ```sh
-uv run --project core --env-file .env poros load          # all seven datasets
+uv run --project core --env-file .env poros load          # all eight datasets
 uv run --project core --env-file .env poros load bars    # one of them, or several
 ```
 
@@ -56,7 +56,7 @@ None of its rows go in. The command prints its file and the reason, loads the ot
 A capture of any dataset is refused when, on any of its pages:
 
 - The files are damaged or missing, or the body does not match its manifest.
-- The body is empty, is not JSON, or is not a list. For the exchange details, it has no object under `ExchangeHolidays` or `ExchangeEarlyCloseDays`.
+- The body is empty, is not JSON, or is not a list. The earnings calendar's is an object, which has to have one list under `earnings`. For the exchange details, it has no object under `ExchangeHolidays` or `ExchangeEarlyCloseDays`.
 - A row is not an object, or has a field twice or one that is not among its dataset's.
 
 **A capture of many pages, as news are, goes in with all its pages or not at all.** The message names the page at fault, and
@@ -79,12 +79,13 @@ What has to be there:
 | Symbol lists | `Code` | `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin` |
 | Symbol changes | `old_symbol`, `new_symbol` | `company_name`, `effective`, `exchange` |
 | Holidays and early closes | `Date` | `Holiday`, `Type`, `EarlyClose` |
+| Earnings calendar | `code` | `report_date`, `date`, `before_after_market`, `currency`, `actual`, `estimate`, `difference`, `percent` |
 | News | Nothing | `date`, `title`, `content`, `link`, `symbols`, `tags`, `sentiment`. A missing list is empty |
 
 ### Is a capture in a table twice?
 
 ```sh
-uv run --project core --env-file .env poros load --check          # all seven datasets
+uv run --project core --env-file .env poros load --check          # all eight datasets
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
@@ -113,7 +114,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `eodhd_raw`, one for each dataset but for `exchange-details`, which has two. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset but for `exchange-details`, which has two. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, `earnings-calendar` in `earnings_calendar`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -196,7 +197,25 @@ Each capture has the changes of the 30 days before it, so one change is there on
 | `symbols`, `tags` | `Array(String)` | As sent |
 | `sentiment` | `Map(LowCardinality(String), Decimal(38, 18))` | The provider's numbers under its own names, such as `polarity`. A null one is left out, and a key that is not there reads as 0, so ask `mapContains` first |
 
-On the server the news and the symbol changes have [a task of their own](deploying.md#the-daily-news).
+### `eodhd_raw.earnings_calendar`
+
+**Every row of every capture,** for every market. A capture has the report days from 30 days before its own day to 120
+after it, so one period is there once for each capture that holds it, as the provider had it then. **A replay reads this
+table by `arrived_at`.** A reader who wants our companies as known now takes
+[`market_data.earnings_reports`](silver.md#market_dataearnings_reports).
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `code` | `String` | The provider's code, with its market's ending, such as `.US` |
+| `report_date` | `Nullable(Date)` | The day of the report, past or to come |
+| `date` | `Nullable(Date)` | The end of the period that is reported |
+| `before_after_market` | `LowCardinality(Nullable(String))` | As sent, often null |
+| `currency` | `LowCardinality(Nullable(String))` | As sent |
+| `actual`, `estimate`, `difference`, `percent` | `Nullable(Decimal(38, 18))` | The number exactly as in the file. A `difference` of 0 can also mean that there is [no estimate](data-quality.md#a-row-often-has-no-estimate-and-no-time-of-day) |
+
+The answer's `type`, `description`, `from` and `to` say what was asked for, and stay in landing.
+
+On the server the news, the symbol changes and the earnings calendar have [a task of their own](deploying.md#the-daily-news).
 
 ### `eodhd_raw.exchange_holidays` and `eodhd_raw.exchange_early_closes`
 
@@ -232,4 +251,4 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 
 ## The code
 
-`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py`, `symbols.py`, `symbol_changes.py` and `news.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.
+`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py`, `symbols.py`, `symbol_changes.py`, `news.py` and `earnings_calendar.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.

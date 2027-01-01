@@ -8,12 +8,12 @@ from poros.warehouse.raw.loading import Table, day, optional_text
 
 _FIELDS = {"Date": day, "Holiday": optional_text, "Type": optional_text}
 
-HOLIDAYS = Table("exchange_holidays", _FIELDS, keeps_untyped=True, under="ExchangeHolidays")
+HOLIDAYS = Table("exchange_holidays", _FIELDS, keeps_untyped=True, values_under="ExchangeHolidays")
 
 # The time is a text here, and the model reads it.
 EARLY_CLOSES = Table(
     "exchange_early_closes",
     {**_FIELDS, "EarlyClose": optional_text},
     keeps_untyped=True,
-    under="ExchangeEarlyCloseDays",
+    values_under="ExchangeEarlyCloseDays",
 )

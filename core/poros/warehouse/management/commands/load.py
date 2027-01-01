@@ -18,6 +18,7 @@ from poros.warehouse.management.records import clickhouse_failed, configure_logf
 from poros.warehouse.raw import (
     bars,
     dividends,
+    earnings_calendar,
     exchange_details,
     news,
     splits,
@@ -35,6 +36,7 @@ _TABLES = {
     "symbols": (symbols.TABLE,),
     "symbol-changes": (symbol_changes.TABLE,),
     "news": (news.TABLE,),
+    "earnings-calendar": (earnings_calendar.TABLE,),
     "exchange-details": (exchange_details.HOLIDAYS, exchange_details.EARLY_CLOSES),
 }
 _NAMED = 10  # captures that an error names. Each one's reason is printed when it is met.
