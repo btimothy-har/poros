@@ -63,7 +63,7 @@ def _mapping(content: bytes) -> dict[str, Any]:
         mark = getattr(error, "problem_mark", None)
         where = f", at line {mark.line + 1}" if mark else ""
         raise DefinitionError(f"the file is not YAML{where}") from None
-    except (ValueError, RecursionError):
+    except Exception:  # A value that does not fit its tag makes PyYAML raise whatever it met.
         raise DefinitionError("the file is not YAML that can be read") from None
     if not isinstance(node, yaml.MappingNode) or not isinstance(values, dict):
         raise DefinitionError("the file is not a list of keys with their values")

@@ -293,6 +293,11 @@ GOOD = yaml.safe_dump(STEADY)
             "model is not a text, or is empty",
             id="a zero byte",
         ),
+        pytest.param(
+            GOOD.replace("resume: true", "resume: !!bool maybe"),
+            "the file is not YAML that can be read",
+            id="a value that does not fit its tag",
+        ),
     ],
 )
 def test_a_seat_whose_file_cannot_be_used_waits_while_the_other_goes_on_until_it_is_repaired(

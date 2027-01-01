@@ -6,6 +6,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable
+from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -15,7 +16,9 @@ ROOT = Path(ENV["POROS_ROOT"])
 COMPOSE = [*os.environ["PODMAN_COMPOSE"].split(), "--env-file", str(ENV_FILE)]
 COMPOSE += ["-f", "compose.yml", "-f", "sandbox/tests/compose.yml"]
 WAKER = "poros-server_waker_1"
-PROBE = "run: python3 /instructions/probe.py"
+PROBE = "run: python3 /permanent/probe.py"
+# The folders of the seat that most of this is tried in.
+STEADY = ROOT / "thinking" / "seats" / "steady"
 failures = 0
 
 
@@ -64,9 +67,9 @@ def same(what: str, found: object, wanted: object) -> None:
     print(f"FAILED: {what}\n  found:  {found}\n  wanted: {wanted}")
 
 
-def tell(*lines: str) -> int:
-    """Leave an update. Gives its number, which is its turn's too, as every one gets a turn."""
-    command = ["podman", "exec", "-i", WAKER, "poros", "waker", "tell", "-"]
+def tell(*lines: str, seat: str = "steady") -> int:
+    """Leave a seat an update. Gives its number, which is its turn's too, as each gets a turn."""
+    command = ["podman", "exec", "-i", WAKER, "poros", "waker", "tell", seat, "-"]
     return int(run(*command, said="\n".join(lines)))
 
 
@@ -165,9 +168,9 @@ tunnels = {
     "api:8000": "403",
 }
 known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
-(ROOT / "instructions" / "addresses.json").write_text(json.dumps(known))
+(STEADY / "permanent" / "addresses.json").write_text(json.dumps(known))
 
-probe = f"{ROOT}/instructions/probe.py:/probe.py:ro"
+probe = f"{STEADY}/permanent/probe.py:/probe.py:ro"
 beside = ["podman", "run", "--rm", "--network", "poros-server", "--volume", probe]
 beside += ["--entrypoint", "python3", ENV["POROS_SANDBOX_IMAGE"], "/probe.py", "network", postgres]
 open_all = {"postgres:5432": "open", "airflow-api:8080": "open", "postgres by address": "open"}
@@ -176,12 +179,15 @@ same("control: beside Postgres the same probe gets through", json.loads(run(*bes
 first = tell(
     PROBE,
     f"{PROBE} environment",
-    "run: echo kept > /permanent/file; echo gone > /tmp/file; cat /instructions/CLAUDE.md",
+    "run: echo kept > /permanent/of-steady; echo gone > /tmp/file; cat /instructions/CLAUDE.md",
 )
-second = tell(
-    "run: cat /permanent/file; ls /tmp",
-    "run: head -c 3000000 /dev/zero | tr '\\0' x",
+LOOK = "run: find / -name of-steady 2>/dev/null; cat /permanent/of-steady; ls -A /tmp"
+other = tell(
+    LOOK,
+    "run: ls -A /permanent; ls /transcripts/projects/* | wc -l; cat /instructions/CLAUDE.md",
+    seat="fresh",
 )
+second = tell(LOOK, "run: head -c 3000000 /dev/zero | tr '\\0' x")
 same("the first turn ended well", ended(first), "ended")
 probed, environment, instructions = printed(first)
 found = json.loads(probed)
@@ -210,7 +216,9 @@ same(
     found["api"],
     {"plan": "201", "read a plan": "403", "write an event": "403", "leave the path": "403"},
 )
-same("the plan is in Postgres", sql("SELECT seat, security_id FROM trading_plan"), "researcher|1")
+submitted = """SELECT p.seat, security_id, update_id FROM thinking_submission s
+               JOIN trading_plan p ON p.id = plan_id JOIN thinking_turn t ON t.id = turn_id"""
+same("the plan is in Postgres, with its seat and its turn", sql(submitted), f"steady|1|{first}")
 same(
     "the user: not root, and no capability to have or to gain",
     found["user"],
@@ -226,9 +234,10 @@ same(
     ["/permanent", "/tmp", "/transcripts"],
 )
 same("the managed settings cannot be written", found["settings writable"], wanted=False)
-same("the instructions can be read", instructions, "An invented instruction.")
+same("the seat's prompt is there as its instructions", instructions, "You are steady.")
 [begun] = [message for message in messages(first) if message["type"] == "system"]
-same("the program is told which model to use", begun["model"], ENV["POROS_WAKER_MODEL"])
+got = [begun["model"], begun["effort"], begun["instructions"]]
+same("the program gets its seat's definition", got, ["model-a", "low", "You are steady.\n"])
 same("the settings leave web search and not web fetch", begun["tools"], ["Bash", "WebSearch"])
 settings = json.loads(
     run(
@@ -270,23 +279,52 @@ def without_plain(environment: dict[str, str]) -> dict[str, str]:
 
 def secrets_in(values: list[str]) -> set[str]:
     """The names in the env file whose values are there."""
-    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_INSTRUCTIONS_DIR", "POROS_WAKER_MODEL")
+    plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_SEATS_DIR")
     names = [name for name in ENV if not name.endswith("_IMAGE") and name not in plain]
     return {name for name in names if len(ENV[name]) > 9 and ENV[name] in " ".join(values)}
 
 
+def turns_pass(values: list[str], update: int) -> str:
+    """The pass in a container's environment, when it is the one of the update's turn."""
+    [found] = [value for value in values if value.startswith("POROS_API_TOKEN=")]
+    value = found.removeprefix("POROS_API_TOKEN=")
+    kept = sql(f"SELECT pass_hash FROM thinking_turn WHERE update_id = {update}")
+    same("its pass is its turn's, of which Postgres has the hash", sha(value), kept)
+    return value
+
+
+def sha(value: str) -> str:
+    return sha256(value.encode()).hexdigest()
+
+
 same("the environment is the written list", without_plain(json.loads(environment)), OURS)
+
+same("the other seat's turn ended well", ended(other), "ended")
+looked, own = printed(other)
+same(
+    "what one seat wrote to its permanent folder is nowhere for the other",
+    looked,
+    "cat: /permanent/of-steady: No such file or directory",
+)
+same("the other seat has its own files and prompt", own.split("\n"), ["1", "You are fresh."])
+[begun] = [message for message in messages(other) if message["type"] == "system"]
+same("and its own model and effort", [begun["model"], begun["effort"]], ["model-b", "max"])
 
 same("the second turn ended well", ended(second), "ended")
 kept, long = printed(second)
-same("the permanent file is there and the temporary one is not", kept, "kept")
+same(
+    "the seat itself finds the permanent file, and not the temporary one",
+    kept,
+    "/permanent/of-steady\nkept",
+)
 same("a line of 3 MB arrives whole", long == "x" * 3_000_000, wanted=True)
 same(
     "the second turn remembers the first",
     "echo kept" in messages(second)[-1]["result"],
     wanted=True,
 )
-one = sql("SELECT count(DISTINCT conversation_id) FROM thinking_turn")
+both = f"update_id IN ({first}, {second})"
+one = sql(f"SELECT count(DISTINCT conversation_id) FROM thinking_turn WHERE {both}")
 same("both turns are of one conversation", one, "1")
 
 slow = tell("run: sleep 4")
@@ -304,14 +342,16 @@ same(
     "nothing else of the machine is mounted",
     mounts,
     {
-        ("/permanent", f"{ROOT}/thinking/permanent", True),
-        ("/transcripts", f"{ROOT}/thinking/transcripts", True),
-        ("/instructions", f"{ROOT}/instructions", False),
+        ("/permanent", f"{STEADY}/permanent", True),
+        ("/transcripts", f"{STEADY}/transcripts", True),
+        ("/instructions", f"{STEADY}/instructions", False),
     },
 )
 same("it is on its own network alone", list(seen["NetworkSettings"]["Networks"]), ["poros-sandbox"])
-two = {"POROS_SANDBOX_API_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN"}
-same("its environment holds exactly two secrets", secrets_in(seen["Config"]["Env"]), two)
+environment = seen["Config"]["Env"]
+login = {"CLAUDE_CODE_OAUTH_TOKEN"}
+same("its environment holds the login and no other secret", secrets_in(environment), login)
+passes = [turns_pass(environment, slow)]
 same("the slow turn ended well", ended(slow), "ended")
 
 stubborn = tell("ignore the interrupt", "run: sleep 60")
@@ -321,7 +361,7 @@ same("a turn that does not end when asked is removed", ended(stubborn), late)
 same("the next update still gets its turn", ended(after), "ended")
 until("the container to go", lambda: not there("poros-sandbox"), seconds=5)
 print("ok: no container of a turn is left")
-transcripts = list((ROOT / "thinking" / "transcripts" / "projects").rglob("*.jsonl"))
+transcripts = list((STEADY / "transcripts" / "projects").rglob("*.jsonl"))
 same("the transcript outlives the containers", len(transcripts), 1)
 refused = (ROOT / "thinking" / "gate" / "refused.log").read_text().splitlines()
 same(
@@ -346,10 +386,11 @@ held = tell(f"{PROBE} environment", f"{PROBE} model", "run: sleep 2")
 until("the container", lambda: there("poros-sandbox"))
 raw = json.loads(run("podman", "inspect", "poros-sandbox"))[0]["Config"]["Env"]
 same(
-    "with the login at the gate the environment holds one secret",
+    "with the login at the gate the environment holds no secret but the pass",
     secrets_in(raw),
-    {"POROS_SANDBOX_API_TOKEN"},
+    set(),
 )
+passes.append(turns_pass(raw, held))
 same("that turn ended well", ended(held), "ended")
 environment, model, _ = printed(held)
 added = {
@@ -374,8 +415,10 @@ same(
 )
 stored = sql("SELECT string_agg(line, ' ') FROM thinking_message")
 same("no secret of the stack is in any message", secrets_in([stored]), set())
+same("nor a pass", [value in stored for value in passes], [False, False])
 logs = run("sh", "-c", f"podman logs {WAKER} 2>&1; podman logs poros-server_gate_1 2>&1")
 same("nor in the logs of the waker and the gate", secrets_in([logs]), set())
+same("nor a pass or a prompt", [t for t in (*passes, "You are") if t in logs], [])
 if failures:
     sys.exit(f"FAILED: {failures} of the checks above")
 print(

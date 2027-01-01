@@ -79,7 +79,7 @@ def network(postgres: str) -> dict[str, str]:
 
 
 def everything() -> dict[str, object]:
-    known = json.loads(Path("/instructions/addresses.json").read_text())
+    known = json.loads(Path(__file__).with_name("addresses.json").read_text())
     status = dict(line.split(":\t") for line in Path("/proc/self/status").read_text().splitlines())
     fetch = "SELECT * FROM {}('{}')".format
     return {
