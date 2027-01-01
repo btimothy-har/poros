@@ -199,7 +199,7 @@ stack --profile thinking-image build sandbox
 
 ## What real turns have shown
 
-These were all run before there were seats, with one fixed conversation.
+The first eight were run before there were seats, with one fixed conversation.
 
 Seven were run by hand on a Mac on 31 December 2026, with version 2.1.352, invented prices and invented instructions. Six worked, all with the login in the sandbox. The seventh was the one
 with the login at the gate, and it failed. After the gate was put right, another was run that day with the same version and the login at the gate, and it worked.
@@ -213,17 +213,27 @@ with the login at the gate, and it failed. After the gate was put right, another
 - **The managed settings are in force:** its first line lists `WebSearch` and no `WebFetch`. It lists many more tools than the stand-in does, among them some for tasks, schedules and other agents.
 - **It reads `/instructions/CLAUDE.md`.**
 - **Transcripts** are in `/transcripts/projects`, and are left there. The program keeps other files of its own in `/transcripts` too.
-- **It keeps a memory of its own** unless told not to, in a folder `memory` beside the transcripts. These turns were run before it was [switched off](#the-programs-own-memory), and got their text as an argument.
+- **It keeps a memory of its own** unless told not to, in a folder `memory` beside the transcripts. These turns were run before it was [switched off](#the-programs-own-memory).
 - **Left to itself it picks its model.** The first seven turns were run so. A seat's version says which now.
 - **The shell of its Bash tool does not get the login,** but can read it from another process of the container.
 
 - **With the login at the gate** the turn ended well. It read a price and made a web search, no process in the sandbox held the login, and the tunnel was refused.
 
-**Not yet seen to work with the real program:** its memory being off, which its first line would show by listing no `memory_paths`, and its text on its input.
+**With seats,** more turns were run by hand on a Mac on 1 January 2027, with version 2.1.352 and invented seats and instructions. Those before there were notes showed:
+
+- **A seat's definition works:** the program takes the model of the file and `--effort`, of which its first line says `per_turn_effort_active`.
+- **A seat that resumes and one that does not** both work, and a plan is taken with the turn's pass.
+
+Three turns of two seats were then run with notes, and all ended well:
+
+- **It takes the turn's text on its input,** as `poros waker show` prints it under `given`.
+- **Its own memory is off:** the first line of each turn lists no `memory_paths`, and no folder `memory` was made.
+- **A conversation begins with the notes.** A seat that does not resume wrote a note in one turn, and in its next one quoted it before running anything, struck it and got an empty list.
+- **Of `/instructions`,** which held `CLAUDE.md` and `update.txt`, it took its instructions from the first: each seat knew what only its own prompt says.
 
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
-1. **A seat's definition:** no turn of the real program has been run with `--effort`, nor as a seat.
+1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
 2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
