@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/raw]
 amends: [39]
+amended_by: [64]
 ---
 
 ## 58. An odd value of a split or a dividend is left out, and its row is loaded

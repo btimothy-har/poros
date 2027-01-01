@@ -18,10 +18,11 @@ from airflow.sdk import DAG, Asset
 from poros_operator import BuildOperator
 
 # Each model's table, and the signals that its DAG listens to: every table that the model reads, but
-# for those in `reference`. They have no signal, because `daily` fills them just before the raw
-# prices. A model that reads nothing else would need one.
+# for those in `reference`. They have no signal, because `daily` fills them just before the load,
+# which gives the others. A model that reads nothing else would need one.
 MODELS = {
     "market_data.daily_prices": ["eodhd_raw.daily_prices"],
+    "market_data.securities": ["eodhd_raw.symbols"],
 }
 
 # For one try, a model and its checks together. The first model took seconds on a Mac, and nothing

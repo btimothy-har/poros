@@ -166,7 +166,11 @@ The captures of both jobs count here, the observe runs, the admissions, the copi
 | Notify | On every check with rows |
 
 ```sql
-SELECT count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) AS good_steps,
+SELECT count(DISTINCT CASE
+    WHEN span_name = 'build run' THEN NULL
+    WHEN attributes->'captures'->>'symbols' IS NOT NULL THEN 'symbol load run'
+    ELSE span_name
+  END) AS good_steps,
   count(DISTINCT attributes->>'model') AS good_models,
   max((attributes->>'models')::int) AS models
 FROM records
@@ -178,19 +182,24 @@ WHERE service_name = 'poros'
   )
   AND attributes->>'result' = 'ok'
   AND start_timestamp > now() - interval '26 hours'
-HAVING count(DISTINCT CASE WHEN span_name != 'build run' THEN span_name END) < 5
+HAVING count(DISTINCT CASE
+    WHEN span_name = 'build run' THEN NULL
+    WHEN attributes->'captures'->>'symbols' IS NOT NULL THEN 'symbol load run'
+    ELSE span_name
+  END) < 6
   OR count(DISTINCT attributes->>'model') < coalesce(max((attributes->>'models')::int), 1)
 ```
 
-It gives no row when `daily` had a good capture, a good observe run, a good admission, a good copy and a good load, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 5, or `good_models` less than `models`.
+It gives no row when `daily` had a good capture, a good observe run, a good admission, a good copy, a good load of bars, splits and dividends and a good load of the symbol lists, and every model a good build. Otherwise it gives one, also when nothing arrived at all: `good_steps` is less than 6, or `good_models` less than `models`.
 
 - **It never has to be pasted again for a new model.** Each build says how many models the project has, and the query asks for that many, or for one when no good build arrived. So the alert finds a new model whose DAG never ran, as soon as another one was built.
 - **After a model was taken out,** its last good build still counts for up to 26 hours, and can hide for that long that another model has none.
 - **It does not say which model is missing.** Airflow's screen does, by the DAG's name.
+- **The two loads of `daily` send the same record.** The query tells them apart by the datasets in `captures`.
 - **It asks for each kind of record,** so that none that is good can hide another that failed (decisions [42](decisions/042-daily-loads-bronze-in-a-task-of-its-own.md), [45](decisions/045-daily-follows-the-admitted-securities.md), [47](decisions/047-the-spine-is-copied-into-clickhouse.md), [52](decisions/052-each-model-has-a-dag-of-its-own.md) and [62](decisions/062-every-plain-share-is-admitted-each-day.md)). An observe run, an admission, a copy or a build that was killed or stopped at its limit sends no record, so only this alert tells of it.
 - **Until the whole market was admitted by hand once,** there is no good admission, so this alert fires.
 - **The good ones need not be of one run.** When the capture fails one day and the load the next, this alert can come about two hours later than it would for a single record. The alert for a failed run fires for both.
-- **Of the first five only those of `daily` count.** A backfill that ends well says nothing about the newest sessions. Of the builds those of the models' DAGs count, whoever started them.
+- **Of the first six only those of `daily` count.** A backfill that ends well says nothing about the newest sessions. Of the builds those of the models' DAGs count, whoever started them.
 - **A model's DAG that is switched off** is found this way too, and what to do then is in [deploying](deploying.md#the-models-dags).
 - **The query counts the 26 hours itself,** and the window only has to be longer.
 - **It is checked every 12 hours** because Logfire allows a window of [at most four times the interval](https://pydantic.dev/docs/logfire/observe/alerts/#plan-limits), so 26 hours need a check every 6.5 hours or less often. The email can therefore come up to 12 hours after the 26 are over, and comes again at each check until a run ends well.

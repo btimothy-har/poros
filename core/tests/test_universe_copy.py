@@ -37,7 +37,7 @@ MEMBERS, SECTORS = (
     query.replace("eodhd_raw.", f"{EODHD_RAW}.").replace("reference.", f"{REFERENCE}.")
     for query in re.findall(r"```sql\n(.+?)```", SPINE.read_text(), re.DOTALL)
 )
-TABLES = ("security_codes", "universe_members", "security_sectors")
+TABLES = ("securities", "security_codes", "universe_members", "security_sectors")
 PASSWORD = "invented-password-0123"
 LONG_AGO = date(2015, 6, 1)
 
@@ -238,7 +238,8 @@ def test_the_sector_is_that_of_the_day_and_empty_before_the_first(clickhouse: Cl
 
 def test_with_nothing_admitted_the_tables_are_there_and_empty(clickhouse: Client) -> None:
     assert copy() == (
-        "security_codes: 0 rows\nuniverse_members: 0 rows\nsecurity_sectors: 0 rows\n"
+        "securities: 0 rows\nsecurity_codes: 0 rows\n"
+        "universe_members: 0 rows\nsecurity_sectors: 0 rows\n"
     )
     assert everything(clickhouse) == dict.fromkeys(TABLES, [])
 
@@ -247,7 +248,7 @@ def test_a_copy_with_nothing_new_leaves_the_same_and_nothing_beside(clickhouse: 
     three_securities()
     copy()
     before = everything(clickhouse)
-    assert [len(rows) for rows in before.values()] == [3, 3, 2]
+    assert [len(rows) for rows in before.values()] == [3, 3, 3, 2]
     copy()
     assert everything(clickhouse) == before
     tables = {row[0] for row in clickhouse.query(f"SHOW TABLES FROM {REFERENCE}").result_rows}
@@ -274,7 +275,7 @@ def test_a_copy_that_is_stopped_leaves_the_tables_as_they_were_and_the_next_goes
     insert = HttpClient.insert
 
     def stopped(client: HttpClient, name: str, *arguments: Any, **options: Any) -> Any:
-        if "security_sectors_new" in name:  # The last of the three.
+        if "security_sectors_new" in name:  # The last of the four.
             raise KeyboardInterrupt
         return insert(client, name, *arguments, **options)
 
@@ -284,7 +285,7 @@ def test_a_copy_that_is_stopped_leaves_the_tables_as_they_were_and_the_next_goes
             copy()
     assert everything(clickhouse) == before
     copy()
-    assert [len(rows) for rows in everything(clickhouse).values()] == [4, 4, 2]
+    assert [len(rows) for rows in everything(clickhouse).values()] == [3, 4, 4, 2]
 
 
 def test_a_second_copy_at_the_same_time_is_refused(clickhouse: Client) -> None:
@@ -314,7 +315,12 @@ def test_the_record_has_the_rows_of_each_table_and_no_figi_or_cik_leaves_postgre
         "name": "copy run",
         "job": "daily",
         "result": "ok",
-        "rows": {"security_codes": 3, "universe_members": 3, "security_sectors": 2},
+        "rows": {
+            "securities": 3,
+            "security_codes": 3,
+            "universe_members": 3,
+            "security_sectors": 2,
+        },
     }
     left = f"{everything(clickhouse)}{b''.join(sent.bodies())!r}"
     assert "FIGI" not in left

@@ -169,7 +169,7 @@ triggerer.
 
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
+then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), then a task `load` and last a task `load_symbols`, [the same](#the-daily-load). **It ends there.** Each model
 has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
 the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
 `backfill` and `engine` never start by themselves. This table is of the first two:
@@ -183,7 +183,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
-| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load`, then `poros-load-symbols` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **These two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -286,16 +286,22 @@ which security a bronze row belongs to and who is in which universe. Why it is w
 
 ### The daily load
 
-The task `load` runs `poros load` ([bronze](bronze.md#loading)), which loads every landed capture of bars, splits and
-dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed.
+The task `load` runs `poros load bars splits dividends` ([bronze](bronze.md#loading)), which loads every landed capture of
+those that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed. The task
+`load_symbols` then runs `poros load symbols` in the same way. It is apart, so that a symbol list that the loader refuses
+holds back no price.
 
-- **It runs when `capture`, `observe`, `admit` and `copy` have ended with all their tries, well or not.** It never touches what the capture
-  landed.
-- **The run ends as failed when any of the five failed.** A sixth task, `all_ended_well`, sees to that. It does nothing,
+- **`load` runs when `capture`, `observe`, `admit` and `copy` have ended with all their tries, well or not,** and `load_symbols`
+  when `load` has. Neither touches what the capture landed.
+- **The run ends as failed when any of the six failed.** A seventh task, `all_ended_well`, sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
-- **When it ended well it gives the signal `eodhd_raw.daily_prices`,** also when there was nothing new to load, and the models
-  that read the raw prices [are built](#the-models-dags). After a load that failed, none is.
+- **Each load that ended well gives a signal,** also when there was nothing new to load: `load` gives `eodhd_raw.daily_prices` and
+  `load_symbols` gives `eodhd_raw.symbols`, and the models that listen [are built](#the-models-dags). After a load that failed, its
+  models are not.
+- **On a day on which a symbol list is refused,** `load_symbols` and `all_ended_well` are red, `market_data.daily_prices` is
+  built as on any day, and `market_data.securities` is not built and keeps its last rows. It stays so until the loader can
+  read the list ([bronze](bronze.md#a-capture-that-cannot-be-loaded)).
 - **A failed or stopped load is tried again alone,** and goes on from what is loaded.
 - **There is no time limit.** One could only cut off a healthy first load. A ClickHouse that stops answering ends the load
   after 5 minutes, and the alert for [no good daily run](observability.md#no-good-daily-run-in-26-hours) covers a run that
@@ -305,7 +311,7 @@ dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks 
 
 ### The models' DAGs
 
-Each dbt model has a DAG of its own, named for its table. So far there is one, `market_data.daily_prices`. They all come from
+Each dbt model has a DAG of its own, named for its table. So far there are two, `market_data.daily_prices` and `market_data.securities`. They all come from
 the list in [`airflow/dags/models.py`](../airflow/dags/models.py). Why it is like this: decision
 [52](decisions/052-each-model-has-a-dag-of-its-own.md).
 
@@ -314,7 +320,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 [reports the run](observability.md#by-build).
 
 - **It starts by itself when what the model reads was updated.** Whoever updates a table gives a signal with the table's name,
-  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily`'s load gives `eodhd_raw.daily_prices`, and a model's DAG
+  which is an asset of Airflow's, and Airflow shows them under **Assets**. `daily`'s loads give `eodhd_raw.daily_prices` and `eodhd_raw.symbols`, and a model's DAG
   gives one for its own table, such as `market_data.daily_prices`, so that another DAG can listen to it. A signal is only given
   when the task ended well. A `poros load` or a `dbt build` that somebody runs by hand gives none.
 - **To start one by hand,** open it on Airflow's screen and choose **Trigger**, or on the server as the app's account:
@@ -329,7 +335,7 @@ A DAG has one task, `build`. It builds that one model and runs [its checks](dbt.
 - **A signal that comes during a run waits,** and starts a run of its own afterwards. One that nobody has taken yet when a deploy stops
   the scheduler is kept, and starts a run once it is back.
 - **The tables in `reference` give no signal,** because `copy` fills them just before the load. When only the copy failed, the model is
-  built from the last good one. When the load failed, no model is built that day, even if the copy brought something new.
+  built from the last good one. When a load failed, the models that listen to it are not built that day, even if the copy brought something new.
 - **A failed model or a failed check fails this run and not `daily`'s.** dbt checks after it has written, so a model whose check failed
   [holds the rows](dbt.md#what-is-odd-about-the-new-engine) that the check found.
 - **While no security is admitted,** it ends well and the model is empty.

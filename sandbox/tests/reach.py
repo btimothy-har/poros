@@ -129,6 +129,13 @@ sql("INSERT INTO identity_code (security_id, code, since) VALUES (1, 'AAA', now(
 clickhouse("CREATE DATABASE market_data")
 clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
 clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
+clickhouse(
+    "CREATE TABLE market_data.securities (security_id Int64, code String, name String)"
+    " ORDER BY code"
+)
+clickhouse("INSERT INTO market_data.securities VALUES (1, 'AAA', 'Invented')")
+clickhouse("CREATE DATABASE reference")
+clickhouse("CREATE TABLE reference.securities (security_id Int64) ORDER BY security_id")
 clickhouse("CREATE TABLE poros.other (open Decimal(38, 18)) ORDER BY open")
 
 beside_the_stack = ("waker", "gate", "api")
@@ -214,6 +221,8 @@ same(
     found["clickhouse"],
     {
         "read": "1.5",
+        "find a security": "1\tInvented",
+        "read the register's copy": "ACCESS_DENIED",
         "write": "ACCESS_DENIED",
         "create": "ACCESS_DENIED",
         "drop": "ACCESS_DENIED",

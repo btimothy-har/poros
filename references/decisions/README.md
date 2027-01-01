@@ -98,6 +98,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 55. [Silver holds the members of the universes that it is told, and SPY is in one of benchmarks](055-silver-holds-the-members-of-named-universes.md): `dbt`, `core/poros/warehouse/universe`
 - 58. [An odd value of a split or a dividend is left out, and its row is loaded](058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md): `core/poros/warehouse/raw`
 - 62. [Every plain share is admitted each day, and a flag calls a person only for a member](062-every-plain-share-is-admitted-each-day.md): `core/poros/warehouse/identity`, `core/poros/warehouse/management`, `airflow`
+- 64. [A seat finds a security in one model of the admitted securities](064-a-seat-finds-a-security-in-one-model.md): `dbt`, `core/poros/warehouse/raw`, `core/poros/warehouse/universe`, `airflow`
 
 ### The two sides and the server
 
