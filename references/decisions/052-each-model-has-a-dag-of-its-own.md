@@ -21,7 +21,7 @@ built again without the run around it, and `daily` had to know of dbt.
 - **The tables in `reference` have no signal.** `copy` fills them just before the load. With one, a model would be built twice a
   day, or on a day when only the copy failed not at all.
 - **Each build says how many models there are,** so the alert for a day without a good run asks for all of them and is not pasted
-  again for a new one.
+  again for a new one. One model has been left out of the count since: [`price_gaps`](../observability.md#no-good-daily-run-in-26-hours).
 - **What this changes in decision [47](047-the-spine-is-copied-into-clickhouse.md):** the four tasks of `daily` are again all that
   `all_ended_well` needs, and the alert asks for the models' builds beside them.
 - **What this changes in decision [50](050-the-build-reports-from-inside-dbts-image.md):** there is no fifth task. The script

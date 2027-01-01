@@ -180,8 +180,8 @@ def daily(
     built: bool = True,
 ) -> None:
     """Run the seven commands of `daily`, and the builds as the models' DAGs do, of which the
-    `failing` ones cannot end well. A failing "build" is that of the prices alone. Without `built`,
-    no build starts."""
+    `failing` ones cannot end well. A failing "build" is that of the prices alone, and "gaps" that
+    of the gaps. Without `built`, no build starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
@@ -218,9 +218,14 @@ def daily(
         "earnings_reports",
         "trading_days",
         "economic_releases",
+        "price_gaps",
     )
     for model in models if built else ():
-        fails = "build" in failing and model == "daily_prices"
+        fails = ("build" in failing and model == "daily_prices") or (
+            "gaps" in failing and model == "price_gaps"
+        )
+        if "build" in failing and model == "price_gaps":
+            continue  # Its DAG starts only once the prices are built.
         settings.CLICKHOUSE = {**clickhouse, "port": 1 if fails else clickhouse["port"]}
         assert (build(model) != 0) == fails
 
@@ -242,6 +247,7 @@ def daily(
         pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
         pytest.param(["load_calendar"], "daily", "prod", 1, [], id="only the calendar's failed"),
         pytest.param(["build"], "daily", "prod", 1, [(6, 5, 6)], id="only one build failed"),
+        pytest.param(["gaps"], "daily", "prod", 1, [], id="only the gaps' build failed"),
         pytest.param([], "backfill", "prod", 1, [(0, 6, 6)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
@@ -305,6 +311,7 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
         "earnings_reports",
         "trading_days",
         "economic_releases",
+        "price_gaps",
     ]
     for model in [*models, *built]:
         assert reported_build(monkeypatch, tmp_path, settings, model, project) == 0

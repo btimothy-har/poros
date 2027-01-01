@@ -107,7 +107,7 @@ DATASETS = {
             most_pages=2,
         ),
         # The exchange's holidays and early closes, as the calendar stands today: one request for
-        # the whole span. In 2027 it is 31 years, and 12 is the widest that was ever tried.
+        # the whole span. In 2027 it is 31 years, which came whole in one answer on 1 January 2027.
         Dataset(
             "exchange-details",
             "eodhd",

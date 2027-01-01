@@ -1,7 +1,7 @@
 # Silver
 
 Silver says what is true of a security on a day, as well as the provider told us. "Silver" is the word for this layer. Its
-database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has six tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports), [`economic_releases`](#market_dataeconomic_releases) and [`trading_days`](#market_datatrading_days).
+database in ClickHouse is `market_data`, and dbt builds it from [bronze](bronze.md) and [the reference tables](spine.md): see [dbt](dbt.md). It has seven tables: [`daily_prices`](#market_datadaily_prices), [`securities`](#market_datasecurities), [`news`](#market_datanews), [`earnings_reports`](#market_dataearnings_reports), [`economic_releases`](#market_dataeconomic_releases), [`trading_days`](#market_datatrading_days) and [`price_gaps`](#market_dataprice_gaps).
 Why it is like this is in decision [51](decisions/051-silver-is-built-whole-and-checked.md).
 
 **Read it only when its last build has passed.** The checks run when the new table is already in place, so after a build that
@@ -151,8 +151,9 @@ When it was not, nothing takes our event out yet. The command does not read such
 - **Of a day that was captured more than once, the newest capture's row.** That goes by security: when the newest capture
   lacks the member, or arrived while its code was in doubt, the row of the capture before stays.
 - **Every build starts from nothing.** When the register takes a code or a member back, its rows are gone with the next build.
-- **A missing row does not say why.** The market was closed, which [`trading_days`](#market_datatrading_days) says, the member was
-  not listed yet, its code was in doubt, or the provider had none.
+- **A day without a row is a closed day or a gap,** and [`trading_days`](#market_datatrading_days) tells which. On a session,
+  the security was not yet listed or not a member, its code was in doubt, or the provider had none.
+  [`price_gaps`](#market_dataprice_gaps) counts a member's.
 
 ### What is checked
 
@@ -495,7 +496,7 @@ Both step over a null `is_session` without a word. A null fails the build, so re
 - **A year is known when the capture lists an early close in it.** On 1 January 2027 those were 2026 to 2028. Every year
   before, and every year after, has `close_known` false.
 - **An early close is read as a time from 10:00 to 15:59,** as `13:00` or `13:00:00`. Anything else leaves `closes_at` null
-  and fails the build: its form on real answers was not looked at.
+  and fails the build. The real ones seen are [hours and minutes](data-quality.md#the-whole-span-comes-in-one-answer).
 - **A year that the provider stops listing becomes unknown again,** since only the newest capture is read. The earlier
   captures stay in bronze.
 
@@ -528,3 +529,44 @@ benchmarks is loaded. **Each day that disagrees is printed** in the build's outp
 - **A failed check does not take the table back:** as for every model, [it is already in place](dbt.md#what-a-reader-sees-during-a-build).
 - **On real data it has not run yet** ([data quality](data-quality.md#not-checked-yet)).
 
+
+## `market_data.price_gaps`
+
+One row for each security of [`daily_prices`](#market_datadaily_prices) and session on which it has no row, although it should:
+a day on which it is a member of a universe, from its first row to its last, and for one that is still a member, to the
+newest day with prices. A weekend and a day that [`trading_days`](#market_datatrading_days) says is closed are no gap.
+
+| Column | Type | Is |
+| --- | --- | --- |
+| `security_id` | `Int64` | The security |
+| `date` | `Date` | The day without a row |
+| `days_ago` | `UInt32` | How many days it lies before the newest day with prices |
+| `is_session` | `Nullable(Bool)` | True for a gap. **Null when the calendar does not say** whether the day was a session: the row is kept, so that such a day is not taken for a closed one |
+
+- **A member that stopped trading** while its universe's list still has it is counted on every session from then on, until
+  [the list is corrected](universe.md).
+- **A security with no row at all** is not in it.
+
+### What is checked
+
+| Check | Says |
+| --- | --- |
+| `no_gap_is_twice` | No security and day has two rows |
+| `no_security_lacks_a_session_lately` | No row of the last 7 days. The build's output names the day and the security's ID |
+
+An older gap is only counted: nobody may be able to fill it. Its DAG starts once the prices and the calendar are built, so
+it does not run on a day on which either failed.
+
+**What a failure of `no_security_lacks_a_session_lately` does, and does not do:**
+
+- The table is built and stays readable, and nothing else waits for it. The prices' build is not failed.
+- [The alert for a failed run](observability.md#a-run-failed) fires for each build, so each day while a gap is within the 7
+  days. [The alert for no good run](observability.md#no-good-daily-run-in-26-hours) does not count this model.
+
+**What ends it:**
+
+- **For a member that stopped trading:** correcting [its universe's list](universe.md), which is a file and a deploy.
+- **For a hole in what the provider sent:** the 7 days passing, or, when the provider has the row by then, somebody fetching
+  that day again by hand: `poros capture bars --session <day>` ([deploying](deploying.md) says how a command is run on the
+  server). It is a new capture of the whole market. The next `daily` loads it, and the models are built again. Nothing does
+  this by itself.

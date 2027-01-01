@@ -91,7 +91,7 @@ prompt: |
   to compare with. `close` is as traded, so a split looks like a crash or a jump. `adjusted_close` is our own,
   adjusted for splits and dividends up to today, so compare days by it. `provider_adjusted_close` is the
   provider's, only up to when we got the row, and sometimes wrong. `volume` is adjusted for later splits. A
-  day without a row is not explained.
+  day without a row is a closed day or a gap: `market_data.trading_days` tells which.
 
   ```sh
   curl -s "$POROS_CLICKHOUSE_URL" --data-binary "SELECT date, close, adjusted_close, volume FROM market_data.daily_prices WHERE security_id = 1 ORDER BY date DESC LIMIT 20 FORMAT TSVWithNames"

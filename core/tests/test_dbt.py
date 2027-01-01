@@ -45,9 +45,14 @@ def address(store: dict[str, Any]) -> str:
     return f"{store['interface']}://{login}@{store['host']}:{store['port']}/{store['database']}"
 
 
-def dbt(command: str, folder: Path) -> subprocess.CompletedProcess[str]:
+# The invented prices of these tests have days and years without a row, which the check of new
+# gaps would fail. tests/test_price_gaps.py tests that check.
+NOT_THE_GAPS = ("--exclude", "no_security_lacks_a_session_lately")
+
+
+def dbt(command: str, folder: Path, *more: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: PLW1510
-        ["uv", "run", "--locked", "--directory", PROJECT, "dbt", command],
+        ["uv", "run", "--locked", "--directory", PROJECT, "dbt", command, *more],
         env={
             # Not the whole environment, which can hold keys that dbt has no use for.
             "PATH": os.environ["PATH"],
@@ -63,13 +68,13 @@ def dbt(command: str, folder: Path) -> subprocess.CompletedProcess[str]:
 
 
 def build(folder: Path) -> None:
-    run = dbt("build", folder)
+    run = dbt("build", folder, *NOT_THE_GAPS)
     assert run.returncode == 0, run.stdout + run.stderr
 
 
 def failed_checks(folder: Path) -> list[str]:
     """Build, which has to end with an error, and return the names of the checks that failed."""
-    run = dbt("build", folder)
+    run = dbt("build", folder, *NOT_THE_GAPS)
     assert run.returncode == 1, run.stdout + run.stderr
     return [line.split()[2] for line in run.stdout.splitlines() if "Failed test" in line]
 
@@ -1107,7 +1112,7 @@ def test_a_build_without_any_member_ends_well_and_sends_one_record(
         "environment": "dev",
         "job": "market_data.daily_prices",
         "model": "daily_prices",
-        "models": 6,
+        "models": 7,
         "good": {"model": 1, "test": 15},
         "result": "ok",
     }
