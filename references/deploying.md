@@ -649,7 +649,7 @@ If a pull stops because a registry login helper is missing, put `{}` in a file a
 
 **To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, a Poros image and
 a dbt image that podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
-of the stack that runs on the Mac. There is no systemd there, so it runs `stack.sh` itself, and nothing starts the stack again after the Mac does. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
+of the stack that runs on the Mac. There is no systemd there, so it runs `stack.sh` itself, and nothing starts the stack again after the Mac does. **Look first with `podman ps --all --filter name=^poros-`:** it takes down whatever has such a name, also another working copy's trial or its run of `sandbox/tests/reach.sh`. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
 off.
 
 **The unit itself is proven in a Linux machine** that [`machine.sh`](../systemd/tests/machine.sh) makes and removes, with systemd and a podman of its own. GitHub's runner does it when a file changes that the proof is about, and so can a Mac, in about 10 minutes. The
