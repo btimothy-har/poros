@@ -431,6 +431,18 @@ newest day with prices. A weekend and a day that [`trading_days`](#market_datatr
 | `no_gap_is_twice` | No security and day has two rows |
 | `no_security_lacks_a_session_lately` | No row of the last 7 days. The build's output names the day and the security's ID |
 
-An older gap is only counted: nobody may be able to fill it. The prices' own build is not failed by either. The check
-fails the build of `price_gaps`, which [alerts](observability.md), each time it runs while such a gap is there. Its DAG
-starts once the prices and the calendar are built, so it does not run on a day on which either failed.
+An older gap is only counted: nobody may be able to fill it. Its DAG starts once the prices and the calendar are built, so
+it does not run on a day on which either failed.
+
+**What a failure of `no_security_lacks_a_session_lately` does, and does not do:**
+
+- The table is built and stays readable, and nothing else waits for it. The prices' build is not failed.
+- [The alert for a failed run](observability.md#a-run-failed) fires for each build, so each day while a gap is within the 7
+  days. [The alert for no good run](observability.md#no-good-daily-run-in-26-hours) fires too, once the model has had no
+  good build for 26 hours.
+
+**What ends it:**
+
+- **For a member that stopped trading:** correcting [its universe's list](universe.md), which is a file and a deploy.
+- **For a hole in what the provider sent:** nothing but the 7 days passing. Fetching a day again is not built, so there is
+  no fix to look for.

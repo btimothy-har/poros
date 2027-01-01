@@ -60,6 +60,52 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 
 ## Bars
 
+### Members lack 4 sessions since 2005
+
+- **Seen:** 1 Jan 2027, on the server under release 0.8.0, after the daily run, counts only: 1,886,462 rows of `market_data.daily_prices`, 504 securities, from 2005-01-03 to 2026-12-31.
+- **Detail:** 4 gaps, all of one security: 2 in 2006, 1 in 2020 and 1 in 2023. None after a security's last row. SPY's days were taken as the sessions, by this query, whose row of year 0 is the whole history:
+
+  ```sql
+  WITH
+  sessions AS (
+      SELECT DISTINCT date AS day FROM market_data.daily_prices
+      WHERE security_id IN (SELECT security_id FROM reference.universe_members WHERE universe = 'benchmarks')
+  ),
+  members AS (
+      SELECT security_id, day_since, day_until FROM reference.universe_members
+      WHERE universe IN ('sp-500', 'benchmarks')
+  ),
+  spans AS (
+      SELECT security_id, min(date) AS first_day, max(date) AS last_row
+      FROM market_data.daily_prices GROUP BY security_id
+  ),
+  expected AS (
+      SELECT DISTINCT spans.security_id AS security_id, sessions.day AS day, sessions.day > spans.last_row AS at_the_end
+      FROM spans
+      CROSS JOIN sessions
+      JOIN members ON members.security_id = spans.security_id
+      WHERE sessions.day >= spans.first_day
+          AND members.day_since <= sessions.day AND sessions.day < members.day_until
+          AND (sessions.day <= spans.last_row OR spans.security_id IN (
+              SELECT security_id FROM members
+              WHERE day_since <= (SELECT max(day) FROM sessions) AND (SELECT max(day) FROM sessions) < day_until
+          ))
+  )
+  SELECT
+      toYear(day) AS year,
+      count() AS gaps,
+      countIf(at_the_end) AS after_the_last_row,
+      uniqExact(security_id) AS securities,
+      uniqExact(day) AS sessions_with_a_gap
+  FROM expected
+  WHERE (security_id, day) NOT IN (SELECT security_id, date FROM market_data.daily_prices)
+  GROUP BY year WITH ROLLUP
+  ORDER BY year
+  FORMAT PrettyCompactMonoBlock
+  ```
+
+- **Means:** a member's history is all but whole between its first row and its last. A gap of SPY itself cannot be seen this way. From here on [`market_data.price_gaps`](silver.md#market_dataprice_gaps) counts them by the calendar.
+
 ### A reused ticker removes the old company from old days
 
 - **Seen:** 28 Dec 2026, two sessions; 30 Dec 2026, a few names looked for in sessions from 2005 to 2022.
