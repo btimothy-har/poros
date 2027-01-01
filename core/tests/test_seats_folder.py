@@ -30,8 +30,12 @@ def test_the_harness_reads_every_file_in_the_repositorys_folder() -> None:
 
 def test_a_broken_file_is_named(tmp_path: Path) -> None:
     (tmp_path / "broken.yaml").write_text("model: [")
+    (tmp_path / "invented.yaml").write_text(
+        "model: a\neffort: low\nresume: false\nprompt: b\nwakes_on: [invented]"
+    )
     (tmp_path / "misnamed.yml").write_text("")
     assert unreadable(tmp_path) == [
         "broken.yaml: the file is not YAML, at line 1",
+        "invented.yaml: wakes_on has a word that is none of day, claim",
         "misnamed.yml: not named <seat>.yaml",
     ]

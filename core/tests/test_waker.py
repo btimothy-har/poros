@@ -145,7 +145,7 @@ def run(db: None, program: Processes, seats: Path) -> Run:  # noqa: ARG001
 
         with pytest.raises(NoUpdateError):
             caps = Caps(a_day, seconds, steps)
-            Waker(program, caps, seats, [SECRET], said.append).run(pause)
+            Waker(program, caps, seats, [SECRET], said.append, lambda: None).run(pause)
         return said
 
     return run_waker
@@ -234,6 +234,7 @@ def test_the_program_gets_the_model_the_effort_and_the_prompt_of_its_seat(
         pytest.param({"effort": "high"}, id="effort"),
         pytest.param({"resume": False}, id="resume"),
         pytest.param({"prompt": "You are another."}, id="prompt"),
+        pytest.param({"wakes_on": ["day"]}, id="wakes_on"),
     ],
 )
 def test_a_changed_value_gives_a_new_version_and_conversation_and_leaves_the_other_seat_alone(
@@ -246,8 +247,9 @@ def test_a_changed_value_gives_a_new_version_and_conversation_and_leaves_the_oth
     first, _, third, _ = Turn.objects.order_by("id")
     assert first.conversation != third.conversation
     versions = Version.objects.filter(seat="steady").order_by("number")
-    kept = list(versions.values("model", "effort", "resume", "prompt"))
-    assert kept == [STEADY, STEADY | change]
+    kept = list(versions.values("model", "effort", "resume", "prompt", "wakes_on"))
+    by_hand: dict[str, object] = {"wakes_on": []}
+    assert kept == [STEADY | by_hand, STEADY | by_hand | change]
 
 
 def test_a_changed_comment_gives_no_new_version(run: Run, seats: Path) -> None:
@@ -283,7 +285,7 @@ GOOD = yaml.safe_dump(STEADY)
         pytest.param("model: a\nresume: true\nprompt: b", "effort missing", id="a value missing"),
         pytest.param(
             "Invented words: x\n" + GOOD,
-            "line 1 has a key that is none of model, effort, resume, prompt",
+            "line 1 has a key that is none of model, effort, resume, prompt, wakes_on",
             id="an unknown key",
         ),
         pytest.param("model: x\n" + GOOD, "model is there twice", id="a key twice"),
@@ -297,6 +299,12 @@ GOOD = yaml.safe_dump(STEADY)
             "resume is neither true nor false",
             id="a resume that is a number",
         ),
+        pytest.param(
+            GOOD + "wakes_on: [day, invented]",
+            "wakes_on has a word that is none of day, claim",
+            id="an unknown wake-up",
+        ),
+        pytest.param(GOOD + "wakes_on: day", "wakes_on is not a list", id="no list of wake-ups"),
         pytest.param(
             GOOD.replace("model-a", '"\\0"'),
             "model is not a text, or is empty",
@@ -626,7 +634,7 @@ def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     call_command("waker", "versions", "steady", stdout=versions)
     listed = json.loads(versions.getvalue())
     del listed["recorded_at"]
-    assert listed == {"seat": "steady", "version": 1, **STEADY}
+    assert listed == {"seat": "steady", "version": 1, **STEADY, "wakes_on": []}
 
 
 def received(turn: Turn) -> str:

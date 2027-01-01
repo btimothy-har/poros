@@ -93,7 +93,17 @@ LOGGING = {
 }
 
 # `django.contrib.postgres` has the constraints of the register of security IDs.
-INSTALLED_APPS = ["django.contrib.postgres", "poros.warehouse", "poros.trading", "poros.thinking"]
+# `auth`, `contenttypes` and `sessions` are the pages' login (pages_settings.py). They are here so
+# that `migrate` makes their tables and `createsuperuser` works. Django's admin is not installed.
+INSTALLED_APPS = [
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.postgres",
+    "poros.warehouse",
+    "poros.trading",
+    "poros.thinking",
+]
 
 # The API that the engine calls. `api` is its container's name in compose.yml.
 ROOT_URLCONF = "poros.project.urls"

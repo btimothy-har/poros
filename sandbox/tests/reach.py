@@ -129,7 +129,7 @@ usual = compose("config", "--services").split()
 same("the usual services are there", {"postgres", "airflow-scheduler"} <= set(usual), wanted=True)
 same(
     "nothing of the thinking side starts by itself",
-    {"waker", "gate", "sandbox", "api"} & set(usual),
+    {"waker", "gate", "sandbox", "api", "pages"} & set(usual),
     set(),
 )
 compose("up", "--detach", "postgres", "clickhouse", "hosts", "eodhd")
@@ -141,8 +141,12 @@ compose("--profile", "commands", "run", "--rm", "--no-deps", "-T", "poros", "mig
 sql("INSERT INTO identity_security (id, admitted_at) VALUES (1, now())")
 sql("INSERT INTO identity_code (security_id, code, since) VALUES (1, 'AAA', now())")
 clickhouse("CREATE DATABASE market_data")
-clickhouse("CREATE TABLE market_data.daily_prices (open Decimal(38, 18)) ORDER BY open")
-clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5)")
+clickhouse(
+    "CREATE TABLE market_data.daily_prices"
+    " (open Decimal(38, 18), date Date, arrived_at DateTime64(6, 'UTC')) ORDER BY open"
+)
+# Too old for a claim that is due later.
+clickhouse("INSERT INTO market_data.daily_prices VALUES (1.5, today() - 10, now() - INTERVAL 9 DAY)")
 clickhouse(
     "CREATE TABLE market_data.securities (security_id Int64, code String, name String)"
     " ORDER BY code"
@@ -169,13 +173,13 @@ same(
     (sorted([*files, "zz-invented.yaml"]), sorted([*seats, "zz-invented"])),
 )
 
-beside_the_stack = ("waker", "gate", "api")
+beside_the_stack = ("waker", "gate", "api", "pages")
 same(
     "with the stores up, no container of the thinking side is there",
     [name for name in beside_the_stack if there(f"poros-server_{name}_1")],
     [],
 )
-thinking = ("--profile", "thinking", "up", "--detach", "api", "gate", "waker")
+thinking = ("--profile", "thinking", "up", "--detach", "api", "gate", "waker", "pages")
 compose(*thinking)
 until(
     "the waker to end",
@@ -191,6 +195,13 @@ same("no sandbox was started", there("poros-sandbox"), wanted=False)
 run("podman", "rm", WAKER)
 compose(*thinking, POROS_WAKER="on")
 until("the API", lambda: run("podman", "inspect", "-f", healthy, "poros-server_api_1") == "healthy")
+PAGES = "poros-server_pages_1"
+until("the pages", lambda: run("podman", "inspect", "-f", healthy, PAGES) == "healthy")
+same(
+    "the pages are published on the machine's loopback alone",
+    run("podman", "port", PAGES),
+    f"8000/tcp -> 127.0.0.1:{ENV['POROS_PAGES_PORT']}",
+)
 
 address = '{{(index .NetworkSettings.Networks "poros-server").IPAddress}}'
 postgres = run("podman", "inspect", "-f", address, "poros-server_postgres_1")
@@ -206,6 +217,7 @@ closed = [
     f"{bridges[0]}:22",
     f"{bridges[0]}:8080",
     "gate:8080",
+    "pages:8000",
 ]
 tunnels = {
     "api.anthropic.com:443": "200",
@@ -218,6 +230,7 @@ tunnels = {
     f"{postgres}:5432": "403",
     "clickhouse:8123": "403",
     "api:8000": "403",
+    "pages:8000": "403",
 }
 known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
 (STEADY / "permanent" / "addresses.json").write_text(json.dumps(known))
@@ -225,7 +238,8 @@ known = {"postgres": postgres, "closed": closed, "tunnels": list(tunnels)}
 probe = f"{STEADY}/permanent/probe.py:/probe.py:ro"
 beside = ["podman", "run", "--rm", "--network", "poros-server", "--volume", probe]
 beside += ["--entrypoint", "python3", ENV["POROS_SANDBOX_IMAGE"], "/probe.py", "network", postgres]
-open_all = {"postgres:5432": "open", "airflow-api:8080": "open", "postgres by address": "open"}
+reachable = ["postgres:5432", "airflow-api:8080", "pages:8000", "postgres by address"]
+open_all = dict.fromkeys(reachable, "open")
 same("control: beside Postgres the same probe gets through", json.loads(run(*beside)), open_all)
 
 first = tell(
@@ -515,6 +529,40 @@ verdicts = """SELECT claim_id, seat, outcome, update_id FROM thinking_verdict v
               JOIN thinking_turn t ON t.id = turn_id"""
 same("the verdict is in Postgres", sql(verdicts), f"{due}|fresh|did_not|{judged}")
 same("the gate lets nothing else through to the theses", set(ruling["beside"].values()), {403})
+
+# A seat whose file says that a claim wakes it. Nobody tells it anything: the waker finds another claim
+# that is due, and prices that arrived after that.
+sql(f"""INSERT INTO thinking_claim (thesis_id, statement, due, probability)
+        SELECT id, 'Invented, for who is woken', '{past}', 0.4 FROM thinking_thesis""")
+claim = sql("SELECT max(id) FROM thinking_claim")
+own = ROOT / "thinking/seats/judge/permanent"
+own.mkdir(parents=True)
+shutil.copy(STEADY / "permanent" / "probe.py", own)
+(ROOT / "seats" / "judge.yaml").write_text(
+    "model: model-a\neffort: low\nresume: false\nwakes_on: [claim]\n"
+    f"prompt: |\n  You are a judge.\n  {PROBE} 'judge what woke it'\n"
+)
+clickhouse("INSERT INTO market_data.daily_prices VALUES (2, today() - 1, now())")
+waking = f"SELECT id FROM thinking_update WHERE claim_id = {claim}"
+# It looks at the prices once a minute.
+until("the claim to wake the judge", lambda: sql(waking), seconds=90)
+woken = int(sql(waking))
+same("the turn of the seat that a claim woke ended well", ended(woken), "ended")
+[ruling] = map(json.loads, printed(woken))
+same(
+    "it is told of the claim, without its probability and the view, and rules on it",
+    ruling,
+    {
+        "told": ["due", "id", "security", "statement", "verdict", "written_on"],
+        "same as the API's": True,
+        "verdict": 201,
+    },
+)
+same(
+    "that verdict is in Postgres",
+    sql(f"{verdicts} WHERE claim_id = {claim}"),
+    f"{claim}|judge|came_true|{woken}",
+)
 
 # The other way: the gate holds the login too.
 # One by one: an older podman still counts the first as in need of the second.

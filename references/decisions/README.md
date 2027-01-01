@@ -128,6 +128,8 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 63. [Fundamentals are looked up when a seat asks, and not captured](063-fundamentals-are-looked-up-not-captured.md): `core/poros/thinking`, `core/poros/warehouse/capture`, `core/poros/warehouse/providers`, `sandbox`
 - 65. [A thesis has dated claims, and another seat rules on each](065-a-thesis-has-claims-that-another-seat-rules-on.md): `core/poros/thinking`, `sandbox`
 - 66. [The seats' files are in the repository, and a deploy brings them](066-the-seats-files-are-in-the-repository.md): `seats`, `core/poros/thinking`, `.github/deploy`
+- 67. [What wakes a seat is in its file, and the waker finds it in the stores](067-what-wakes-a-seat-is-in-its-file.md): `core/poros/thinking`, `seats`, `clickhouse`
+- 68. [The pages are read-only, behind a login, and a service of their own](068-the-pages-are-read-only-and-behind-a-login.md): `core/poros/thinking`, `core/poros/project`
 
 ## Superseded
 

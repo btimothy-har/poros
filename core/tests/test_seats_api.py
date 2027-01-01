@@ -49,7 +49,9 @@ def in_turns(tmp_path: Path) -> Callable[..., None]:
             (tmp_path / f"{seat}.yaml").write_text(definition)
             add_update(tmp_path, seat, "Invented")
         with pytest.raises(NoUpdateError):
-            Waker(Agent(act), Caps(9, 30, 9), tmp_path, [], lambda _said: None).run(pause)
+            Waker(Agent(act), Caps(9, 30, 9), tmp_path, [], lambda _said: None, lambda: None).run(
+                pause
+            )
         assert set(Turn.objects.values_list("reason", flat=True)) == {None}
 
     return run

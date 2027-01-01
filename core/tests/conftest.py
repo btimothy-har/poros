@@ -113,6 +113,8 @@ def pytest_sessionstart() -> None:
         if host not in _LOCAL_HOSTS:
             pytest.exit(f"refusing to run tests: {variable} is not local ({host})", returncode=3)
     settings.CLICKHOUSE = {**settings.CLICKHOUSE, "database": settings.TEST_DATABASE}
+    # For the pages' tests: Django cannot put a setting back that was empty.
+    settings.SECRET_KEY = "invented-for-tests-" * 3
 
 
 @pytest.fixture
@@ -255,7 +257,7 @@ def in_turn(db: None, tmp_path: Path) -> InTurn:  # noqa: ARG001
             lambda api_pass: act(Browser(headers={"Authorization": f"Bearer {api_pass}"}))
         )
         with pytest.raises(NoUpdateError):
-            Waker(agent, Caps(9, 30, 9), tmp_path, [], lambda _said: None).run(pause)
+            Waker(agent, Caps(9, 30, 9), tmp_path, [], lambda _said: None, lambda: None).run(pause)
         turn = Turn.objects.latest("id")
         assert turn.reason is None
         return turn.id
