@@ -111,6 +111,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 36. [The server has one env file, and the daily run's schedule and limits are code](036-one-env-file-and-the-daily-run-in-code.md): `.github/workflows`, `.github/deploy`, `airflow`
 - 38. [The history has its own job, started by hand](038-the-history-has-its-own-job.md): `airflow`
 - 56. [The engine's types come from one committed description of Django's API](056-the-engines-types-come-from-one-description.md): `core/poros/trading`, `trade`, `clickhouse`
+- 70. [One systemd unit starts and stops the whole stack](070-one-unit-starts-the-whole-stack.md): `systemd`, `.github/deploy`
 
 ### The trading side
 

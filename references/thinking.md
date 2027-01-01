@@ -349,7 +349,7 @@ Three turns of two seats looked companies up that day, with the real provider. O
 ## What the server will need
 
 A deploy brings eleven empty tables and a ClickHouse user that nobody can log in as. It starts nothing of this. For it to run there, a later version has to build and publish
-the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), start `api`, `gate` and `waker` without their profile, remove `poros-sandbox` before a switch, and start the waker again after a reboot, which `restart: on-failure` does not.
+the two images, bring the settings above and the lookups' budget (the seats' files [come with each version](deploying.md#the-seats-files)), and [switch on](deploying.md#switching-a-profile-on) the profile `thinking`. The unit then starts `api`, `gate` and `waker`, also after a reboot, and removes `poros-sandbox` at each stop.
 
 ## Open with notes
 

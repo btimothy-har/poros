@@ -22,7 +22,7 @@ wrong() {
   echo "FAILED: $*"
   exit 1
 }
-as_app() { (cd "$home" && runuser -u "$app" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" "$@"); }
+as_app() { (cd "$home" && runuser -u "$app" -- env -i PATH="$PATH" USER="$app" HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" "$@"); }
 containers() { as_app podman ps --all --format '{{.Names}}'; }
 ids() { as_app podman ps --quiet --no-trunc --filter name=^poros-server_ | sort; }
 property() { as_app systemctl --user show --property "$1" --value "$unit"; }
@@ -41,7 +41,8 @@ useradd --create-home --shell /bin/bash "$app"
 uid=$(id -u "$app")
 trap at_the_end EXIT
 install -d "/etc/systemd/system/user@$uid.service.d"
-printf '[Service]\nTimeoutStopSec=5min\n' >"/etc/systemd/system/user@$uid.service.d/zz-drydock.conf"
+# GitHub's runner gives every account the settings folder of its own user.
+printf '[Service]\nTimeoutStopSec=5min\nUnsetEnvironment=XDG_CONFIG_HOME\n' >"/etc/systemd/system/user@$uid.service.d/zz-drydock.conf"
 systemctl daemon-reload
 loginctl enable-linger "$app"
 install -d -o "$app" -g "$app" "$root" "$(dirname "$secrets")"
@@ -190,8 +191,10 @@ until_active 400
 runs "after the account's start"
 data_is_there
 
-step "another version is deployed through the unit"
+step "another version is deployed through the unit, with the profile of the API switched on"
 a_task
+printf 'COMPOSE_PROFILES=engine\nPOROS_API_TOKEN=%s\n' "$(secret)" >>"$secrets"
+expected="airflow-api airflow-dag-processor airflow-scheduler api clickhouse eodhd postgres"
 deploy "$new" v0.9.1 "$new"
 runs "after the second deploy"
 [ "$(cat "$root/release-version")" = v0.9.1 ] || wrong "the version is not the new one"
@@ -202,7 +205,7 @@ step "no secret is in a log, the unit or its settings"
 said=$(journalctl "_UID=$uid" --no-pager -o cat && tail -c "+$((mark + 1))" "$root/deploy.log" && cat "$home"/.config/poros/* "$home/.config/systemd/user/$unit")
 while IFS='=' read -r name value; do
   case $name in
-    *PASSWORD | *KEY) ! grep -qF "$value" <<<"$said" || wrong "the value of $name was written down" ;;
+    *PASSWORD | *KEY | *TOKEN) ! grep -qF "$value" <<<"$said" || wrong "the value of $name was written down" ;;
   esac
 done <"$secrets"
 step "all of it holds"

@@ -128,8 +128,7 @@ engine's names. For the engine to run there, a later version has to bring:
    new package has to be made public once.
 2. **Three values in `poros-production`:** `POROS_API_TOKEN` (`openssl rand -hex 32`), `POROS_ENGINE_CLICKHOUSE_PASSWORD`, of letters and digits
    only, and `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256`.
-3. **The API started by a deploy:** `api` without its profile. Then `switch-version.sh` starts it and waits until it is healthy.
-4. **The container `poros-engine` in the list that a deploy removes,** in `switch-version.sh`.
+3. **The API started with the stack:** the profile `engine` [switched on](deploying.md#switching-a-profile-on). Then the unit starts it and waits until it is healthy. The container `poros-engine` is removed at each stop already.
 
 ## What is not settled
 

@@ -1,7 +1,7 @@
 # Deploying
 
 The server's stack is one compose file, [`compose.yml`](../compose.yml), run by podman-compose without
-root. A deploy is one GitHub Actions run, started by hand, that takes a version's tag. The first real one
+root, and started and stopped by [one systemd unit](#the-unit). A deploy is one GitHub Actions run, started by hand, that takes a version's tag. The first real one
 put `v0.3.0` on the server on 30 December 2026, [at the second try](#the-first-start-of-an-image).
 
 ## Deploying a version
@@ -25,10 +25,10 @@ What a run does:
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
    settings, the models and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture, an observe, an admission, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
+4. **Stops the old version** through [the unit](#the-unit), and with it a capture, an observe, an admission, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
    landed, observed, admitted, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again. A signal that no model's DAG has taken yet is kept.
-5. **Starts the databases, runs `poros migrate`,** and starts the rest.
-6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
+5. **Puts the tag's files, its unit and its images' names in place, and starts the unit,** which starts the databases, runs `poros migrate` and starts the rest.
+6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not, and the unit goes on trying. Nothing goes back by
    itself: deploy the version that worked.
 
 **Going back does not undo a migration,** Poros's or Airflow's. A version that changes a table says in its release notes
@@ -120,7 +120,7 @@ makes the other names from it: the account is `app-<app>`, its folder `/data/<ap
 
 **A server that was made anew** needs the app added again under the same name, `drydock app secrets <server> <app>`, and
 a new `DEPLOY_SSH_KEY` if the login key changed. The root folder comes back with its volume. The deploy switches podman's
-socket on itself, and lets the containers start again after a reboot.
+socket on itself, and puts the unit in place.
 
 ## Where each value lives
 
@@ -136,13 +136,14 @@ socket on itself, and lets the containers start again after a reboot.
 | `POROS_SEATS_DIR` | Nowhere: [the seats' files](#the-seats-files) come with the version, and a deploy ignores it |
 | `POROS_LOOKUP_UNITS_A_DAY` | Nowhere yet, and nothing needs it until [the thinking side is on the server](thinking.md#what-the-server-will-need) |
 | `POROS_API_TOKEN`, `POROS_ENGINE_CLICKHOUSE_PASSWORD`, `POROS_ENGINE_CLICKHOUSE_PASSWORD_SHA256` | Nowhere yet, and nothing needs them until [the engine is on the server](joint.md#what-the-server-will-need) |
-| `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag |
+| `POROS_IMAGE`, `POROS_DBT_IMAGE` | The deploy sets them from the tag, and writes them down for [the unit](#the-unit) |
+| `COMPOSE_PROFILES` | Nowhere yet. In `poros-production` it [switches a profile on](#switching-a-profile-on) |
 | `LOGFIRE_ENVIRONMENT` | `compose.yml` itself |
 
 ### Changing a setting
 
 Change it in `poros-production` in the 1Password app, have the server read it again, and deploy the version that runs
-already. What runs keeps the old value until that deploy. No new version is needed.
+already. What runs keeps the old value until that deploy, or until the stack starts again for another reason, such as a reboot. No new version is needed.
 
 ```sh
 drydock app secrets <server> <app>
@@ -173,6 +174,78 @@ Three Airflow containers are the fewest that Airflow 3 runs with, each doing one
 triggerer.
 
 **Only Airflow's screen is published,** on `127.0.0.1` at `AIRFLOW_PORT`. The login is `admin`.
+
+## The unit
+
+**One systemd user unit, [`poros.service`](../systemd/poros.service), starts and stops the whole stack.** Nothing else does: not a deploy by itself, and not podman after a reboot. Why it is like this: decision
+[70](decisions/070-one-unit-starts-the-whole-stack.md). The unit runs [`stack.sh`](../systemd/stack.sh), which reads the env file and gives it to podman-compose. `compose.yml` names no secrets file.
+
+A deploy puts these into the app's account, from the tag's folder `systemd/`. A tag from before the unit gets today's:
+
+| In `~/.config` | What it is |
+| --- | --- |
+| `systemd/user/poros.service` | The unit, enabled |
+| `systemd/user/scope.d/poros.conf` | Has every container wait for the unit when the account stops. Without it systemd ends the databases at the same moment as those who write to them |
+| `poros/stack.env` | The root folder, the env file's path and the two images, for a start with no deploy. It holds no secret |
+
+On the server, as the app's account:
+
+```sh
+systemctl --user status poros.service       # does it run, wait or fail?
+journalctl --user -u poros.service -n 50    # what it said. What podman said is in deploy.log
+systemctl --user restart poros.service      # everything down, and up again with containers made anew
+```
+
+**A start** takes down what is left of an earlier stack, makes the databases' containers, runs `poros migrate`, makes the rest, and ends well only when every container is healthy. It asks for nothing that an old container
+remembers. It may take 21 minutes, because podman may have to copy or fetch whole images. Usually it is one to two minutes.
+
+- **While the env file is missing, or lacks a value, it touches nothing,** says `waiting, and trying again soon` with the reason, and is tried again every 10 seconds, without end.
+- **A start that fails** says what is not healthy, takes everything down and is tried again in the same way. So a version that can't run goes up and down until another is deployed.
+- **The services are those of `compose.yml` without a profile.** The engine and the thinking side stay off.
+
+**A stop** takes 90 seconds at most, and usually far less. Airflow and the tasks' containers get 20 seconds to end, and then the two databases 35. What is left is killed, every container of Poros is removed, and its two networks too. The
+tasks' containers are found by their names, which all begin with `poros-`, so **a container that is started through podman's socket has to be named like that.** A stop does not need the env file.
+
+**A container that dies by itself** is started again by podman, as `restart: always` in `compose.yml` says. The unit does not notice. `podman-restart.service`, podman's own way to start containers after a reboot, is switched off by a deploy, because two would start the stack twice.
+
+### What drydock does, and expects
+
+- **It stops and starts the whole account,** `user@<uid>.service`, and never calls the unit: when the server restarts, and when the data moves to another volume. The unit goes with the account.
+- **The account has 5 minutes to stop.** Then what is left is killed.
+- **The env file can come later than the first start,** after a reboot. That is what the waiting is for.
+- **When a secret changes, drydock writes the file and restarts nothing.** [Changing a setting](#changing-a-setting) says what to do.
+- **What has to last is under `/data/<app>`.** The account's home, with podman's images and the unit, is not there. On a server that was made anew, a deploy brings them.
+
+### What a stop in the middle leaves
+
+A deploy, a reboot and a move all stop what runs, and wait for no task.
+
+| Stopped during | What is left | What puts it right |
+| --- | --- | --- |
+| A capture | Every capture that has [its manifest](landing.md#manifest), which is written last. The one it was in counts as not there, and a whole ID mapping can be lost so | The next `daily` asks for what is missing. A backfill has to be started again |
+| A load | Every capture that was loaded, each one whole | The next load adds the others |
+| An admission | [All or nobody](#the-daily-admission) | The next `daily` admits who is missing |
+| A copy | [Whole tables](spine.md#the-copy), of which some can be new and some old | The next copy |
+| A build of a model | The table from before it or the new one | The next load's signal, or a start by hand |
+
+When the stack is up again, Airflow tries a task of `daily` that was cut off once more, if it has a try left. Otherwise the next day's run does the work.
+
+### Switching a profile on
+
+Put `COMPOSE_PROFILES` into the app's Environment, such as `COMPOSE_PROFILES=thinking`, with a comma between two, [as any setting](#changing-a-setting). podman-compose reads it from the env file. The unit then starts the profile's services with the
+rest, waits until they are healthy and stops them too. Nothing is edited on the server. The profile's own images and values have to be there first: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
+
+### The first deploy with the unit
+
+**For whoever deploys the first version after 0.8.0. Its release notes take these points from here.**
+
+- **Nothing has to be done by hand before it,** and no setting is new. A server that runs the old way is moved over by the deploy itself: it stops the old containers, switches `podman-restart.service` off, puts the unit in place, enables it and starts it.
+- **Choose a day on which nothing else is tried,** and a time when neither `daily` nor a backfill runs. The stack is down for a minute or two, as in any deploy.
+- **If it fails while it checks,** the old version still runs, and the line says so.
+- **If it fails after `stopping what runs` and before `starting version`,** nothing runs and nothing will start by itself, also not after a reboot. Run the deploy again. The data is not touched.
+- **If it fails after `starting version`,** the unit is there and goes on trying. The lines that begin with `stack:` say how far it came. Deploy again, or deploy the version that worked.
+- **Look afterwards:** `systemctl --user is-enabled poros.service` says `enabled`, and for `podman-restart.service` it does not. Then, when it suits, restart the server once with drydock, and see that the stack comes back.
+- **Going back to 0.8.0** is a deploy like any other, and it runs under the unit too.
 
 ## The DAGs
 
@@ -484,7 +557,7 @@ The compose file takes its values from the file that `podman-compose --env-file`
 - **On the server** drydock writes it, from the app's Environment. The deploy gets its path from the secret
   `ENVIRONMENT_CONFIG_FILE`. It is gone after a reboot until drydock writes it again.
 - **It is read as text,** by the deploy and by podman-compose. Nothing in it is run.
-- **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing.
+- **When it is missing or empty,** the command stops with `required variable … is missing a value`, and starts nothing. [The unit](#the-unit) waits for it.
 - **Each value is one line.** The passwords become part of addresses, so they are letters and digits only.
 - **The engine's four names may be left out,** and are, until it is [on the server](joint.md#what-the-server-will-need). So may [the agent's](thinking.md#what-the-server-will-need).
 - **Leave four more of the example's names out on the server:** `EODHD_BASE_URL`, whose value there is the stand-in, and
@@ -505,7 +578,7 @@ folders that are missing.
 | `clickhouse` | ClickHouse's data |
 | `airflow-logs` | The log of each task |
 | `release` | The files of the version that runs. Each deploy replaces them, and writes its name to `release-version` |
-| `deploy.log` | What podman said during the deploys |
+| `deploy.log` | What podman said during the deploys, and each time that the unit started or stopped the stack |
 
 The files belong to the account that runs podman: each container's own user is mapped to it (`keep-id`). The passwords
 of the databases, and the login's, are set when these folders are first filled. Changing one in the env file later does
@@ -516,7 +589,8 @@ not change it there.
 - podman and podman-compose.
 - The account's podman socket, at the path in `POROS_PODMAN_SOCKET`. The deploy switches it on, from the units that come
   with drydock's podman.
-- `loginctl enable-linger` for the account. Without it, the socket and the containers stop when its last session ends.
+- systemd, whose manager for the account runs [the unit](#the-unit).
+- `loginctl enable-linger` for the account. Without it, the unit does not start at boot, and the socket and the containers stop when its last session ends.
   drydock does this.
 
 ## On a Mac
@@ -556,7 +630,10 @@ If a pull stops because a registry login helper is missing, put `{}` in a file a
 
 **To try the deploy itself,** run `.github/deploy/switch-version.sh` with `POROS_STAND_IN=yes`, a version, a Poros image and
 a dbt image that podman has already, the repository's folder and the full path of an env file of your own. It puts that version in place
-of the stack that runs on the Mac. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
+of the stack that runs on the Mac. There is no systemd there, so it runs `stack.sh` itself, and nothing starts the stack again after the Mac does. `POROS_DEPLOY_CHECK_LIMIT` sets the limit of each check, in seconds, to see one cut
 off.
+
+**The unit itself is proven on Linux,** by [`systemd/tests/prove.sh`](../systemd/tests/prove.sh), which GitHub's runner runs when a file changes that it is about. It makes an account as drydock does, deploys 0.8.0 the old way and today's version over it, kills a
+container, stops and starts the account with and without the env file, and deploys once more. It is only for a machine that is thrown away.
 
 **`up` does not build dbt's image,** and without the stand-in not Poros's either, so build both first, as above.
