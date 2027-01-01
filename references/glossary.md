@@ -14,7 +14,9 @@
 | Risk scale | Regime's number from 0 to 1, which sizing multiplies by |
 | Stand down | To decide that it is not the right time to trade. It is scored like any other decision |
 | Researcher | The seat that writes theses and plans. It is built first, in stage 1 |
-| Thesis | The reason for a trade. Every entry carries one, and from stage 3 a trade needs a live one of the Researcher's |
+| Thesis | What a seat believes of one company, with what would prove it wrong and one to ten claims: [the thinking side](thinking.md#theses-claims-and-verdicts). It is never edited, and a later one replaces it. From stage 3 a trade needs a live one of the Researcher's. In a plan, `thesis` is so far only a text with the reason for the trade |
+| Claim | A statement of a thesis that can be checked from its own words, with the day it is due and the probability that it comes true |
+| Verdict | What another seat than the writer found of a claim once it was due: it came true, it did not, or it cannot be told. A claim gets one, for good |
 | Conviction | What a seat may state about a trade, and the sizing code reads. It is not a size |
 | Scorecard | The code that compares the book with SPY and says whether there is an edge |
 | Book | All that Poros holds on paper: positions and cash |

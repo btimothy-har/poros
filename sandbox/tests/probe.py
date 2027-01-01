@@ -73,16 +73,21 @@ def lookups() -> dict[str, object]:
     }
 
 
-def notes(step: str) -> object:
-    """Write two notes in one turn. In a later one list them, strike the first, and try beside that."""
+def seats(method: str, path: str, body: object = None) -> tuple[int, str]:
+    """A request of the seats' API, with the turn's pass."""
     headers = {
         "Authorization": f"Bearer {os.environ['POROS_API_TOKEN']}",
         "Content-Type": "application/json",
     }
+    sent = "" if body is None else json.dumps(body)
+    return ask(method, f"http://api:8000/seats{path}", sent, **headers)
+
+
+def notes(step: str) -> object:
+    """Write two notes in one turn. In a later one list them, strike the first, try beside that."""
 
     def call(method: str, path: str, body: object = None) -> tuple[int, str]:
-        sent = "" if body is None else json.dumps(body)
-        return ask(method, f"http://api:8000/seats/notes{path}", sent, **headers)
+        return seats(method, f"/notes{path}", body)
 
     def listed(path: str = "") -> list[list[str | None]]:
         return [[note["text"], note["reason"]] for note in json.loads(call("GET", path)[1])]
@@ -108,6 +113,45 @@ def notes(step: str) -> object:
                 ("POST", "/"),
                 ("GET", "?struck=true&more=1"),
                 ("POST", "/../plans/1"),
+            )
+        },
+    }
+
+
+def hand_in(due: str) -> object:
+    """Hand in a thesis with one claim that is due on that day, and list the seat's."""
+    claim = {"statement": "Invented", "due": due, "probability": "0.65"}
+    thesis = {"security": 1, "view": "Invented", "wrong_if": "Invented", "claims": [claim]}
+    status, _ = seats("POST", "/theses", thesis)
+    [own] = json.loads(seats("GET", "/theses?replaced=true")[1])
+    return {
+        "status": status,
+        "claims": [[claim["due"], claim["probability"]] for claim in own["claims"]],
+    }
+
+
+def judge(due: str, early: str) -> object:
+    """Read the claim that is due, rule on it and on one that is not, and try beside that."""
+    ruling = {"outcome": "did_not", "evidence": "Invented"}
+    return {
+        "claim": json.loads(seats("GET", f"/claims/{due}")[1]),
+        "verdict": seats("POST", f"/claims/{due}/verdict", ruling)[0],
+        "too early": seats("POST", f"/claims/{early}/verdict", ruling)[0],
+        "beside": {
+            f"{method} {path}": seats(method, path)[0]
+            for method, path in (
+                ("PUT", "/theses"),
+                ("DELETE", "/theses"),
+                ("GET", "/theses/1"),
+                ("DELETE", "/theses/1"),
+                ("GET", "/theses?replaced=true&more=1"),
+                ("GET", "/claims"),
+                ("POST", f"/claims/{due}"),
+                ("PATCH", f"/claims/{due}"),
+                ("DELETE", f"/claims/{due}"),
+                ("GET", f"/claims/{due}/verdict"),
+                ("PUT", f"/claims/{due}/verdict"),
+                ("DELETE", f"/claims/{due}/verdict"),
             )
         },
     }
@@ -203,6 +247,10 @@ match sys.argv[1:]:
         result = model()
     case ["notes", step]:
         result = notes(step)
+    case ["hand in", due]:
+        result = hand_in(due)
+    case ["judge", due, early]:
+        result = judge(due, early)
     case ["environment"]:
         result = dict(os.environ)
     case _:

@@ -35,7 +35,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
-| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns, their messages and their notes, and the API through which a seat submits a plan, looks up a company, and writes, lists and strikes its notes | `trading` and `warehouse` |
+| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns, their messages, their notes, and their theses with the claims and the verdicts on them, and the API through which a seat submits a plan, looks up a company, keeps its notes, hands in a thesis, and rules on another seat's claim | `trading` and `warehouse` |
 | `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
 | `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` or `thinking` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity` and `poros universe`, and `records.py`, which reports runs to Logfire | All below |
