@@ -4,7 +4,7 @@ areas: [core/poros/thinking, core/poros/warehouse/capture, core/poros/warehouse/
 amends: [23, 59]
 ---
 
-## 62. Fundamentals are looked up when a seat asks, and not captured
+## 63. Fundamentals are looked up when a seat asks, and not captured
 
 The owner decided on 1 January 2027 that a company's fundamentals are a tool for a seat, through Django, and are not captured in bulk. Every answer that is fetched is filed. How it works is in
 [the thinking side](../thinking.md#looking-up-a-company).

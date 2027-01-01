@@ -17,6 +17,7 @@ from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import Capture, land
 from tests.conftest import EODHD_RAW, Alert, Logfire, Provider
 from tests.test_dbt import PROJECT, reported_build
+from tests.test_identity_command import land_mapping, land_symbols
 
 MONDAY = date(2027, 1, 4)
 ARRIVED = datetime(2027, 1, 6, 1, 30, tzinfo=UTC)
@@ -169,15 +170,20 @@ def daily(
     *failing: str,
     built: bool = True,
 ) -> None:
-    """Run the four commands of `daily`, and the build as the model's DAG does, of which the
+    """Run the five commands of `daily`, and the build as the model's DAG does, of which the
     `failing` ones cannot end well. Without `built`, the last one never starts."""
     provider(lambda _request: httpx.Response(403 if "capture" in failing else 200, content=b"[]"))
     if "observe" in failing:  # The register's files lack the first.
         (settings.ARCHIVE_DIR / "identity").mkdir()
         (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").touch()
+    at = datetime.now(UTC)
+    land_symbols(settings.ARCHIVE_DIR, at)
+    if "admit" not in failing:
+        land_mapping(settings.ARCHIVE_DIR, at, ("AAA", "FIGI-A"))
     commands = {
         "capture": ["capture", "bars", "--session", "2027-01-04"],
         "observe": ["identity", "observe"],
+        "admit": ["identity", "admit", "--all"],
         "copy": ["universe", "copy"],
         "load": ["load"],
     }
@@ -189,6 +195,8 @@ def daily(
             call_command(*command, "--job", job)
         except CommandError:
             assert name in failing
+        if name == "observe":  # Somebody has put the files right.
+            (settings.ARCHIVE_DIR / "identity" / "000000002.change.json").unlink(missing_ok=True)
     if built:
         port = 1 if "build" in failing else clickhouse["port"]
         settings.CLICKHOUSE = {**clickhouse, "port": port}
@@ -201,11 +209,12 @@ def daily(
     [
         pytest.param([], "daily", "prod", 25, [], id="all good"),
         pytest.param([], "daily", "prod", 27, [(0, 0, None)], id="all good too long ago"),
-        pytest.param(["capture"], "daily", "prod", 1, [(3, 1, 1)], id="only the capture failed"),
-        pytest.param(["observe"], "daily", "prod", 1, [(3, 1, 1)], id="only the observe failed"),
-        pytest.param(["copy"], "daily", "prod", 1, [(3, 1, 1)], id="only the copy failed"),
-        pytest.param(["load"], "daily", "prod", 1, [(3, 1, 1)], id="only the load failed"),
-        pytest.param(["build"], "daily", "prod", 1, [(4, 0, None)], id="only the build failed"),
+        pytest.param(["capture"], "daily", "prod", 1, [(4, 1, 1)], id="only the capture failed"),
+        pytest.param(["observe"], "daily", "prod", 1, [(4, 1, 1)], id="only the observe failed"),
+        pytest.param(["admit"], "daily", "prod", 1, [(4, 1, 1)], id="only the admission failed"),
+        pytest.param(["copy"], "daily", "prod", 1, [(4, 1, 1)], id="only the copy failed"),
+        pytest.param(["load"], "daily", "prod", 1, [(4, 1, 1)], id="only the load failed"),
+        pytest.param(["build"], "daily", "prod", 1, [(5, 0, None)], id="only the build failed"),
         pytest.param([], "backfill", "prod", 1, [(0, 1, 1)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
     ],
@@ -232,7 +241,7 @@ def test_the_alert_for_no_good_run_finds_something_when_no_build_was_sent(
 ) -> None:
     settings.LOGFIRE_ENVIRONMENT = "prod"
     daily(provider, settings, build, "daily", built=False)
-    assert alert("No good daily run in 26 hours", 1) == [(4, 0, None)]
+    assert alert("No good daily run in 26 hours", 1) == [(5, 0, None)]
 
 
 def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: Alert) -> None:
@@ -243,7 +252,7 @@ def test_the_alert_for_no_good_run_finds_something_when_nothing_was_sent(alert: 
 @pytest.mark.parametrize(
     ("built", "found"),
     [
-        pytest.param([], [(4, 1, 2)], id="its DAG never ran"),
+        pytest.param([], [(5, 1, 2)], id="its DAG never ran"),
         pytest.param(["added"], [], id="both were built"),
     ],
 )
@@ -274,12 +283,15 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
         pytest.param([], "prod", {}, id="all good"),
         pytest.param(["capture"], "prod", {"capture run": "HTTP 403"}, id="the capture"),
         pytest.param(["observe"], "prod", {"observe run": "lacks 000000001"}, id="the observe"),
+        pytest.param(["admit"], "prod", {"admit run": "no ID mapping"}, id="the admission"),
         pytest.param(["copy"], "prod", {"copy run": "ClickHouse failed"}, id="the copy"),
         pytest.param(["load"], "prod", {"load run": "ClickHouse failed"}, id="the load"),
         pytest.param(
             ["build"], "prod", {"build run": "daily_prices: dbt build ended with 1"}, id="the build"
         ),
-        pytest.param(["capture", "observe", "copy", "load", "build"], "dev", {}, id="elsewhere"),
+        pytest.param(
+            ["capture", "observe", "admit", "copy", "load", "build"], "dev", {}, id="elsewhere"
+        ),
     ],
 )
 def test_the_alert_for_a_failed_run_finds_the_servers_part_that_failed(

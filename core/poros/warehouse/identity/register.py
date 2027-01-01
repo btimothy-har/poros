@@ -4,10 +4,11 @@ The files in the archive are the register, and the tables are what they add up t
 here works out what changes, and `_record` puts that into the tables and into a file.
 """
 
-from collections.abc import Collection, Iterator
+from collections.abc import Collection, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from enum import StrEnum
 from typing import Any
 
 from django.conf import settings
@@ -21,6 +22,37 @@ from poros.warehouse.identity.models import Change, Code, Flag, Key, Security
 
 class RefusedError(Exception):
     """The change does not fit the register, and nothing was changed. The message says why."""
+
+
+class Check(StrEnum):
+    """What a code can fail. A run's record counts the refused by these names."""
+
+    NOT_LISTED = "not_listed"
+    ANOTHER_TYPE = "another_type"
+    ANOTHER_EXCHANGE = "another_exchange"
+    NOT_IN_MAPPING = "not_in_mapping"
+    NO_FIGI = "no_figi"
+    TWO_FIGIS = "two_figis"
+    FIGI_ON_TWO_CODES = "figi_on_two_codes"
+    FIGI_OF_ANOTHER_SECURITY = "figi_of_another_security"
+    CODE_OF_ANOTHER_SECURITY = "code_of_another_security"
+
+
+class NotAdmittedError(RefusedError):
+    """One code is not admitted, and that says nothing of the others."""
+
+    def __init__(self, check: Check, message: str) -> None:
+        super().__init__(message)
+        self.check = check
+
+
+@dataclass(frozen=True)
+class Newcomer:
+    """Who is to be admitted: a code, with the FIGI and CIK that the mapping shows for it."""
+
+    code: str
+    figi: str | None
+    cik: str | None
 
 
 @dataclass(frozen=True)
@@ -76,9 +108,36 @@ def admit(
     reason: str | None = None,
     without_figi: bool = False,
 ) -> int:
-    """Issue the next ID to a security, as the capture that arrived at `at` showed it.
+    """Issue the next ID to one security, as `admit_all` does to many.
 
-    `since` says that the code was this security's from an earlier moment on, and needs a reason.
+    Without a FIGI the rule cannot follow it, so that has to be asked for.
+    """
+    if (figi is None) != without_figi:
+        raise RefusedError(
+            "without a FIGI the rule cannot follow it, so that has to be asked for"
+            if figi is None
+            else "it has a FIGI, and was to be admitted without one"
+        )
+    [result] = admit_all([Newcomer(code, figi, cik)], at=at, since=since, reason=reason)
+    if isinstance(result, NotAdmittedError):
+        raise result
+    return result
+
+
+def admit_all(
+    newcomers: Sequence[Newcomer],
+    *,
+    at: datetime,
+    since: datetime | None = None,
+    reason: str | None = None,
+    look: bool = False,
+) -> list[int | NotAdmittedError]:
+    """Issue the next IDs in this order, as the capture that arrived at `at` showed the securities.
+
+    Returns for each its ID, or why it has none. All of them are one change, so either all that fit
+    are admitted or nobody is. `since` says that the codes were these securities' from an earlier
+    moment on, and needs a reason. With `look` nothing is admitted, and the IDs are those that
+    would be issued.
     """
     _check_moment(at)
     if since is None:
@@ -87,27 +146,24 @@ def admit(
         raise RefusedError("the code cannot start after the moment of admission")
     elif not reason:
         raise RefusedError("an earlier start needs a reason")
-    if not code or figi == "" or cik == "":
+    if any(not new.code or new.figi == "" or new.cik == "" for new in newcomers):
         raise RefusedError("a code, FIGI or CIK is empty")
-    if (figi is None) != without_figi:
-        raise RefusedError(
-            "without a FIGI the rule cannot follow it, so that has to be asked for"
-            if figi is None
-            else "it has a FIGI, and was to be admitted without one"
-        )
     with _writing():
-        _check_figi_is_free(figi, security_id=None)
-        _check_code_is_free(code, since)
-        security_id = _next_id(Security)
-        effects: list[Effect] = [
-            {"effect": "security_admitted", "security_id": security_id, "at": to_text(at)}
-        ]
-        for kind, value in (("figi", figi), ("cik", cik)):
-            if value is not None:
-                effects.append(_key("key_given", security_id, kind, value, since=at))
-        effects.append(_code("code_opened", security_id, code, since=since))
-        _record("admission", at, reason, effects)
-    return security_id
+        results = _issue(newcomers, since)
+        effects: list[Effect] = []
+        for new, security_id in zip(newcomers, results, strict=True):
+            if isinstance(security_id, NotAdmittedError):
+                continue
+            effects.append(
+                {"effect": "security_admitted", "security_id": security_id, "at": to_text(at)}
+            )
+            for kind, value in (("figi", new.figi), ("cik", new.cik)):
+                if value is not None:
+                    effects.append(_key("key_given", security_id, kind, value, since=at))
+            effects.append(_code("code_opened", security_id, new.code, since=since))
+        if effects and not look:
+            _record("admission", at, reason, effects)
+    return results
 
 
 def observe(observation: rule.Observation) -> list[rule.Outcome]:
@@ -382,6 +438,25 @@ def _code(effect: str, security_id: int, code: str, **moment: datetime) -> Effec
     return fields | {name: to_text(at) for name, at in moment.items()}
 
 
+def _issue(newcomers: Sequence[Newcomer], since: datetime) -> list[int | NotAdmittedError]:
+    """The next IDs for those whose FIGI and code are free. It asks once for all of them."""
+    owners = _figi_owners([new.figi for new in newcomers if new.figi])
+    holders = _code_holders([new.code for new in newcomers], since)
+    next_id = _next_id(Security)
+    results: list[int | NotAdmittedError] = []
+    for new in newcomers:
+        if new.figi in owners:
+            message = _figi_is_taken(new.figi, owners[new.figi])
+            results.append(NotAdmittedError(Check.FIGI_OF_ANOTHER_SECURITY, message))
+        elif new.code in holders:
+            message = _code_is_taken(holders[new.code])
+            results.append(NotAdmittedError(Check.CODE_OF_ANOTHER_SECURITY, message))
+        else:
+            results.append(next_id)
+            next_id += 1
+    return results
+
+
 def _next_id(model: type[Security] | type[Flag]) -> int:
     """The highest plus one. No row is ever deleted, and the lock keeps other writers out."""
     highest: int | None = model.objects.aggregate(highest=Max("id"))["highest"]
@@ -407,13 +482,32 @@ def _check_admitted(security_id: int) -> None:
         raise RefusedError(f"there is no security {security_id}")
 
 
-def _check_figi_is_free(figi: str | None, *, security_id: int | None) -> None:
-    owner = Key.objects.filter(kind="figi", value=figi).exclude(security=security_id).first()
-    if owner:
-        raise RefusedError(f"{figi} is or was security {owner.security_id}'s")
+def _check_figi_is_free(figi: str, *, security_id: int) -> None:
+    owner = _figi_owners([figi]).get(figi, security_id)
+    if owner != security_id:
+        raise RefusedError(_figi_is_taken(figi, owner))
 
 
 def _check_code_is_free(code: str, since: datetime) -> None:
-    if held := _held_from(since).filter(code=code).first():
-        until = f"until {held.until}" if held.until else "now"
-        raise RefusedError(f"security {held.security_id} holds {code} {until}")
+    if held := _code_holders([code], since).get(code):
+        raise RefusedError(_code_is_taken(held))
+
+
+def _figi_owners(figis: Collection[str]) -> dict[str | None, int]:
+    """The security that each of these FIGIs is or was."""
+    keys = Key.objects.filter(kind="figi", value__in=figis)
+    return dict(keys.values_list("value", "security_id"))
+
+
+def _code_holders(codes: Collection[str], since: datetime) -> dict[str, Code]:
+    """Who first holds each of these codes at `since` or at any moment after it."""
+    return {held.code: held for held in _held_from(since).filter(code__in=codes).reverse()}
+
+
+def _figi_is_taken(figi: str | None, owner: int) -> str:
+    return f"{figi} is or was security {owner}'s"
+
+
+def _code_is_taken(held: Code) -> str:
+    until = f"until {held.until}" if held.until else "now"
+    return f"security {held.security_id} holds {held.code} {until}"

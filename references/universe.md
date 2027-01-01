@@ -3,7 +3,7 @@
 A universe is a named set of securities, and each member is in it between two market dates. It answers one question: who is in universe X on day D? The code is in `core/poros/warehouse/universe`. Why it is like this is in decision [44](decisions/044-the-universe-is-a-table-of-named-universes.md).
 
 - **Any number of universes stand side by side,** and a security can be in several. The code knows none of them by name: a file brings its own.
-- **Being in a universe is not being admitted.** The [register](identity.md) gives a security its ID and never learns of a universe. A security can have an ID and be in no universe.
+- **Admitted is not the same as being a member.** Admitted means that we know who it is: the [register](identity.md) gave the security an ID and follows it through renames. That happens [by itself](identity.md#the-daily-admission) for every plain share, and the register never learns of a universe. **A universe says what is priced, scored and tradable.** It stays as small as its lists, and most admitted securities are in none.
 - **A member is a security ID, not a code,** so a renamed company stays in.
 
 All codes and IDs in the examples are invented.
@@ -16,7 +16,7 @@ uv run --project core --env-file .env poros identity admit --file codes.txt --et
 uv run --project core --env-file .env poros universe load sp-500-2026-12-28                       # put them in the universe
 ```
 
-The argument is a path, or the name of a file in `core/poros/warehouse/universe/lists`, which is in the image too. They are started by hand, and no DAG runs them. The fourth, `poros universe copy`, is [the daily copy to ClickHouse](spine.md#the-copy). `admit` takes its codes from what `codes` prints, so there is no second copy of the list, and has [checks of its own](identity.md#the-command).
+The argument is a path, or the name of a file in `core/poros/warehouse/universe/lists`, which is in the image too. They are started by hand, and no DAG runs them. The fourth, `poros universe copy`, is [the daily copy to ClickHouse](spine.md#the-copy). On the server a list's shares mostly have their IDs already, and only an ETF has to be admitted by name. `admit` takes its codes from what `codes` prints, so there is no second copy of the list, and has [checks of its own](identity.md#the-command).
 
 `load` prints each member that starts, ends or is taken back, and each sector that changed, and then the counts.
 
@@ -26,7 +26,7 @@ The argument is a path, or the name of a file in `core/poros/warehouse/universe/
 
 | The reason | What to do |
 | --- | --- |
-| No security has it | Admit it. If the message names one that had it, that one was renamed, or its code was closed: write the code of today in the file |
+| No security has it | Admit it, which also says why the daily run did not. If the message names one that had it, that one was renamed, or its code was closed: write the code of today in the file |
 | It is in doubt: a flag is open | Settle [the flag](identity.md#when-the-alert-comes) |
 | Another security had it after the day of the list | The list may mean that one. Find out which, and load a file of a later day |
 

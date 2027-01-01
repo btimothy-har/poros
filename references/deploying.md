@@ -25,8 +25,8 @@ What a run does:
 3. **Checks, while the old version still runs:** that the env file is there, its port and its root folder, that the new
    version can use the rest, that every image is there, that dbt can read the models, and that Airflow can load each file of the DAGs. The new version's
    settings, the models and the DAGs are checked in a container each, with a limit of 10 minutes.
-4. **Stops the old version,** and with it a capture, an observe, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
-   landed, observed, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again. A signal that no model's DAG has taken yet is kept.
+4. **Stops the old version,** and with it a capture, an observe, an admission, a copy, a load or a build that is running, a [backfill](#a-backfill) too. What it
+   landed, observed, admitted, loaded or built stays, and a copy leaves whole tables. The next daily run goes on from there, and a backfill has to be started again. A signal that no model's DAG has taken yet is kept.
 5. **Starts the databases, runs `poros migrate`,** and starts the rest.
 6. **Ends well only when every container is healthy.** Otherwise the run fails and names what is not. Nothing goes back by
    itself: deploy the version that worked.
@@ -169,7 +169,7 @@ triggerer.
 
 `daily` and `backfill` bring the data in. Each has a task `capture`, which starts a container of the Poros image that runs
 `poros capture` ([landing](landing.md#keeping-it-up-to-date)). `daily` then has a task `observe`, [below](#the-daily-observe),
-then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
+then a task `admit`, [the same](#the-daily-admission), then a task `copy`, [the same](#the-daily-copy), and last a task `load`, [the same](#the-daily-load). **It ends there.** Each model
 has [a DAG of its own](#the-models-dags), which starts when `daily` has loaded. The DAG `engine` is [on trial](joint.md#in-the-stack), and fails on
 the server, which has neither its image nor its API. All DAGs are switched on from the start, and only
 `backfill` and `engine` never start by themselves. This table is of the first two:
@@ -183,7 +183,7 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
 | Requests in one run | 200 at most, [see below](#what-a-daily-run-costs) | As many as the start says, 6,000 at most |
 | After a failure | Each task is tried twice more, 5 minutes apart | Never tried again |
 | Takes | About a quarter of an hour, nearly all of it for the ID mapping. [The first load](#the-first-load) takes much longer | About 6 seconds a request for prices. Not measured for news |
-| Container | `poros-capture`, then `poros-observe`, then `poros-copy`, then `poros-load` | `poros-backfill` |
+| Container | `poros-capture`, then `poros-observe`, then `poros-admit`, then `poros-copy`, then `poros-load` | `poros-backfill` |
 
 - **The limits are in the files,** and the server has no setting for them.
 - **These two can run at the same time.** Neither waits for the other, and no session is fetched twice, because their sessions
@@ -202,11 +202,11 @@ the server, which has neither its image nor its API. All DAGs are switched on fr
   list, the symbol changes, the earnings calendar and the ID mapping of a missed day stay missing: the provider only tells today's.
 - **The key, and the addresses of ClickHouse and Poros's database with their passwords, are handed over as the operator's `private_environment`,** which
   Airflow keeps out of its database and its screen. Never use `environment` or `env_file` for them: both are stored. A
-  capture gets only the key, an observe only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
+  capture gets only the key, an observe and an admission only the database's address, and a load and a build only ClickHouse's. **A copy is the one task
   that needs two stores:** it gets both addresses, and nothing else but Logfire's settings, which every task gets but the engine's. A copy,
   a build and the engine are the three without the archive. [What the engine gets](joint.md#in-the-stack) is all its own.
 - **Airflow never opens Poros's database, but its scheduler's container holds the address, password included,** as it holds
-  the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe` and `copy` open the
+  the key and ClickHouse's address. It only hands it on, and the containers of the tasks `observe`, `admit` and `copy` open the
   database. The engine's token and the password of its ClickHouse user are held there in the same way.
   Airflow's API and its DAG processor don't have it.
 - **A capture that somebody starts by hand, without a DAG, has no cap.** `run --rm poros capture --missing` has no limit
@@ -219,12 +219,56 @@ through every ID mapping that has landed since the last one, and flags what a pe
 decision [45](decisions/045-daily-follows-the-admitted-securities.md).
 
 - **It runs when `capture` has ended with all its tries, well or not,** and before the load, so that a flag is seen early.
-- **A raised flag does not fail the run.** [An alert](observability.md#a-flag-is-open) tells of it, every day until it is closed.
+- **A raised flag does not fail the run.** [An alert](observability.md#a-flag-is-open) tells of one on a member of a universe, every day until it is closed.
 - **While no security is admitted,** it ends well and changes nothing.
 - **A try is stopped after 10 minutes,** and its container removed. It can only take that long when something else holds a
   lock on the register, such as a `poros shell` with a transaction left open. The next try goes on from the register's files.
-- **The copy and the load run whatever becomes of it:** about 10 minutes later when it fails three times, and about 40 when
+- **The tasks after it run whatever becomes of it:** about 10 minutes later when it fails three times, and about 40 when
   all three tries are stopped at the limit.
+
+### The daily admission
+
+The task `admit` runs `poros identity admit --all --at-most 100` ([identity](identity.md#the-daily-admission)), which gives a
+security ID to every plain share of the day's symbol list that has none. It changes no universe. Why it is like this: decision
+[62](decisions/062-every-plain-share-is-admitted-each-day.md).
+
+- **With more than 100 new shares it admits none and fails,** and its message has the number, the ceiling and the command for a look.
+  Until the whole market was admitted by hand once, **that is so each day by design.** The run then ends as failed too, while the other
+  tasks do their work.
+- **It runs when `observe` has ended with all its tries, well or not.** When an older mapping is not observed it admits nobody
+  and fails. The next run makes up for it.
+- **A code that fails a check does not fail the run.** It is counted in the record.
+- **A try is stopped after 10 minutes,** and can only take that long when something holds a lock on the register. A stopped one
+  has admitted all or nobody.
+- **The copy and the load run whatever becomes of it,** 10 minutes later when it fails three times.
+
+**The version that brings this task is deployed in this order,** before the next 08:00 in New York. IDs are for good, so the deploy
+waits until the owner has said yes to the wide admission too:
+
+1. **Deploy it.** That admits nobody.
+2. **Look,** in [the `poros` container](#the-stack), with the moment from which captures count. It has to be before the first bars that were
+   fetched. Read the codes and the counts by reason:
+
+   ```sh
+   poros identity admit --all --since 2027-01-05T13:00:00Z --reason "…" --look
+   ```
+
+3. **Admit the codes first that the earlier start is not true for,** by name and without `--since`, so that they start at the mapping's
+   moment. Otherwise a ticker that changed hands since then gets the rows that were fetched under it for the company before, for good.
+   They are the codes that
+
+   - the landed symbol changes name since that moment, as the old code or the new one,
+   - or the first ID mapping that landed after that moment shows with another FIGI than the newest one, or does not show.
+
+   ```sh
+   poros identity admit --file changed.txt
+   ```
+
+   A code among them that fails a check is listed and ends the command with an error, and the others are admitted all the same.
+
+4. **Admit the rest,** with the line of the look without `--look`. It leaves the ones of step 3 as they are.
+5. **See that the next `daily` ends well,** and then change the query of "No good daily run in 26 hours". The other two alerts' can be
+   [changed](observability.md#creating-them) right after the deploy.
 
 ### The daily copy
 
@@ -232,22 +276,22 @@ The task `copy` runs `poros universe copy` ([the spine](spine.md#the-copy)), whi
 which security a bronze row belongs to and who is in which universe. Why it is where it is: decision
 [47](decisions/047-the-spine-is-copied-into-clickhouse.md).
 
-- **It runs when `observe` has ended with all its tries, well or not,** and before the load. After a failed observe it
+- **It runs when `admit` has ended with all its tries, well or not,** and before the load. After a failed observe or admission it
   copies the register as the database holds it.
 - **While nothing is admitted,** it ends well and the tables are empty.
 - **When it fails, the run ends as failed, and the tables stay as they were.** Only one that is stopped while it puts the
   new tables in place can leave [some new and some old](spine.md#the-copy), each of them whole.
 - **A try is stopped after 10 minutes.** It can only take that long when a store does not answer.
-- **The load runs whatever becomes of it,** as late as after a failed observe. When both fail, the two waits add up.
+- **The load runs whatever becomes of it,** as late as after a failed observe. When several fail, the waits add up.
 
 ### The daily load
 
 The task `load` runs `poros load` ([bronze](bronze.md#loading)), which loads every landed capture of bars, splits and
 dividends that ClickHouse lacks, whichever run landed it. So `daily` also picks up what a backfill landed.
 
-- **It runs when `capture`, `observe` and `copy` have ended with all their tries, well or not.** It never touches what the capture
+- **It runs when `capture`, `observe`, `admit` and `copy` have ended with all their tries, well or not.** It never touches what the capture
   landed.
-- **The run ends as failed when any of the four failed.** A fifth task, `all_ended_well`, sees to that. It does nothing,
+- **The run ends as failed when any of the five failed.** A sixth task, `all_ended_well`, sees to that. It does nothing,
   and has to stay: Airflow judges a run by its last task, so without it a failed capture and a good load would count as a
   success.
 - **When it ended well it gives the signal `eodhd_raw.daily_prices`,** also when there was nothing new to load, and the models
@@ -482,12 +526,12 @@ stack --profile commands run --rm poros migrate                                 
 stack down                                                                        # stop. The root folder stays
 ```
 
-**To try the register,** admit the stand-in's two codes, then change what its ID mapping shows: `renamed` has `AAA` go on as
+**To try the register,** run `daily`, which admits the stand-in's share `AAA`, admit its ETF `BBB` by name, then change what its ID mapping shows: `renamed` has `AAA` go on as
 another code, and `flagged` gives `BBB` another FIGI too. The capture of `daily` lands one mapping a day, so a second one on
 the same day is captured by hand, and the next `daily` observes it.
 
 ```sh
-stack --profile commands run --rm poros identity admit AAA --etf BBB
+stack --profile commands run --rm poros identity admit --etf BBB
 podman exec poros-server_eodhd_1 sh -c 'echo renamed > /tmp/mapping'
 stack --profile commands run --rm poros capture id-mapping --session "$(TZ=America/New_York date +%F)"
 ```
