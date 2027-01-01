@@ -54,7 +54,9 @@ stop() {
     # shellcheck disable=SC2086
     timeout 6 podman rm --force --time 0 --depend --ignore --volumes $left >>"$log" 2>&1 || true
   done
-  [ -z "$(ours)" ] || fail "not every container could be removed"
+  # On a line of its own, so that a podman that does not answer is not taken for a yes
+  left=$(ours)
+  [ -z "$left" ] || fail "not every container could be removed"
   for network in poros-server poros-sandbox; do
     ! podman network exists "$network" || podman network rm --force "$network" >>"$log" 2>&1 || true
   done

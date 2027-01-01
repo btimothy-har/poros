@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Shows that poros.service starts and stops the whole stack, in an account that is made as drydock makes one:
-#   sudo systemd/tests/prove.sh <folder with the files of v0.8.0>
+#   systemd/tests/prove.sh <folder with the files of v0.8.0>
 #
-# Only for a Linux machine that is thrown away afterwards, such as GitHub's runner. It needs systemd, podman
-# and podman-compose, and leaves an account, /data, /nix and /run/drydock behind. The stand-in takes
+# machine.sh beside it makes the Linux machine for it, which is thrown away afterwards: this leaves an account, /data, /nix and /run/drydock behind. The stand-in takes
 # EODHD's place, so no real call is made. Version 0.8.0 is the last one that had no unit.
 set -euo pipefail
 old=$(realpath "$1")
@@ -22,7 +21,7 @@ wrong() {
   echo "FAILED: $*"
   exit 1
 }
-as_app() { (cd "$home" && runuser -u "$app" -- env -i PATH="$PATH" USER="$app" HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" "$@"); }
+as_app() { (cd "$home" && runuser -u "$app" -- env HOME="$home" XDG_RUNTIME_DIR="/run/user/$uid" "$@"); }
 containers() { as_app podman ps --all --format '{{.Names}}'; }
 ids() { as_app podman ps --quiet --no-trunc --filter name=^poros-server_ | sort; }
 property() { as_app systemctl --user show --property "$1" --value "$unit"; }
@@ -41,8 +40,7 @@ useradd --create-home --shell /bin/bash "$app"
 uid=$(id -u "$app")
 trap at_the_end EXIT
 install -d "/etc/systemd/system/user@$uid.service.d"
-# GitHub's runner gives every account the settings folder of its own user.
-printf '[Service]\nTimeoutStopSec=5min\nUnsetEnvironment=XDG_CONFIG_HOME\n' >"/etc/systemd/system/user@$uid.service.d/zz-drydock.conf"
+printf '[Service]\nTimeoutStopSec=5min\n' >"/etc/systemd/system/user@$uid.service.d/zz-drydock.conf"
 systemctl daemon-reload
 loginctl enable-linger "$app"
 install -d -o "$app" -g "$app" "$root" "$(dirname "$secrets")"

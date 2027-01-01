@@ -252,7 +252,7 @@ When the stack is up again, Airflow tries a task of `daily` that was cut off onc
 ### Switching a profile on
 
 Put `COMPOSE_PROFILES` into the app's Environment, such as `COMPOSE_PROFILES=thinking`, with a comma between two, [as any setting](#changing-a-setting). podman-compose reads it from the env file. The unit then starts the profile's services with the
-rest, waits until they are healthy and stops them too. Nothing is edited on the server. The profile's own images and values have to be there first: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
+rest, waits until they are healthy and stops them too. A service that ends by itself, as the waker does without `POROS_WAKER=on`, counts as a start that failed. Nothing is edited on the server. The profile's own images and values have to be there first: [the engine](joint.md#what-the-server-will-need), [the thinking side](thinking.md#what-the-server-will-need).
 
 ### The first deploy with the unit
 

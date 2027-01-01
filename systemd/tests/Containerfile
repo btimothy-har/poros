@@ -1,0 +1,15 @@
+# The throwaway Linux machine in which prove.sh runs: systemd with real logins, and a podman of its own.
+# It is newer than the one on GitHub's runner, 4.9, which cannot make the user that Airflow's image needs.
+FROM quay.io/fedora/fedora:44
+# podman-compose is the server's version.
+RUN dnf -y --setopt=install_weak_deps=False install systemd podman crun passt netavark aardvark-dns \
+      git-core openssl procps-ng python3-pip tar util-linux \
+  && dnf clean all \
+  && pip install --no-cache-dir podman-compose==1.6.0 \
+  # An image's layers drop the right that these two come with.
+  && chmod u+s /usr/bin/newuidmap /usr/bin/newgidmap \
+  # A login service that is shut in by itself does not start inside a container.
+  && mkdir -p /etc/systemd/system/systemd-logind.service.d /var/lib/systemd/linger \
+  && printf '[Service]\nStateDirectory=\nPrivateTmp=no\nProtectSystem=no\nProtectHome=no\nReadWritePaths=\nBindPaths=\n' \
+      >/etc/systemd/system/systemd-logind.service.d/container.conf
+CMD ["/sbin/init"]
