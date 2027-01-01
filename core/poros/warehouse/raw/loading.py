@@ -73,12 +73,16 @@ class Table:
 
     With `paged`, a capture is many pages, whose rows are all its rows. The capture's two columns
     are then followed by `requested_at`, when its first page was asked for.
+
+    With `under`, the answer is not a list of rows but an object, and the rows are the values of the
+    object that it has under that name. An empty list there is no rows.
     """
 
     name: str
     fields: Mapping[str, Rule]
     keeps_untyped: bool = False
     paged: bool = False
+    under: str | None = None
 
     def held(self, client: Client) -> set[tuple[date, datetime]]:
         """The session and arrival of every capture in the table, the only record of them."""
@@ -100,11 +104,11 @@ class Table:
 
     def rows_landed(self, capture: Capture) -> int:
         """How many rows a capture's file has, or raise UnloadableError."""
-        return sum(len(rows) for _, rows in _answer(capture, paged=self.paged))
+        return sum(len(rows) for _, rows in _answer(capture, paged=self.paged, under=self.under))
 
     def read(self, capture: Capture) -> list[Row]:
         """Return all of a capture's rows as the table takes them, or raise UnloadableError."""
-        answer = _answer(capture, paged=self.paged)
+        answer = _answer(capture, paged=self.paged, under=self.under)
         first = (capture.session, capture.arrived_at, *self._requested(capture))
         rows = []
         for file, sent in answer:
@@ -272,7 +276,7 @@ def _written(value: Any) -> str:
     return json.dumps(value)
 
 
-def _answer(capture: Capture, *, paged: bool) -> list[tuple[Path, list[Any]]]:
+def _answer(capture: Capture, *, paged: bool, under: str | None) -> list[tuple[Path, list[Any]]]:
     """The file and the list of each of the capture's responses, with each JSON number as a Decimal
     and each object as its pairs. One bad page of many refuses the whole capture."""
     try:
@@ -289,7 +293,7 @@ def _answer(capture: Capture, *, paged: bool) -> list[tuple[Path, list[Any]]]:
     answer = []
     for file, content in responses:
         try:
-            answer.append((file, _rows(content)))
+            answer.append((file, _rows(content, under)))
         except UnloadableError as error:
             raise UnloadableError(str(error), file) from error
     return answer
@@ -299,7 +303,7 @@ def _unreadable(error: Exception) -> UnloadableError:
     return UnloadableError(f"its files cannot be read ({type(error).__name__}: {error})")
 
 
-def _rows(content: bytes) -> list[Any]:
+def _rows(content: bytes, under: str | None) -> list[Any]:
     if not content:
         raise UnloadableError("the body is empty")
     try:
@@ -310,9 +314,22 @@ def _rows(content: bytes) -> list[Any]:
         )
     except (ValueError, RecursionError) as error:
         raise UnloadableError(f"the body is not JSON ({error})") from error
+    if under is not None:
+        return _values_under(answer, under)
     if not isinstance(answer, list):
         raise UnloadableError("the body is not a list of rows")
     return answer
+
+
+def _values_under(answer: Any, name: str) -> list[Any]:
+    """An object comes as a tuple of its pairs."""
+    found = [value for key, value in answer if key == name] if isinstance(answer, tuple) else []
+    if len(found) == 1:
+        if isinstance(found[0], tuple):
+            return [row for _, row in found[0]]
+        if found[0] == []:  # What the provider's own language makes of an empty object.
+            return []
+    raise UnloadableError(f"the body has no object under {name}")
 
 
 def _decimal(written: str) -> Decimal:

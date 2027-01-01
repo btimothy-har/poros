@@ -52,6 +52,8 @@ LATER = {
     f"{EODHD_RAW}.symbols",
     f"{EODHD_RAW}.news",
     f"{EODHD_RAW}.symbol_changes",
+    f"{EODHD_RAW}.exchange_holidays",
+    f"{EODHD_RAW}.exchange_early_closes",
     f"{REFERENCE}.securities",
 }
 EVERY = {*NEW.values(), *LATER}

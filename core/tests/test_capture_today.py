@@ -24,9 +24,10 @@ TODAY = date(2027, 1, 11)
 MAPPING = DATASETS["id-mapping"]
 PRICES = ["bars", "splits", "dividends"]
 CALENDAR = DATASETS["earnings-calendar"]
-STATES = ["symbols", "symbol-changes", "earnings-calendar", "id-mapping"]
+STATES = ["symbols", "symbol-changes", "earnings-calendar", "exchange-details", "id-mapping"]
 PATHS = {
     "/api/calendar/earnings": "earnings-calendar",
+    "/api/exchange-details/US": "exchange-details",
     "/api/exchange-symbol-list/US": "symbols",
     "/api/id-mapping": "id-mapping",
     "/api/news": "news",
@@ -140,12 +141,14 @@ def test_a_run_lands_all_of_todays_state_for_the_day_in_new_york(
         ("symbols", {"fmt": "json"}),
         ("symbol-changes", {"from": "2026-12-12", "to": "2027-01-11", "fmt": "json"}),
         ("earnings-calendar", {"from": "2026-12-12", "to": "2027-05-11", "fmt": "json"}),
+        # The calendar's days are fixed at their start, and end with a year.
+        ("exchange-details", {"from": "2005-01-01", "to": "2035-12-31", "fmt": "json"}),
         *(
             ("id-mapping", {"filter[ex]": "US", "page[limit]": "1000", "page[offset]": offset})
             for offset in ("0", "1000", "2000")
         ),
     ]
-    for name in ("symbols", "symbol-changes", "earnings-calendar"):
+    for name in ("symbols", "symbol-changes", "earnings-calendar", "exchange-details"):
         [found] = captures(archive, DATASETS[name])
         assert found.session == TODAY
         assert load(found) == usual(name)
@@ -153,8 +156,9 @@ def test_a_run_lands_all_of_todays_state_for_the_day_in_new_york(
     assert mapping.session == TODAY
     assert load_pages(mapping) == [page(0), page(1000), page(2000)]
     assert said.splitlines()[-1] == (
-        "landed 7, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
-        "0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of news, 0 of id-mapping"
+        "landed 8, sessions still missing: 0 of bars, 0 of splits, 0 of dividends, "
+        "0 of symbols, 0 of symbol-changes, 0 of earnings-calendar, 0 of exchange-details, "
+        "0 of news, 0 of id-mapping"
     )
 
 
@@ -197,7 +201,7 @@ def test_an_answer_that_is_not_the_calendar_is_not_landed_and_the_others_are(
         "earnings-calendar for 2027-01-11: the answer is not a list of rows"
     )
     assert not (archive / "earnings-calendar").exists()
-    assert landed(archive) == [*PRICES, "symbols", "symbol-changes", "id-mapping"]
+    assert landed(archive) == [*PRICES, *(n for n in STATES if n != "earnings-calendar")]
 
 
 def test_the_manifest_of_many_pages_lists_each_with_its_request(archive: Path) -> None:
@@ -231,9 +235,9 @@ def test_a_second_capture_on_the_same_day_adds_files_and_changes_none(archive: P
     for name in STATES:
         capture(name, "--session", "2027-01-11")
     both = files(archive)
-    assert len(both) == 2 * len(first) == 20
+    assert len(both) == 2 * len(first) == 24
     assert {path: both[path] for path in first} == first
-    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2, 2]
+    assert [len(captures(archive, DATASETS[name])) for name in STATES] == [2, 2, 2, 2, 2]
 
 
 @pytest.mark.parametrize(
@@ -385,6 +389,7 @@ def test_when_all_of_todays_state_fails_the_prices_land_and_the_run_fails(
     assert str(failure.value) == (
         "symbols for 2027-01-11: HTTP 503; symbol-changes for 2027-01-11: HTTP 503; "
         "earnings-calendar for 2027-01-11: HTTP 503; "
+        "exchange-details for 2027-01-11: HTTP 503; "
         "id-mapping for 2027-01-11, page 1: HTTP 503"
     )
     assert landed(archive) == PRICES

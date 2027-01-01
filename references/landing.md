@@ -26,7 +26,7 @@ Each capture gets a line, and a run that isn't stopped by a failure ends with on
 
 ### Today's state
 
-`symbols`, `symbol-changes`, `earnings-calendar` and `id-mapping` have no past: the provider only says how things are now.
+`symbols`, `symbol-changes`, `earnings-calendar`, `exchange-details` and `id-mapping` have no past: the provider only says how things are now.
 
 - **Their session is the day in New York on which the run began,** weekends included. A run that passes midnight keeps the day it began with.
 - **That day is not a trading day whose data they hold.** `bars` of a session are fetched the day after it or later, and today's state on the day itself. The manifest says when it was known.
@@ -221,6 +221,7 @@ The list is in `core/poros/warehouse/capture/datasets.py`. Another dataset is on
 | `symbols` | EODHD `/exchange-symbol-list/US` with `fmt=json` | [Today's state](#todays-state): every US code that is listed now, about 50,000 rows, [field by field](#who-is-who) below |
 | `symbol-changes` | EODHD `/symbol-change-history` with `from` 30 days before today, `to` today, and `fmt=json` | The codes that were replaced by another in those days. Captures overlap, so that a change the provider adds late is still caught |
 | `earnings-calendar` | EODHD `/calendar/earnings` with `from` 30 days before today, `to` 120 days after it, `fmt=json`, and no `symbols` | [Today's state](#todays-state): the report days of every market's companies in those days, [as below](#the-earnings-calendar) |
+| `exchange-details` | EODHD `/exchange-details/US` with `from` 2005-01-01, `to` 31 December of the eighth year after today's, and `fmt=json` | [Today's state](#todays-state): the exchange's holidays and early closes as the provider has them today, [as below](#the-exchange-details) |
 | `id-mapping` | EODHD `/id-mapping` with `filter[ex]=US`, `page[limit]=1000` and `page[offset]` | Today's state: the identifiers of every US code, live and delisted, about 111,000 rows in 111 pages |
 | `news` | EODHD `/news` with `from` and `to` both the day, `limit=1000`, `offset`, `direction=1` and `fmt=json`, and no ticker | The [news](#news) of the whole market for one calendar day, with the full text, [field by field](#an-article) below |
 | `fundamentals` | EODHD `/fundamentals/{code}.US` with `fmt=json`, 10 call units | What the provider says today of one company or fund, when [a seat asked](#fundamentals): one JSON object of named sections |
@@ -255,6 +256,24 @@ The answer is one object with `type`, `description`, `from`, `to` and `earnings`
 
 - **An answer that is no object with a list of rows under `earnings` is not landed.** The capture fails with `the answer is not a list of rows`.
 - **An answer that was cut short cannot be told from a whole one.** It gives no total and no pages, and it is [not known](data-quality.md#not-checked-yet) whether the provider cuts a long one.
+
+### The exchange details
+
+One request gives the whole calendar, from 2005 to some years ahead. The provider only tells how it stands now: a closure that is decided late, as a day of mourning, is there from the day the provider adds it. It is [loaded into ClickHouse](bronze.md#eodhd_rawexchange_holidays-and-eodhd_rawexchange_early_closes), and [`market_data.trading_days`](silver.md#market_datatrading_days) is built from it.
+
+- **The request spans 31 years, and that was never tried.** 12 years were the widest. A provider that refuses it fails the capture, which holds back nothing else. One that cuts the answer short cannot be told from a whole one here, and the [model's checks](silver.md#market_datatrading_days) say so.
+- **The width is one line** of `datasets.py`: `since` and `years_ahead`.
+- **The answer is landed without a look at it,** like the others.
+
+One object, as five real calls showed on 1 January 2027:
+
+| Field | Holds |
+| --- | --- |
+| `ExchangeHolidays` | An object keyed `"0"`, `"1"`, … of `{Date, Holiday, Type}`, all texts. `Type` was always `official`. It reached back to 2005 and ahead to 2035 at least, with 9 to 12 rows a year, one-off closures among them. Some rows fall on a weekend, beside a second row for the day observed |
+| `ExchangeEarlyCloseDays` | The same, with `EarlyClose`, a text whose form was not looked at. Five rows in all, for 2026 to 2028, and none for an earlier year |
+| `TradingHours` | `Open`, `Close`, `WorkingDays`, and `OpenUTC` and `CloseUTC`, which are fixed, and so wrong in summer |
+| `Timezone` | `America/New_York` |
+| `Code`, `Name`, `Country`, `Currency`, `OperatingMIC`, `isOpen`, `ActiveTickers`, `UpdatedTickers`, `PreviousDayUpdatedTickers` | Not read |
 
 ### Who is who
 

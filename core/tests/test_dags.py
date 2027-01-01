@@ -110,12 +110,19 @@ def signals(dag: Dag) -> list[str]:
     return [name for task in dag.tasks.values() for name in task.options.get("outlets", [])]
 
 
-def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its_seven_steps(
+def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its_eight_steps(
     dags: dict[str, Dag],
 ) -> None:
     daily = dags["daily"]
     steps = ["capture", "observe", "admit", "copy", "load", "load_symbols", "load_news"]
-    assert list(daily.tasks) == [*steps, "news_done", "all_ended_well"]
+    assert list(daily.tasks) == [
+        *steps,
+        "news_done",
+        "load_calendar",
+        "calendar_done",
+        "all_ended_well",
+    ]
+    steps.append("load_calendar")
     assert daily.tasks["load"].after == ["copy"]
     assert daily.tasks["load_symbols"].after == ["load"]
     assert signals(daily) == [
@@ -123,6 +130,8 @@ def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its
         "eodhd_raw.symbols",
         "eodhd_raw.news",
         "eodhd_raw.symbol_changes",
+        "eodhd_raw.exchange_holidays",
+        "eodhd_raw.exchange_early_closes",
     ]
     assert daily.tasks["all_ended_well"].after == steps
     assert "trigger_rule" not in daily.tasks["all_ended_well"].options
@@ -157,6 +166,20 @@ def test_news_that_is_refused_holds_back_nothing_and_its_model_is_still_built(
     assert news.options["command"] == ["load", "symbol-changes", "news", "--job", "daily-news"]
     assert "outlets" not in news.options
     assert done.after == ["load_news"]
+    assert done.options["trigger_rule"] == "all_done"  # Also when the load failed.
+
+
+def test_a_calendar_that_is_refused_holds_back_no_price_and_its_signals_still_come(
+    dags: dict[str, Dag],
+) -> None:
+    daily = dags["daily"]
+    calendar, done = daily.tasks["load_calendar"], daily.tasks["calendar_done"]
+    # It comes after every other load, and no other load reads the calendar.
+    assert calendar.after == ["news_done"]
+    assert calendar.options["trigger_rule"] == "all_done"
+    assert calendar.options["command"] == ["load", "exchange-details", "--job", "daily-calendar"]
+    assert "outlets" not in calendar.options
+    assert done.after == ["load_calendar"]
     assert done.options["trigger_rule"] == "all_done"  # Also when the load failed.
 
 

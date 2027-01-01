@@ -31,7 +31,7 @@ BODIES = {
     "dividends": "[]",
 }
 # The datasets of which `all_landed` lands nothing.
-NONE = {"symbols": 0, "symbol-changes": 0, "news": 0}
+NONE = {"symbols": 0, "symbol-changes": 0, "news": 0, "exchange-details": 0}
 
 
 def landed(archive: Path, dataset: str, content: str, session: date = MONDAY) -> Capture:
@@ -191,13 +191,15 @@ def daily(
         "load": ["load", "bars", "splits", "dividends"],
         "load_symbols": ["load", "symbols"],
         "load_news": ["load", "symbol-changes", "news"],
+        "load_calendar": ["load", "exchange-details"],
     }
     clickhouse = settings.CLICKHOUSE
     for name, command in commands.items():
         port = 1 if name in failing else clickhouse["port"]
         settings.CLICKHOUSE = {**clickhouse, "port": port}
         try:
-            call_command(*command, "--job", "daily-news" if name == "load_news" else job)
+            own = {"load_news": "daily-news", "load_calendar": "daily-calendar"}
+            call_command(*command, "--job", own.get(name, job))
         except CommandError:
             assert name in failing
         if name == "observe":  # Somebody has put the files right.
@@ -223,6 +225,7 @@ def daily(
             ["load_symbols"], "daily", "prod", 1, [(5, 3, 3)], id="only the lists' load failed"
         ),
         pytest.param(["load_news"], "daily", "prod", 1, [], id="only the news' load failed"),
+        pytest.param(["load_calendar"], "daily", "prod", 1, [], id="only the calendar's failed"),
         pytest.param(["build"], "daily", "prod", 1, [(6, 2, 3)], id="only one build failed"),
         pytest.param([], "backfill", "prod", 1, [(0, 3, 3)], id="another job"),
         pytest.param([], "daily", "dev", 1, [(0, 0, None)], id="elsewhere"),
@@ -299,6 +302,12 @@ def test_a_model_that_was_added_is_missed_until_it_was_built_by_the_same_query(
             ["load_symbols"], "prod", {"load run": "symbols not loaded"}, id="the lists' load"
         ),
         pytest.param(["load_news"], "prod", {"load run": "news not loaded"}, id="the news' load"),
+        pytest.param(
+            ["load_calendar"],
+            "prod",
+            {"load run": "exchange-details not loaded"},
+            id="the calendar's load",
+        ),
         pytest.param(
             ["build"], "prod", {"build run": "daily_prices: dbt build ended with 1"}, id="the build"
         ),

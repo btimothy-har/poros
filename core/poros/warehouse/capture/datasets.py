@@ -25,6 +25,10 @@ class Dataset:
     days_back: int | None = None
     # With `days_back`, the days it names go on to this many after its own day.
     days_ahead: int = 0
+    # The request names the days from this one, which does not move, up to 31 December of the year
+    # this many after its own day's.
+    since: date | None = None
+    years_ahead: int = 0
     # The answer is one object, with its rows in a list under this name. Any other is not landed.
     rows_under: str | None = None
     # The answer comes in pages of this many rows, one request for each.
@@ -43,6 +47,9 @@ class Dataset:
         if self.days_back is not None:
             asked["from"] = (session - timedelta(days=self.days_back)).isoformat()
             asked["to"] = (session + timedelta(days=self.days_ahead)).isoformat()
+        if self.since is not None:
+            asked["from"] = self.since.isoformat()
+            asked["to"] = date(session.year + self.years_ahead, 12, 31).isoformat()
         if self.page_size is not None:
             size_name, offset_name = self.page_params
             asked[size_name] = str(self.page_size)
@@ -83,6 +90,17 @@ DATASETS = {
             days_back=30,
             days_ahead=120,
             rows_under="earnings",
+        ),
+        # The exchange's holidays and early closes, as the calendar stands today: one request for
+        # the whole span. In 2027 it is 31 years, and 12 is the widest that was ever tried.
+        Dataset(
+            "exchange-details",
+            "eodhd",
+            "/exchange-details/US",
+            {"fmt": "json"},
+            today_only=True,
+            since=date(2005, 1, 1),
+            years_ahead=8,
         ),
         # The whole market's news of one day, with the full text of each article. The order of entry
         # puts what arrives while the pages are fetched at the end, so that no page moves.
