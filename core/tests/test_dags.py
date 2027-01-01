@@ -110,15 +110,20 @@ def signals(dag: Dag) -> list[str]:
     return [name for task in dag.tasks.values() for name in task.options.get("outlets", [])]
 
 
-def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its_six_steps(
+def test_daily_ends_with_the_loads_which_give_their_signals_and_is_judged_by_its_seven_steps(
     dags: dict[str, Dag],
 ) -> None:
     daily = dags["daily"]
-    steps = ["capture", "observe", "admit", "copy", "load", "load_symbols"]
-    assert list(daily.tasks) == [*steps, "all_ended_well"]
+    steps = ["capture", "observe", "admit", "copy", "load", "load_symbols", "load_news"]
+    assert list(daily.tasks) == [*steps, "news_done", "all_ended_well"]
     assert daily.tasks["load"].after == ["copy"]
     assert daily.tasks["load_symbols"].after == ["load"]
-    assert signals(daily) == ["eodhd_raw.daily_prices", "eodhd_raw.symbols"]
+    assert signals(daily) == [
+        "eodhd_raw.daily_prices",
+        "eodhd_raw.symbols",
+        "eodhd_raw.news",
+        "eodhd_raw.symbol_changes",
+    ]
     assert daily.tasks["all_ended_well"].after == steps
     assert "trigger_rule" not in daily.tasks["all_ended_well"].options
 
@@ -132,7 +137,27 @@ def test_a_symbol_list_that_is_refused_holds_back_no_price(dags: dict[str, Dag])
     assert symbols["outlets"] == ["eodhd_raw.symbols"]
     assert symbols["trigger_rule"] == "all_done"
     assert dags["market_data.securities"].options["schedule"] == ["eodhd_raw.symbols"]
+    # The news model waits for the news, for the guards of its older articles, and for the prices.
+    assert set(dags["market_data.news"].options["schedule"]) == {
+        "eodhd_raw.news",
+        "eodhd_raw.symbol_changes",
+        "eodhd_raw.daily_prices",
+    }
     assert dags["market_data.daily_prices"].options["schedule"] == ["eodhd_raw.daily_prices"]
+
+
+def test_news_that_is_refused_holds_back_nothing_and_its_model_is_still_built(
+    dags: dict[str, Dag],
+) -> None:
+    daily = dags["daily"]
+    news, done = daily.tasks["load_news"], daily.tasks["news_done"]
+    # No other load reads news, and no signal of the others waits for this one.
+    assert news.after == ["load_symbols"]
+    assert news.options["trigger_rule"] == "all_done"
+    assert news.options["command"] == ["load", "symbol-changes", "news", "--job", "daily-news"]
+    assert "outlets" not in news.options
+    assert done.after == ["load_news"]
+    assert done.options["trigger_rule"] == "all_done"  # Also when the load failed.
 
 
 def test_the_daily_admission_has_a_ceiling_and_gets_the_database_and_nothing_else(

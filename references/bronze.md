@@ -1,11 +1,11 @@
 # Bronze
 
-Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends and the symbol lists. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
+Bronze is what [landing](landing.md) holds, typed, in ClickHouse. It is the word for this layer. Its database is `eodhd_raw`. Nothing is removed and nothing is corrected. It has the bars, the splits, the dividends, the symbol lists, the symbol changes and the news. The DAG `daily` loads them on the server ([deploying](deploying.md#the-daily-load)), and a command does it by hand.
 
 ## Loading
 
 ```sh
-uv run --project core --env-file .env poros load          # all four datasets
+uv run --project core --env-file .env poros load          # all six datasets
 uv run --project core --env-file .env poros load bars    # one of them, or several
 ```
 
@@ -23,7 +23,7 @@ Each capture gets a line, and each dataset ends with one that counts the capture
 
 ### A value that cannot be typed
 
-**For splits, dividends and symbol lists, the row is loaded and the value is left out** (decisions [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) and [64](decisions/064-a-seat-finds-a-security-in-one-model.md)). Its column is null, or an empty text for `code`, and the row's `untyped` says which field it was and what was written:
+**For every dataset but bars, the row is loaded and the value is left out** (decisions [58](decisions/058-an-odd-value-of-a-split-or-a-dividend-is-left-out.md) and [64](decisions/064-a-seat-finds-a-security-in-one-model.md)). Its column is null, or empty where it cannot be null (a code, a list, the sentiment), and the row's `untyped` says which field it was and what was written:
 
 | In the file | In `untyped`, under the field's name |
 | --- | --- |
@@ -53,16 +53,20 @@ None of its rows go in. The command prints its file and the reason, loads the ot
 
 ### The reasons, and the rules
 
-A capture of any dataset is refused when:
+A capture of any dataset is refused when, on any of its pages:
 
 - The files are damaged or missing, or the body does not match its manifest.
 - The body is empty, is not JSON, or is not a list.
 - A row is not an object, or has a field twice or one that is not among its dataset's.
 
+**A capture of many pages, as news are, goes in with all its pages or not at all.** The message names the page at fault, and
+its row within that page.
+
 A value breaks its rule when one of these is so. In bars it refuses the capture, and in the other datasets it is [left out](#a-value-that-cannot-be-typed):
 
 - A field that has to be there is missing, empty or not a text, or a text has a broken character.
 - A date is not a day as `YYYY-MM-DD` from 1970-01-01 to 2149-06-06.
+- A moment of news is not one with a time zone, a list is not a list of texts, or the sentiment is not an object of numbers.
 - A number is not as its dataset sends it, or has more digits than the column holds. A price or the volume is a JSON number. A dividend's amount is a text of digits, with at most a minus sign and a point.
 
 What has to be there:
@@ -73,11 +77,13 @@ What has to be there:
 | Splits | `code`, `exchange`, `date`, `split` | Nothing |
 | Dividends | `code`, `exchange`, `date`, `dividend`, `unadjustedValue`, `currency` | `declarationDate`, `recordDate`, `paymentDate`, `period` |
 | Symbol lists | `Code` | `Name`, `Country`, `Exchange`, `Currency`, `Type`, `Isin` |
+| Symbol changes | `old_symbol`, `new_symbol` | `company_name`, `effective`, `exchange` |
+| News | Nothing | `date`, `title`, `content`, `link`, `symbols`, `tags`, `sentiment`. A missing list is empty |
 
 ### Is a capture in a table twice?
 
 ```sh
-uv run --project core --env-file .env poros load --check          # all four datasets
+uv run --project core --env-file .env poros load --check          # all six datasets
 uv run --project core --env-file .env poros load bars --check     # one of them
 ```
 
@@ -106,7 +112,7 @@ The load sets the window back to 100 before it inserts. Do this while no load is
 
 ## The tables
 
-They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, and the other three have their own names. Each has one row for each row of each capture. All four begin with the capture:
+They are in the database `eodhd_raw`, one for each dataset. The dataset `bars` is in `daily_prices`, `symbol-changes` in `symbol_changes`, and the others have their own names. Each has one row for each row of each capture. All four begin with the capture:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -165,6 +171,32 @@ The symbol list tells only today's state, so its `session` is the day that it wa
 
 A list can be refused like any capture. On the server it has [a task of its own](deploying.md#the-daily-load), so that holds back no price.
 
+### `eodhd_raw.symbol_changes`
+
+Each capture has the changes of the 30 days before it, so one change is there once for each capture that holds it.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `old_symbol`, `new_symbol` | `String` | The two codes. Empty when it could not be typed |
+| `company_name` | `Nullable(String)` | As sent |
+| `effective` | `Nullable(Date)` | The day of the change |
+| `exchange` | `LowCardinality(Nullable(String))` | As sent |
+
+### `eodhd_raw.news`
+
+**Every article of every capture,** so one article is there once for each capture that holds it, changed or not. A reader takes
+[`market_data.news`](silver.md#market_datanews), which keeps one.
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `requested_at` | `DateTime64(6, 'UTC')` | When the capture's first page was asked for. **`toDate(requested_at, 'America/New_York') > session` is a whole day,** and otherwise it is today so far |
+| `date` | `Nullable(DateTime64(6, 'UTC'))` | When the article was published |
+| `title`, `content`, `link` | `Nullable(String)` | As sent, compressed with ZSTD |
+| `symbols`, `tags` | `Array(String)` | As sent |
+| `sentiment` | `Map(LowCardinality(String), Decimal(38, 18))` | The provider's numbers under its own names, such as `polarity`. A null one is left out, and a key that is not there reads as 0, so ask `mapContains` first |
+
+On the server the news and the symbol changes have [a task of their own](deploying.md#the-daily-news).
+
 ## How the tables are defined
 
 By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement each. Files 007 to 009 and 013 are those of [the reference tables](spine.md#the-tables). Every load and every copy of the reference tables runs them all, in order, and so do the tests, through the command. So:
@@ -181,4 +213,4 @@ By the numbered SQL files in `core/poros/warehouse/raw/tables`, one statement ea
 
 ## The code
 
-`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py` and `symbols.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.
+`core/poros/warehouse/raw/loading.py` holds what the loads share. `bars.py`, `splits.py`, `dividends.py`, `symbols.py`, `symbol_changes.py` and `news.py` beside it each name a table and, for each of the provider's fields, the rule that reads it.

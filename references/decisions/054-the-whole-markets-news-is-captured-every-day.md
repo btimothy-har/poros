@@ -2,6 +2,7 @@
 status: active
 areas: [core/poros/warehouse/capture, core/poros/warehouse/providers, airflow]
 amends: [23, 38, 40]
+amended_by: [69]
 ---
 
 ## 54. The whole market's news is captured every day, with its full text

@@ -43,8 +43,8 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
    are all the tables that the model reads but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.
-3. A signal for each of them. Models give their own. Of the raw tables `daily_prices` and `symbols` have one so far, and
-   `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
+3. A signal for each of them. Models give their own. Of the raw tables `daily_prices`, `symbols`, `news` and
+   `symbol_changes` have one so far, and `outlets` in `airflow/dags/daily.py` is where the next one goes. **A model that reads `reference` alone would need a signal from `copy`,**
    and nothing gives one yet.
 
 No alert changes. **With more than one signal, a DAG waits until each has come.** Models that listen to the same signal start at the same
@@ -86,7 +86,7 @@ the parts that are there. ClickHouse joins small parts later by itself, as in an
 
 ## The models
 
-`market_data.daily_prices` has one row for each member of those universes and day, and `market_data.securities` one row for each admitted security, as it is today. What is in them and what is checked is in [silver](silver.md).
+`market_data.daily_prices` has one row for each member of those universes and day, `market_data.securities` one row for each admitted security, as it is today, and `market_data.news` one for each article and security that it names. What is in them and what is checked is in [silver](silver.md).
 
 ### What a reader sees during a build
 
@@ -154,6 +154,36 @@ rows and then one more, 1,550,000 rows in bronze, 14 MiB on disk. Real names com
 | Of which the `INSERT` | 22 ms, 34 MiB of ClickHouse's memory |
 
 The model reads one list and not all of them, so its build does not grow with the days.
+
+### `market_data.news`
+
+Measured on 1 January 2027 on the same Mac, with a year of invented articles as large in landing as a real year's: 876,000
+articles in 365 captures, 2,400 a day, 1.40 GB of files. Of 5,749 admitted securities an article named none (30 in 100),
+one (45), two (15), three (7) or eight (3).
+
+| Step | Took |
+| --- | --- |
+| The first load of the 365 captures | 221 s, and 0.2 GB of the loader's memory |
+| A day's load: yesterday whole and today so far, 3,000 articles | 1.1 s |
+| `dbt build --select news`, over 50 million bars | 22 s, and 1.34 GiB of ClickHouse's memory |
+
+| On disk | Rows | Size |
+| --- | --- | --- |
+| `eodhd_raw.news`, its long texts in ZSTD(3) | 876,000 | 1.18 GiB, of 3.96 GiB uncompressed |
+| `market_data.news`, in ZSTD(3) | 976,121 | 1.32 GiB, of 4.47 GiB |
+
+- **The bars are not what costs.** With one day of news older than the register and 217 million bars, about the server's
+  number, the build's query took 0.6 s, read 1.13 GiB and used 107 MiB: the guard that looks for each security's first bar
+  reads three columns of all of them.
+- **It takes about 3.8 GiB for a year while the model is built,** since the old table is there beside the new one, and
+  ClickHouse keeps it for 8 minutes after the swap. Both grow with each year of news, by about 2.5 GiB for the two at rest.
+  Today so far adds a second capture of most articles to bronze each day, which this year of one capture a day leaves out.
+- **The build grows with all the news ever loaded,** since the model is built whole.
+- **The first real build on the server is the one to look at,** with [the query above](#how-long-a-build-takes). Builds
+  that follow each other within 8 minutes each leave a copy of the model behind for that long.
+
+**Why the model's query has settings.** Without them ClickHouse joined the texts the other way round, and the build took
+4.5 GiB of memory with ZSTD(3). With the default compression the table took 2.25 GiB on disk.
 
 ## What is fixed, and where it comes from
 
