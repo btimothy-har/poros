@@ -22,6 +22,8 @@ NEW_YORK = ZoneInfo("America/New_York")
 _ROUNDED = Decimal("0.00005")
 # And it may have rounded on the way there too.
 _ROOM = 2
+# The provider first adjusts by the dividend rounded to 3 decimals, and by all of it only later.
+_CUT = Decimal("0.0005")
 
 
 class SeriesError(Exception):
@@ -82,10 +84,11 @@ class Scale:
 
     def fits(self, adjusted: Decimal, added: Decimal, sent: Sent) -> bool:
         """Whether the two are one number but for the rounding of the provider's, ours included when
-        it starts from one."""
+        it starts from one, or of the newest dividend."""
         their = self.their(sent)
         off = added / self.ours + (self.theirs.close + their) / self.theirs.adjusted
-        return abs(self.our(adjusted) - their) <= _ROOM * _ROUNDED * off
+        cut = their * _CUT / self.theirs.close
+        return abs(self.our(adjusted) - their) <= _ROOM * _ROUNDED * off + cut
 
 
 @dataclass(frozen=True)
@@ -223,14 +226,22 @@ def _lacking(price: Price, sent: Mapping[date, Sent]) -> list[tuple[Event, ...]]
     provider = price.provider or Decimal(0)
     last = sent[max(day for day in sent if day <= price.fetched_on)]
     later = last.adjusted / last.close
+    # Either of the two can have a recent dividend rounded, and the other in full.
+    cut = sum(_cut(sent, event) / event.factor for event in price.recent)
     found: list[tuple[Event, ...]] = []
     for size in range(len(price.recent) + 1):
         for choice in combinations(price.recent, size):
             added = later * _product(choice)
             off = 1 + added + provider * added * (1 / last.close + 1 / last.adjusted)
-            if abs(provider * added - sent[price.day].adjusted) <= _ROOM * _ROUNDED * off:
+            room = _ROOM * _ROUNDED * off + provider * added * cut
+            if abs(provider * added - sent[price.day].adjusted) <= room:
                 found.append(choice)
     return found
+
+
+def _cut(sent: Mapping[date, Sent], event: Event) -> Decimal:
+    """What the rounding of a dividend can make of the event's factor."""
+    return _CUT / sent[max(day for day in sent if day < event.day)].close
 
 
 def _not_in(sent: Mapping[date, Sent], event: Event, events: list[Event]) -> str | None:
@@ -244,6 +255,7 @@ def _not_in(sent: Mapping[date, Sent], event: Event, events: list[Event]) -> str
     # One of a day without a price shows on the next day that has one.
     ours = _product(other for other in events if before < other.day <= event.day)
     off = _ROOM * _ROUNDED * sum(1 / number for day in two for number in (day.close, day.adjusted))
+    off += _cut(sent, event)
     if abs(event.factor - 1) <= 2 * off:
         return "it is too small to be told from rounding"
     if abs(first / second - ours) > off:

@@ -96,7 +96,7 @@ uv run --project core --env-file .env poros adjusted --since 2027-01-04         
 December 2026, and 15 December is 14 days before the first of these. It costs 1 call unit for each security. No split was captured for 15 December, so one of that day would not be known.
 
 **It was run on the server on 1 January 2027:** 80 securities, so 80 call units, in 20 minutes. It settled 59 events, and after the next build
-3 of the 62 securities in doubt were left. [Which and why](data-quality.md#the-comparison-left-three-securities-in-doubt) is in data quality, and what becomes of them is open.
+3 of the 62 securities in doubt were left. [Which and why, and what becomes of them,](data-quality.md#the-comparison-left-three-securities-in-doubt) is in data quality.
 
 It takes each security of this table that had a split or dividend on that day or later, asks the provider for the
 security's own series, files the answer in [landing](landing.md#the-price-series-of-one-security), and holds ours against it. **Each
@@ -106,7 +106,7 @@ runs it on a schedule. It needs both stores, the archive and the provider's key.
 | It prints | Means |
 | --- | --- |
 | `security 1: agrees on 5530 days` | On every day that both have |
-| `security 2: differs on 12 of 5530 days, from … to …, by 0.9100% at most, on …` | By more than the rounding of the provider's four decimals |
+| `security 2: differs on 12 of 5530 days, from … to …, by 0.9100% at most, on …` | By more than the rounding of the provider's four decimals, and of [its newest dividend](#a-fresh-dividend-rounded-to-3-decimals) |
 | `security 3: the event of 2026-12-30 is settled for 5454 days that were fetched soon after: 0 were seen to hold it` | The answer is in `reference.provider_adjustments`. What it prints next of this security counts the answer already. **The table of prices takes it at its next build** |
 | `security 3: the event of 2026-12-30 stays in doubt on 5454 days: 2 old days fit neither with it nor without it` | No answer was written, and [the guess](#an-event-in-doubt) stays |
 | `… stays in doubt on 5454 days: the provider's own series does not change by it, so a person has to decide` | [As below](#a-series-that-never-takes-an-event-up) |
@@ -128,6 +128,21 @@ runs it on a schedule. It needs both stores, the archive and the provider's key.
   What it cannot notice is a provider that contradicts itself: an old value that holds an event from more than 14 days before the fetch which its
   own series leaves out, when that one's factor equals or undoes the factor in doubt.
 
+#### A fresh dividend, rounded to 3 decimals
+
+The provider can first adjust by a dividend rounded to 3 decimals, and [comes to the full amount later](data-quality.md#the-provider-can-adjust-by-a-fresh-dividend-rounded-to-3-decimals). Ours
+always takes the full amount. So beside the rounding of the four decimals, the command allows for what this rounding can make: 0.0005 over the close before the ex-day.
+
+| Where | Without it |
+| --- | --- |
+| The step of the series on the ex-day | An event that the series holds would stay in doubt |
+| An old price against the series, where either of the two can have the rounded amount and the other the full one | The old day would fit neither with the event nor without it |
+| Our adjusted close against the series, for one dividend, over the close of the last day that both have | The security would be reported as differing |
+
+**It cannot hide a missing event.** One is settled only when its whole step is more than twice what is allowed for, and else is "too small to be told
+from rounding". Where the adjusted close is about the close, that takes a dividend of more than 0.0018. Two or more dividends that the provider has rounded at
+one time can still be reported as a difference.
+
 #### A series that never takes an event up
 
 The provider's list of dividends can have one that its own adjusted series never applies. Then the series is no truth for that
@@ -140,8 +155,8 @@ answer is a row written by hand, with a `held_since` later than every old row's 
 INSERT INTO reference.provider_adjustments VALUES (7, '2026-12-24', '2027-01-01 00:00:00', now());
 ```
 
-**The same words need not mean that.** At the first run on the server they came for two securities, and of neither had the series left the event out: [one step was off by less than one
-part in a million, and one came a session early](data-quality.md#the-comparison-left-three-securities-in-doubt).
+**The same words need not mean that.** At the first run on the server they came for two securities, and of neither had the series left the event out: [one step was that of the rounded
+dividend, which is allowed for since, and one came a session early](data-quality.md#the-comparison-left-three-securities-in-doubt).
 
 When the dividend was not paid, nothing takes our event out yet. The command does not read such answers, so the other events in doubt of that security need theirs by hand too.
 

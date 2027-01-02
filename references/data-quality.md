@@ -29,6 +29,7 @@ The samples named below:
 - **1 Jan 2027, exchange details:** five requests for `US`, looked at for their shapes and counts alone.
 - **31 Dec 2026, news:** 12 requests without a ticker or with one, mostly for 28 and 29 Dec 2026. A very small sample. No text, title or link of an article is ever on this page.
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
+- **2 Jan 2027, dividends against the provider's own adjustment:** read on the server, counts only. The members' dividends in USD since 2015 whose `dividend` equals `unadjustedValue` and that have one amount in all captures: 14,363 events, 427 of them with more than 3 decimals.
 - **1 Jan 2027, the first night of 0.9.0 on the server:** its first `daily`, the builds of all seven models, and one run of `poros adjusted`. Counts, days and sizes only.
 
 ## Flaws that the owner accepted
@@ -218,11 +219,24 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 
 - **Seen:** 1 Jan 2027, on the server, one run of [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series) over the 80 securities with an event since 15 Dec 2026.
 - **Detail:** it settled 59 events. Before it, 180,453 rows of 62 securities said `provider_in_doubt`, and after the next build 13,639 rows of 3. No adjusted close was missing or at zero. The three, each with one event:
-  - **The benchmark's:** the provider's step at the ex-day differs from our factor by less than one part in a million, which is more than the command allows for rounding. The provider's value holds the event.
+  - **The benchmark's:** the provider's step at the ex-day differs from our factor by less than one part in a million, which was more than the command allowed for rounding. The provider's value holds the event. **Explained on 2 Jan 2027:** the step is that of [the dividend rounded to 3 decimals](#the-provider-can-adjust-by-a-fresh-dividend-rounded-to-3-decimals), to nine digits, and the command allows for it since.
   - **A step on another day:** the provider's series steps one session before the day that its own dividend feed gives.
   - **No one moment fits:** of the days that were fetched within one minute on 30 Dec, the one before the weekend held the event and the one after it did not. The provider's own series holds it on that day now, so ours differs there by 0.20%.
 - **One more difference,** of a security that is not in doubt: one day in 2020, by 0.10%. The bulk value of that day is unlike its neighbours'.
-- **Means:** the provider's whole-market answers of two days, fetched in the same minute, need not hold the same events. And its dividend feed and its adjusted series can disagree on the day. **What becomes of the three is open.** Until then their old rows say `provider_in_doubt`.
+- **Means:** the provider's whole-market answers of two days, fetched in the same minute, need not hold the same events. And its dividend feed and its adjusted series can disagree on the day. **What becomes of the three,** as the owner decided on 2 Jan 2027: the benchmark's event is left to the next run of the command, which has not been made yet with the new allowance. The other two stay in doubt as they are, and no answer is written by hand. Their old rows say `provider_in_doubt`.
+
+### The provider can adjust by a fresh dividend rounded to 3 decimals
+
+- **Seen:** 2 Jan 2027, [14,363 dividends of the members](#adding-to-this-page) since 2015. The provider's step at the ex-day was held against the one that the full amount makes, and the one that the amount rounded to 3 decimals makes.
+- **Detail:** the events with more than 3 decimals where the two can be told apart:
+
+  | Ex-day | Events | Fit the full amount | Fit the rounded one | Fit neither |
+  | --- | --- | --- | --- | --- |
+  | 2015 to September 2026 | 350 | 350 | 0 | 0 |
+  | October to December 2026 | 14 | 6 | 3 | 5 |
+
+  The benchmark's event of December 2026 fits the rounded amount, and its 5 earlier ones that can tell fit the full one. The method holds: of the 13,936 events with 3 decimals or fewer, 13,922 fit.
+- **Means:** the provider's adjustment of a fresh dividend looks provisional, and comes to the full amount within about three months. That is read from events of different ages, and no single one was watched as it changed. So our own arithmetic stays on the full amount, and [the comparison](silver.md#a-fresh-dividend-rounded-to-3-decimals) allows for the rounded one. The 5 that fit neither are not explained.
 
 ### A holiday is not empty, but had no row of a member
 
