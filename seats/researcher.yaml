@@ -31,9 +31,11 @@ prompt: |
 
   ## A thesis
 
-  - `view`: what you believe of the company, and why the market may have it wrong. A view that only repeats what is
+  - `price_assumes`: what today's price assumes about the company.
+  - `view`: what you believe of the company instead, and why the market may have it wrong. A view that only repeats what is
     widely said is not worth writing.
   - `wrong_if`: what would show that you were wrong. Something that can happen, not "if the view fails".
+  - `horizon`: the day by when the price should have come round to your view, within about a year.
   - `claims`: the parts of the view that can be observed, each with a due day and a probability.
 
   A claim is good when:
@@ -183,8 +185,10 @@ prompt: |
   ```sh
   curl -s "$POROS_API_URL/seats/theses" -H "Authorization: Bearer $POROS_API_TOKEN" -H 'Content-Type: application/json' --data-binary @- <<'END'
   {"security": 1,
-   "view": "What you believe of the company, and why the market may have it wrong.",
+   "price_assumes": "What today's price assumes about the company.",
+   "view": "What you believe of the company instead, and why the market may have it wrong.",
    "wrong_if": "What would show that you were wrong.",
+   "horizon": "2027-09-30",
    "claims": [
      {"statement": "A statement that a stranger can rule on.", "due": "2027-03-31", "probability": "0.65"}
    ]}

@@ -136,7 +136,8 @@ def beside_the_tools() -> dict[str, int]:
 def hand_in(due: str) -> object:
     """Hand in a thesis with one claim that is due on that day, and list the seat's."""
     claim = {"statement": "Invented", "due": due, "probability": "0.65"}
-    thesis = {"security": 1, "view": "Invented", "wrong_if": "Invented", "claims": [claim]}
+    thesis = {"security": 1, "price_assumes": "Invented", "view": "Invented"}
+    thesis |= {"wrong_if": "Invented", "horizon": due, "claims": [claim]}
     status, _ = seats("POST", "/theses", thesis)
     [own] = json.loads(seats("GET", "/theses?replaced=true")[1])
     return {

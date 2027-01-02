@@ -17,18 +17,20 @@ poros waker tell ──▶ queue ──▶ the waker ── starts one container
 ## A seat
 
 A seat is a file `<seat>.yaml` in [`seats/`](../seats/README.md), or in the folder that `POROS_SEATS_DIR` names instead. It is public, as all of the repository is (decision [66](decisions/066-the-seats-files-are-in-the-repository.md)). Its name has small letters, digits and dashes, 50 at most, and begins with a letter. **No code names
-a seat.** The file has the first four values, may have the fifth, and has no others:
+a seat.** The file needs `model`, `effort`, `resume` and `prompt`, may have `wakes_on` and `universe`, and has nothing else:
 
 ```yaml
 model: the name that the program knows the model by
 effort: low       # or medium, high, xhigh, max
 resume: true      # false: every turn begins a new conversation
 wakes_on: [day]   # or claim, or both. Left out: only a person wakes it
+universe: sp-500  # Left out: its theses can be on any company
 prompt: |
   The seat's instructions, as plain text.
 ```
 
 - **`wakes_on` is a list** of [what wakes the seat](#what-wakes-a-seat). A seat without it, or with an empty one, hears only what `poros waker tell` leaves.
+- **`universe` names a [universe](universe.md) that is loaded,** and the seat's theses are on its members alone ([how](#theses-claims-and-verdicts)). A file that names another cannot be used, so load a new universe before the seat's file names it.
 - **A test reads every file in `seats/`** with the harness's own reader, so one that it could not use fails the build, and not the server.
 - **Each change is a version.** Before a turn the waker reads the file. When a value differs from the seat's newest version, it records the next one, numbered from 1 for each seat. A comment is
   no value. The database refuses to change or delete a version. Going back to old values is a new version too.
@@ -96,7 +98,7 @@ What a seat believes, in a form that can be checked later. The rules are in `cor
 
 | | Is | Has |
 | --- | --- | --- |
-| Thesis | What a seat believes of one company | The [security's ID](identity.md), `view`, `wrong_if`, which says what would prove it wrong, and 1 to 10 claims |
+| Thesis | What a seat believes of one company | The [security's ID](identity.md), `price_assumes`, which says what today's price assumes, `view`, what the seat believes instead and why, `wrong_if`, which says what would prove it wrong, `horizon`, the day by when the price should have come round, and 1 to 10 claims |
 | Claim | A statement that somebody else can check from its own words | `statement`, `due`, a day, and `probability`, that it comes true |
 | Verdict | What another seat found of one claim | `outcome`, which is `came_true`, `did_not` or `cannot_tell`, and `evidence` |
 
@@ -106,6 +108,8 @@ What a seat believes, in a form that can be checked later. The rules are in `cor
 - **A claim gets one verdict, and not from the seat that wrote it,** whatever that seat's version.
 - **A thesis is taken or refused whole.** A refusal says which rule was broken, and in which claim. Nothing is trimmed.
 - **A security has to be admitted. One whose code is [in doubt](identity.md#flags) is taken:** the doubt is about the provider's code, and our ID still means the same company.
+- **Where the seat's file names a [universe](universe.md), the security has to be a member of it today,** by New York's day. Else the thesis is refused, also one that is to replace another about a company that has left since.
+- **A thesis from before 2 January 2027 can lack `price_assumes` and `horizon`,** which were not asked for then. The list gives `null` for both, and the page says so. No old row was changed.
 - **The texts are stored as the seat wrote them,** as a note is. [See what that means for the login](#the-login).
 
 | Request, with the pass | What it does |
@@ -116,7 +120,7 @@ What a seat believes, in a form that can be checked later. The rules are in `cor
 | `POST /seats/claims/{id}/verdict` with `{"outcome": "did_not", "evidence": "…"}` | Rules on a claim. Answers 201 with the verdict, or 422 with why not |
 
 ```json
-{"security": 1, "view": "…", "wrong_if": "…", "replaces": null,
+{"security": 1, "price_assumes": "…", "view": "…", "wrong_if": "…", "horizon": "2027-06-30", "replaces": null,
  "claims": [{"statement": "…", "due": "2027-03-31", "probability": "0.65"}]}
 ```
 
@@ -134,12 +138,13 @@ Constants in `theses.py`, over which a request is refused:
 
 | What | At most |
 | --- | --- |
+| `price_assumes` | 5,000 characters |
 | `view` | 10,000 characters |
 | `wrong_if` | 2,000 characters |
 | `statement` | 500 characters |
 | `evidence` | 2,000 characters |
 | Claims of a thesis | 10, and 1 at least |
-| `due` | 366 days after the day of writing |
+| `due` and `horizon` | 366 days after the day of writing, and a day later than it at least |
 | `probability` | Above 0 and below 1, a text with 4 digits after the point |
 
 ## The pages
@@ -149,9 +154,9 @@ What the seats did, for a person to read, in a browser. Django renders them, wit
 
 | Page | Shows |
 | --- | --- |
-| `/`, the seats | Each seat that has had a turn: its versions with model, effort, resume, what wakes it and when each was recorded, each version's prompt behind a click, its 10 newest turns, and its standing notes |
+| `/`, the seats | Each seat that has had a turn: its versions with model, effort, resume, what wakes it, its universe and when each was recorded, each version's prompt behind a click, its 10 newest turns, and its standing notes |
 | `/theses/` | All theses, newest first: seat, security, the day it was written, how many claims are open, due and ruled, and what replaced it |
-| `/theses/{id}/` | The view, what would prove it wrong, each claim with its due day, probability and verdict, and the ways to the turn that wrote it, the turn that ruled, and the thesis before and after |
+| `/theses/{id}/` | The horizon, what the price assumes, the view, what would prove it wrong, each claim with its due day, probability and verdict, and the ways to the turn that wrote it, the turn that ruled, and the thesis before and after |
 | `/waiting/` | The claims that are due and have no verdict, the oldest first, each with the turns it had and whether it waits, has a turn now or was [given up](#a-claim-without-a-verdict) |
 | `/turns/{id}/` | What woke the turn, what it was given, how it ended, its version, its messages in order, and the plans, notes, theses, verdicts and lookups that it wrote |
 
