@@ -2,8 +2,11 @@ models:
   - name: news
     description: >
       One row for each article that can be placed in time: its two moments, its text, the provider's
-      codes that it names, and our IDs for those that could be matched, which can be none. No replay
-      may read it without filtering on first_captured_at. references/silver.md says more.
+      codes that it names, and our IDs for those that could be matched, which can be none. An article
+      carries every company that it mentions. So an article about one company has the numbers of others
+      too, and that is no error: read what it is about before you take it for a company's own news.
+      News of the market or the economy has none. Search it by word with ILIKE on title and content, within
+      some days. No replay may read it without filtering on first_captured_at. references/silver.md says more.
     data_tests:
       - unique:
           name: no_article_is_twice
@@ -30,19 +33,25 @@ models:
       - name: article_id
         description: A hash of the article's link.
       - name: published_at
-        description: When the provider says it was published, in UTC.
+        description: >
+          When the provider says it was published, in UTC. A day in New York ends at its midnight, which is
+          toDateTime('2027-01-01', 'America/New_York') for the last day of 2026.
       - name: first_captured_at
         description: When the first capture that held it arrived. Nothing of the row was had before.
       - name: title
       - name: content
-        description: The full text.
+        description: >
+          The full text, which can be very long. Cut it, as with substringUTF8(content, 1, 500), and ask for
+          more of one article by its article_id.
       - name: link
       - name: symbols
-        description: The provider's codes that the article names, with their exchange.
+        description: The provider's codes of every company that the article mentions, with their exchange.
       - name: security_ids
         description: >
           Our own numbers for the securities among them that could be matched. It can be empty,
-          and an ID can be the wrong company's for an article from before the register knew the code.
+          and a company that is only mentioned has its number here like the one that the article is about.
+          For an article from before 30 December 2026 a number can be the wrong company's, because the
+          register did not know the codes yet.
       - name: tags
       - name: sentiment_polarity
         description: The provider's own, like the three after it. Null where it gave none.

@@ -3,7 +3,8 @@ models:
     description: >
       One row for each admitted security, as it is today: its ID, the code it holds, what the newest
       symbol list says of that code, and the universes it is a member of today. It is no record of an
-      earlier day, and no replay may read it as one. references/silver.md says more.
+      earlier day, and no replay may read it as one. It leads from a ticker to the security_id that every
+      other table and every tool takes, and back. references/silver.md says more.
     data_tests:
       - unique:
           name: one_row_for_each_security

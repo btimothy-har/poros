@@ -10,7 +10,7 @@ the prompts. It began as a trial on two tools. When the real program had been se
 
 - **Django serves them, at one address beside the seats' API.** No new program runs in the sandbox, and the gate opens one path.
 - **A tool is defined once, in Python, next to the checks that it runs.** It calls the same function as the request by `curl`, so no rule is there twice.
-- **The requests by `curl` stay** until the prompts no longer name them.
+- **The requests by `curl` stay** until the prompts no longer name them. They went the same day, with decision [77](077-a-prompt-says-what-a-seat-is-for.md).
 
 **Weighed by the agent who built it, and why not:**
 

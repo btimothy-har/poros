@@ -35,7 +35,7 @@ A seat can look up a company's fundamentals through Django, which files each ans
 | Folder | What lives there | What it may import |
 | --- | --- | --- |
 | `core/poros/project` | Django's settings and the `poros` command | |
-| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns and finds out what wakes it, their messages, their notes, and their theses with the claims and the verdicts on them, the API through which a seat submits a plan, looks up a company, keeps its notes, hands in a thesis, rules on another seat's claim, the MCP server that gives it the same doors as tools, and the read-only pages on which a person reads all of it | `trading` and `warehouse` |
+| `core/poros/thinking` | A Django app: the seats' versions, the waker, which gives each seat its turns and finds out what wakes it, their messages, their notes, and their theses with the claims and the verdicts on them, the MCP server through which a seat gets its tools, by which it reads the market data, looks up a company, keeps its notes, hands in a thesis and rules on another seat's claim, and the read-only pages on which a person reads all of it | `trading` and `warehouse` |
 | `core/poros/trading` | A Django app: plans, the engine's events, and the API that the engine calls | `warehouse` |
 | `core/poros/warehouse` | The other Django app. Its folders follow, highest layer first | Nothing of `trading` or `thinking` |
 | `core/poros/warehouse/management` | The commands, such as `poros capture`, `poros load`, `poros identity`, `poros universe` and `poros adjusted`, `records.py`, which reports runs to Logfire, and `comparing.py`, which holds our adjusted close against the provider's | All below |
@@ -81,7 +81,7 @@ gold      ClickHouse         only what a seat or the scorecard reads
 - **Another dataset from the provider:** one more entry in `core/poros/warehouse/capture/datasets.py`, its row in
   `references/landing.md`, and a loader in `raw`. One that only tells today's state is marked `today_only`, and one that has every calendar day `every_day`.
 - **Another dataset that a seat looks up, a security at a time:** a `SecurityDataset` in the same file, its row in `references/landing.md`, and a
-  request in `core/poros/thinking/api.py`, as in `references/thinking.md`. It is not in the daily list, and has no loader.
+  tool in `core/poros/thinking/tools.py`, as in `references/thinking.md`. It is not in the daily list, and has no loader.
 - **A raw table, or a change to one:** the next numbered SQL file in `core/poros/warehouse/raw/tables`, safe to run again,
   and `references/bronze.md`. What a merged file defines is never edited.
 - **Another name for a raw table:** the name in its files, and a line in `_MOVED` beside them, which renames the table that

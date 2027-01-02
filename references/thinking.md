@@ -3,14 +3,14 @@
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial, and no model has had a turn of the seats
 in [`seats/`](../seats/README.md):** the real program has been run [by hand only](#what-real-turns-have-shown), with invented seats. It is off, and no deploy starts it. Why it is built like this is in the decisions
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
-[63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md), [67](decisions/067-what-wakes-a-seat-is-in-its-file.md) and [76](decisions/076-a-seats-tools-come-from-an-mcp-server-in-django.md).
+[63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md), [67](decisions/067-what-wakes-a-seat-is-in-its-file.md), [76](decisions/076-a-seats-tools-come-from-an-mcp-server-in-django.md) and [77](decisions/077-a-prompt-says-what-a-seat-is-for.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
    the day's prices, due claims ──▶│                                                  │ its only way out
                     each message   ▼                                                  ▼
-                               Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, for a seat's requests: plans, notes, theses, claims, lookups, tools
+                               Postgres                                            the gate ──▶ Django's API, for a seat's tools
+                                                                                      │                └──▶ ClickHouse, to read market data
                                                                                       └──────▶ the model's host
 ```
 
@@ -37,6 +37,7 @@ prompt: |
 - **A turn points at the version it ran with,** and a plan at the turn that submitted it, in `thinking_submission`. So each result can be traced to a version.
 - **A file that cannot be used makes its seat wait:** one that is missing, is not YAML, lacks a value, or has a wrong one or an unknown key. Its updates stay in the queue, the other seats go on, and when the file is right
   again the seat goes on by itself. `poros waker seats` says why a seat waits, and so does the waker's log. A reason names a line or a key, and never quotes the file.
+- **A prompt says what the seat is for and how it works,** and at its end names what it can reach. It explains no tool and no table, because [the tools](#the-tools) do that themselves, and it does not have the engine's name.
 - **The prompt is in Postgres and in the file that the program reads,** and in no log and no record.
 
 | Command | What it does |
@@ -67,15 +68,11 @@ The waker makes them. A turn gets its own seat's three and nothing of another's.
 A note is a short text that a seat wrote for its later turns. **It belongs to the seat,** and to no version or conversation of it, so it outlives both.
 
 - **It is never changed.** It can be struck, with a reason, and then stays on record. A changed mind is a struck note and a new one. Each has the turn that wrote it, and a struck one the turn that struck it. The database refuses to delete a note, and to change one but for striking it once.
-- **A seat sees and strikes only its own.** The [pass](#the-pass) says which seat asks, so no request names one.
+- **A seat sees and strikes only its own.** The [pass](#the-pass) says which seat asks, so no call names one.
 - **They are few and short:** 1,000 characters for a note and for a reason, and 50 standing notes for a seat, both constants in `core/poros/thinking/notes.py`. A write over either is refused with what to do about it, and nothing is stored or trimmed.
 - **A note is stored as the seat wrote it,** as a plan's thesis is. [See what that means for the login](#the-login).
 
-| Request, with the pass | What it does |
-| --- | --- |
-| `POST /seats/notes` with `{"text": "…"}` | Writes one. Answers 201 with the note and its `id`, or 422 with why not |
-| `GET /seats/notes` | The standing notes, oldest first. With `?struck=true`, the struck ones too, with their reasons |
-| `POST /seats/notes/{id}/strike` with `{"reason": "…"}` | Strikes one. Answers 200 with the note, or 422 with why not |
+The [tools](#the-tools) are `write_note`, `list_notes`, which gives the struck ones too when asked, and `strike_note`.
 
 ### What the program is given
 
@@ -84,7 +81,7 @@ The waker puts the notes before the update, in the turn's own text. The update i
 | Turn | Before the update |
 | --- | --- |
 | The first of a conversation, so every turn of a seat that does not resume, and the first of a new version | A heading `Your standing notes`, and each note with its `id` and time, or `None.` |
-| A later one | One line: how many notes stand, and that the API lists them |
+| A later one | One line: how many notes stand, and that the tool `list_notes` lists them |
 
 **The text goes to the program on its input,** and not as an argument, because 50 notes and a long update can be more than Linux allows one argument. The waker writes it to `/instructions/update.txt`, and a shell opens that file as the program's input. Of that folder the program reads only `CLAUDE.md` by itself.
 
@@ -112,12 +109,12 @@ What a seat believes, in a form that can be checked later. The rules are in `cor
 - **A thesis from before 2 January 2027 can lack `price_assumes` and `horizon`,** which were not asked for then. The list gives `null` for both, and the page says so. No old row was changed.
 - **The texts are stored as the seat wrote them,** as a note is. [See what that means for the login](#the-login).
 
-| Request, with the pass | What it does |
+| Tool | What it does |
 | --- | --- |
-| `POST /seats/theses` | Hands in a thesis, as below. Answers 201 with the thesis, its `id` and those of its claims, or 422 with why not |
-| `GET /seats/theses` | The seat's own current theses, oldest first, with their claims and verdicts. With `?replaced=true`, the replaced ones too |
-| `GET /seats/claims/{id}` | One claim of any seat, as a judge needs it: the statement, the security, `written_on`, `due`, and the verdict or `null`. **It has neither the probability nor the view** |
-| `POST /seats/claims/{id}/verdict` with `{"outcome": "did_not", "evidence": "…"}` | Rules on a claim. Answers 201 with the verdict, or 422 with why not |
+| `hand_in_thesis` | Hands in a thesis, as below. Gives the thesis, its `id` and those of its claims |
+| `list_theses` | The seat's own current theses, oldest first, with their claims and verdicts, and the replaced ones too when asked |
+| `read_claim` | One claim of any seat, as a judge needs it: the statement, the security, `written_on`, `due`, and the verdict or `null`. **It has neither the probability nor the view** |
+| `rule_on_claim` | Rules on a claim, with `outcome` and `evidence`. Gives the verdict |
 
 ```json
 {"security": 1, "price_assumes": "…", "view": "…", "wrong_if": "…", "horizon": "2027-06-30", "replaces": null,
@@ -209,7 +206,7 @@ texts that a seat writes are stored as it wrote them ([see the login](#the-login
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
 | `POROS_SEATS_DIR` | Another folder of [seats' files](#a-seat) than `seats/`, on the machine that podman runs on, by its full path. [A deploy](deploying.md#the-seats-files) ignores it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
-| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only. The gate adds it to the agent's queries, the waker reads with it when the prices are in, and the API for [the tools `query` and `tables`](#the-tools). That user can only read, and only `market_data` |
+| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only. The waker reads with it when the prices are in, and the API for [the tools `query` and `tables`](#the-tools). That user can only read, and only `market_data` |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
 **None of the limits has a default,** and the waker refuses to start without one and names it. The seats' folder has one: `seats/`, which in the stack is the one beside `compose.yml`. They hold for the whole harness, and no seat has limits of its own.
@@ -221,7 +218,7 @@ The rules are in `core/poros/thinking/wakes.py`, and why they are so is in decis
 | In `wakes_on` | The seat is woken | The update says |
 | --- | --- | --- |
 | `day` | Once on a day in New York, when that day's prices are in | The day, and the newest session that has prices |
-| `claim` | Once for each claim that can be ruled on, has no verdict and is not the seat's own, when the prices after its due day are in | The claim's number, and what `GET /seats/claims/{id}` gives: neither the probability nor the view |
+| `claim` | Once for each claim that can be ruled on, has no verdict and is not the seat's own, when the prices after its due day are in | The claim's number, and what `read_claim` gives: neither the probability nor the view |
 
 The texts are fixed in code and the same for every seat. What to do with them is for the seat's prompt to say.
 
@@ -270,15 +267,16 @@ SHA-256, and the waker takes it out of every line that it stores.
 
 ### The gate
 
-A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets three things through:
+A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf). It lets two things through:
 
 | To | What |
 | --- | --- |
-| `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
-| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), the four for [theses, claims and verdicts](#theses-claims-and-verdicts), `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company), and `/seats/mcp`, the one address of [the tools](#the-tools). Nothing else |
+| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, and `/seats/mcp`, the one address of [the tools](#the-tools). Nothing else. **No seat writes a plan yet,** and that door is there for when one does |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
-**A seat reads the news** in [`market_data.news`](silver.md#market_datanews): a company's by its ID, that of some days, and a search by word. The seats' files give each command.
+**ClickHouse is not among them.** A seat reads it with [the tool `query`](#the-tools), and Django asks it.
+
+**A seat reads the news** in [`market_data.news`](silver.md#market_datanews): a company's by its ID, that of some days, and a search by word.
 
 **A seat finds a security's ID by its ticker,** or the ticker and name by the ID, in [`market_data.securities`](silver.md#market_datasecurities).
 
@@ -301,20 +299,20 @@ In the second way the sandbox can still use the login through the gate, but not 
 ## The tools
 
 A tool is a door of a seat that the program itself knows, with a description and a type for each field, so that no prompt has to explain it. Django serves them as an MCP server (the protocol by which Claude Code gets tools from elsewhere) at one
-address, `/seats/mcp`, with the pass of the turn. **The requests by `curl` stay beside them, and no seat's prompt speaks of the tools yet.** The agent sees each with `mcp__poros__` in front of its name.
+address, `/seats/mcp`, with the pass of the turn. **They are the only doors of a seat.** The agent sees each with `mcp__poros__` in front of its name.
 
-| Tool | Does | The same as |
-| --- | --- | --- |
-| `query` | Sends one statement to ClickHouse, and gives the answer as text | A query through the gate |
-| `tables` | Lists the tables that the seat can read and what each holds, or says what the columns of one mean | |
-| `fundamentals` | [Looks a company up](#looking-up-a-company) | `POST /seats/fundamentals` |
-| `list_theses`, `hand_in_thesis` | The seat's own [theses](#theses-claims-and-verdicts), and a new one with its claims | `GET` and `POST /seats/theses` |
-| `list_notes`, `write_note`, `strike_note` | The seat's [notes](#notes) | `GET` and `POST /seats/notes`, `POST /seats/notes/{id}/strike` |
-| `read_claim`, `rule_on_claim` | A claim of any seat, and the verdict on another seat's | `GET /seats/claims/{id}`, `POST /seats/claims/{id}/verdict` |
+| Tool | Does |
+| --- | --- |
+| `query` | Sends one statement to ClickHouse, and gives the answer as text |
+| `tables` | Lists the tables that the seat can read and what each holds, or says what the columns of one mean |
+| `fundamentals` | [Looks a company up](#looking-up-a-company) |
+| `list_theses`, `hand_in_thesis` | The seat's own [theses](#theses-claims-and-verdicts), and a new one with its claims |
+| `list_notes`, `write_note`, `strike_note` | The seat's [notes](#notes) |
+| `read_claim`, `rule_on_claim` | A claim of any seat, and the verdict on another seat's |
 
-There is none for a plan, as no seat writes one yet.
+There is none for a plan, as no seat writes one yet. Its request, `POST /seats/plans`, is open to the sandbox as it was.
 
-- **A tool runs the same function as the request,** so its rules, its refusals and its records are the same. What a field is for and what limits it has stand on the field, in the schema that both share.
+- **What a field is for and what limits it has stand on the field,** in the schema beside the rules.
 - **A wrong input is refused before our code runs,** with the field's name and the reason. A refusal by our code, such as a note that is too long, comes the same way: as the tool's result, marked as an error.
 - **What `tables` says is written once, beside dbt's models** in `dbt/models`. Each build puts it into ClickHouse as comments ([dbt](dbt.md#writing-a-model)), so a table says nothing of itself until its first build by a version after 0.9.1. ClickHouse shows a user only the tables that it can read.
 - **A query's answer has 30,000 characters at most.** One that was cut ends with a whole row, and its first line begins with `CUT`. Claude Code puts a result of over 50,000 into a file by itself, so ours comes first. **A part of a company's answer can be longer, up to 100,000,** and then the agent finds it in such a file.
@@ -342,8 +340,8 @@ What its documentation says, read on 2 January 2027. **Most of it was not tried 
 
 ### Adding a tool
 
-1. Write its input as a schema: each field with a type and a description, which is what the agent reads. A rule about a field stands there. When the seats' API has a request for it, both take the same schema, which is beside the rules, as `NewThesis` is in `theses.py`.
-2. Add it to `TOOLS` in `core/poros/thinking/tools.py`, with a description of the whole and what it runs: a function of the turn and the input that gives a text. It calls what the request calls, and a refusal is that function's own error.
+1. Write its input as a schema: each field with a type and a description, which is what the agent reads. A rule about a field stands there. It is beside the rules, as `NewThesis` is in `theses.py`.
+2. Add it to `TOOLS` in `core/poros/thinking/tools.py`, with a description of the whole and what it runs: a function of the turn and the input that gives a text. A refusal is that function's own error.
 3. Nothing else changes: not the gate, the image or the waker.
 4. Test it in `core/tests/test_tools.py`.
 
@@ -374,12 +372,11 @@ If it does not connect, a new line `api:8000` in [the gate's log](#the-gate) mea
 
 ## Looking up a company
 
-`POST /seats/fundamentals`, with the pass of the turn. Django asks the provider, files the whole answer in [landing](landing.md#fundamentals), and gives the seat a part of it. The seat never has the
+The tool `fundamentals`. Django asks the provider, files the whole answer in [landing](landing.md#fundamentals), and gives the seat a part of it. The seat never has the
 provider's address or key, and never names a code: Django takes the one that the security has now.
 
-```sh
-curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API_TOKEN" -H 'Content-Type: application/json' \
-  -d '{"security": 1, "part": ["Financials", "Income_Statement", "quarterly"], "newest": 4}'
+```json
+{"security": 1, "part": ["Financials", "Income_Statement", "quarterly"], "newest": 4}
 ```
 
 | Field | Is |
@@ -400,7 +397,7 @@ curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API
 - **An answer younger than 12 hours is not bought again.** The part is cut from the archive's capture, and no request is made. One that was asked for by another code than today's is passed over, and so is one that cannot be read.
 - **A day's budget of call units is `POROS_LOOKUP_UNITS_A_DAY`.** A request costs 10, and one that failed counts too, because nobody knows whether the provider counted it. The day begins at midnight GMT, as the provider's does.
   The setting has no default: **without it only the archive answers.**
-- **A failure is an answer:** status 422 with a short `detail`, and `fetched_at` when there is an answer that lacks the part. So it is when the security is not admitted, its code is [in doubt](identity.md#flags), the budget is used up, or the provider fails or does not know it.
+- **A failure is an answer:** a short reason, with when the provider's answer arrived if there is one that lacks the part. So it is when the security is not admitted, its code is [in doubt](identity.md#flags), the budget is used up, or the provider fails or does not know it.
 - **Every lookup is a row in `thinking_lookup`,** also one that failed: the turn, the security, the part, `provider` or `archive`, the units, the capture, when, and the reason. A question that the API cannot read, or one without a valid pass, is none.
 - **Lookups go one at a time,** over all seats, so that two cannot buy one answer twice or go over the budget together. Up to four are taken at once, of which three wait. **A fifth is refused,** with a reason, so that they cannot use up the API's threads.
 
@@ -409,7 +406,7 @@ curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API
 ### What the API service holds
 
 The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** For the tools `query` and `tables` it has ClickHouse's address with the login of the user `sandbox`, who can only read, and of ClickHouse nothing more. It already had Poros's database and the engine's token.
-Nothing of the agent's runs in it, and the gate lets only a seat's own requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
+Nothing of the agent's runs in it, and the gate lets only the tools' address and the plan's through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
 
 ## What is checked, and where
 
