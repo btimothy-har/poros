@@ -17,9 +17,11 @@ from pydantic import ConfigDict, Field
 from poros.thinking.models import Claim, Thesis, Turn, Verdict
 from poros.thinking.texts import fault_of, longest
 from poros.warehouse.identity.models import Security
+from poros.warehouse.universe.reading import universes_of
 
 # The most characters of each text.
 LONGEST_VIEW = 10_000
+LONGEST_PRICE_ASSUMES = 5_000
 LONGEST_WRONG_IF = 2_000
 LONGEST_STATEMENT = 500
 LONGEST_EVIDENCE = 2_000
@@ -27,6 +29,8 @@ LONGEST_EVIDENCE = 2_000
 MOST_CLAIMS = 10
 # How many days after the day it is written a claim can be due at most.
 FURTHEST_DUE = 366
+# And how many days after it the horizon of a thesis can be.
+FURTHEST_HORIZON = 366
 
 _NEW_YORK = ZoneInfo("America/New_York")
 _DAY = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
@@ -67,13 +71,23 @@ class NewThesis(Schema):
     security: int = Field(
         description="The company, by its `security_id` in market_data.securities."
     )
+    price_assumes: str = Field(
+        description="What today's price assumes about the company.",
+        json_schema_extra=longest(LONGEST_PRICE_ASSUMES),
+    )
     view: str = Field(
-        description="What you believe of the company, and why.",
+        description="What you believe instead, and why you are right and the market is not.",
         json_schema_extra=longest(LONGEST_VIEW),
     )
     wrong_if: str = Field(
         description="What would show that the view is wrong.",
         json_schema_extra=longest(LONGEST_WRONG_IF),
+    )
+    # A text for the same reason as a claim's due day.
+    horizon: str = Field(
+        description="The day by when the price should have come round to your view, as 2027-03-31: "
+        f"later than today in New York, and {FURTHEST_HORIZON} days after today at most.",
+        json_schema_extra={"format": "date"},
     )
     claims: list[NewClaim] = Field(
         description="What can be checked of the view. Each is ruled on by another seat after its "
@@ -147,8 +161,11 @@ class OwnThesis(Schema):
     security: int = Field(alias="security_id")
     written_at: datetime
     turn_id: int
+    # Neither was asked for at first, so an old thesis has null for both.
+    price_assumes: str | None
     view: str
     wrong_if: str
+    horizon: date | None
     replaces: int | None = Field(alias="replaces_id")
     replaced_by: int | None
     claims: list[OwnClaim]
@@ -198,14 +215,18 @@ def theses_of(seat: str, *, replaced: bool) -> QuerySet[Thesis]:
 def hand_in(turn: Turn, new: NewThesis) -> Thesis:
     """Store the thesis with its claims, or nothing of it."""
     written_at = now()
+    today = day_of(written_at)
+    _check(new.price_assumes, "what the price assumes", LONGEST_PRICE_ASSUMES)
     _check(new.view, "a view", LONGEST_VIEW)
     _check(new.wrong_if, "what would prove it wrong", LONGEST_WRONG_IF)
+    horizon = _later_day(new.horizon, "the horizon", today, FURTHEST_HORIZON)
     if not 1 <= len(new.claims) <= MOST_CLAIMS:
         raise ThesisError(f"a thesis has 1 to {MOST_CLAIMS} claims, and this one {len(new.claims)}")
-    claims = [_claim(n, claim, day_of(written_at)) for n, claim in enumerate(new.claims, start=1)]
+    claims = [_claim(n, claim, today) for n, claim in enumerate(new.claims, start=1)]
     # One whose code is in doubt is taken: the ID still means the same company.
     if not Security.objects.filter(id=new.security).exists():
         raise ThesisError(f"security {new.security} is not admitted")
+    _check_universe(turn.version.universe, new.security, today)
     # Two requests of one turn cannot both take a place. A seat has one turn at a time, so nobody
     # else writes its theses.
     Turn.objects.select_for_update().get(id=turn.id)
@@ -216,8 +237,10 @@ def hand_in(turn: Turn, new: NewThesis) -> Thesis:
         turn=turn,
         security_id=new.security,
         written_at=written_at,
+        price_assumes=new.price_assumes,
         view=new.view,
         wrong_if=new.wrong_if,
+        horizon=horizon,
         replaces_id=new.replaces,
     )
     for claim in claims:
@@ -267,27 +290,24 @@ def _claim(place: int, new: NewClaim, today: date) -> Claim:
     _check(new.statement, f"the statement of claim {place}", LONGEST_STATEMENT)
     return Claim(
         statement=new.statement,
-        due=_due(place, new.due, today),
+        due=_later_day(new.due, f"the due day of claim {place}", today, FURTHEST_DUE),
         probability=_probability(place, new.probability),
     )
 
 
-def _due(place: int, text: str, today: date) -> date:
+def _later_day(text: str, what: str, today: date, furthest: int) -> date:
+    """A day that is later than today, and so many days after it at most."""
     try:
-        due = date.fromisoformat(text) if _DAY.fullmatch(text) else None
+        day = date.fromisoformat(text) if _DAY.fullmatch(text) else None
     except ValueError:
-        due = None
-    if due is None:
-        raise ThesisError(f"the due date of claim {place} is no day as 2027-01-04 is one")
-    if due <= today:
-        raise ThesisError(
-            f"claim {place} is due on {due}, which is not later than today, {today} in New York"
-        )
-    if due > today + timedelta(days=FURTHEST_DUE):
-        raise ThesisError(
-            f"claim {place} is due on {due}, which is over {FURTHEST_DUE} days after today, {today}"
-        )
-    return due
+        day = None
+    if day is None:
+        raise ThesisError(f"{what} is no day as 2027-01-04 is one")
+    if day <= today:
+        raise ThesisError(f"{what} is {day}, which is not later than today, {today} in New York")
+    if day > today + timedelta(days=furthest):
+        raise ThesisError(f"{what} is {day}, which is over {furthest} days after today, {today}")
+    return day
 
 
 def _probability(place: int, text: str) -> Decimal:
@@ -298,6 +318,15 @@ def _probability(place: int, text: str) -> Decimal:
             "after the point at most, as 0.65 is one"
         )
     return probability
+
+
+def _check_universe(universe: str | None, security: int, today: date) -> None:
+    """A seat whose file names a universe writes on its members of today alone."""
+    if universe and universe not in universes_of([security], today).get(security, []):
+        raise ThesisError(
+            f"security {security} is not a member of {universe} today, {today} in New York, and "
+            "your theses are on its members alone"
+        )
 
 
 def _check_place(seat: str, new: NewThesis) -> None:

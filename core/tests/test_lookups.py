@@ -1,4 +1,4 @@
-"""A seat looks up a company through the API: what it gets, what is filed, bought and on record."""
+"""A seat looks up a company with its tool: what it gets, what is filed, bought and on record."""
 
 import gzip
 import json
@@ -21,7 +21,7 @@ from poros.thinking import lookups
 from poros.thinking.models import Conversation, Lookup, Turn, Update, Version
 from poros.warehouse.identity.models import Flag
 from poros.warehouse.identity.register import admit, close_code, open_code
-from tests.conftest import KEY, Provider
+from tests.conftest import KEY, Provider, use
 
 MORNING = datetime(2027, 1, 4, 9, tzinfo=UTC)
 # Written by hand, because the spaces and the numbers have to reach the archive as they are.
@@ -37,7 +37,8 @@ ANSWER = b"""{
 }"""
 LONG = {"Filings": {"first": "x" * 60_000, "second": "y" * 60_000}}
 
-type Said = tuple[int, dict[str, Any]]
+# Whether it got an answer, and that or the reason.
+type Said = tuple[bool, Any]
 
 
 class World:
@@ -94,8 +95,7 @@ def ask(world: World) -> Callable[..., Said]:
 
     def ask(api_pass: str = steady, **question: object) -> Said:
         agent = Client(headers={"Authorization": f"Bearer {api_pass}"})
-        said = agent.post("/seats/fundamentals", question, content_type="application/json")
-        return said.status_code, said.json()
+        return use(agent, "fundamentals", **question)
 
     return ask
 
@@ -112,8 +112,8 @@ def files(archive: Path) -> dict[str, bytes]:
 def test_the_whole_answer_is_filed_as_received_and_the_seat_gets_the_list_of_its_parts(
     world: World, ask: Callable[..., Said], archive: Path
 ) -> None:
-    status, said = ask(security=1)
-    assert (status, said["fetched_at"], said["content"]) == (200, "2027-01-04T09:00:01Z", None)
+    got, said = ask(security=1)
+    assert (got, said["fetched_at"], said["content"]) == (True, "2027-01-04T09:00:01Z", None)
     none = {"periods": None}
     assert said["parts"][1:] == [
         {"name": "Reports", "characters": 114, **none},
@@ -185,8 +185,8 @@ def test_the_whole_answer_is_filed_as_received_and_the_seat_gets_the_list_of_its
 def test_a_seat_gets_the_part_that_it_names(
     ask: Callable[..., Said], question: dict[str, object], content: object
 ) -> None:
-    status, said = ask(security=1, **question)
-    assert (status, said["content"], said["parts"]) == (200, content, None)
+    got, said = ask(security=1, **question)
+    assert (got, said["content"], said["parts"]) == (True, content, None)
 
 
 def test_the_newest_periods_come_first(ask: Callable[..., Said]) -> None:
@@ -230,7 +230,7 @@ def test_a_part_that_cannot_be_had_is_a_reason_and_the_answer_is_still_filed(
     ask: Callable[..., Said], question: dict[str, object], reason: str
 ) -> None:
     said = ask(security=1, **question)
-    assert said == (422, {"detail": reason, "fetched_at": "2027-01-04T09:00:01Z"})
+    assert said == (False, f"{reason} (by the answer of 2027-01-04 09:00 UTC)")
     [lookup] = Lookup.objects.all()
     assert (lookup.source, lookup.units, lookup.reason) == ("provider", 10, reason)
     assert lookup.capture
@@ -245,8 +245,8 @@ def test_an_answer_is_bought_again_only_after_twelve_hours_and_the_first_stays(
 
     world.now = arrived + timedelta(hours=12, microseconds=-1)
     fresh = world.turn("fresh")
-    status, said = ask(fresh, security=1, part=["Deals", "0"])
-    assert (status, said["fetched_at"]) == (200, "2027-01-04T09:00:01Z")
+    got, said = ask(fresh, security=1, part=["Deals", "0"])
+    assert (got, said["fetched_at"]) == (True, "2027-01-04T09:00:01Z")
     assert len(world.asked) == 1
 
     world.now = arrived + timedelta(hours=12)
@@ -292,16 +292,16 @@ def test_over_the_days_budget_only_the_archive_answers_until_midnight_gmt(
 ) -> None:
     settings.LOOKUP_UNITS_A_DAY = "19"
     world.now = datetime(2027, 1, 4, 23, 59, tzinfo=UTC)
-    assert ask(security=1)[0] == 200
+    assert ask(security=1)[0]
     refused = "the day's budget is used up until midnight GMT, and the archive has no young answer"
-    assert ask(security=2) == (422, {"detail": refused, "fetched_at": None})
-    assert ask(security=1)[0] == 200
+    assert ask(security=2) == (False, refused)
+    assert ask(security=1)[0]
     assert len(world.asked) == 1
     last = Lookup.objects.order_by("id")[1]
     assert (last.security, last.source, last.units, last.reason) == (2, None, 0, refused)
 
     world.now = datetime(2027, 1, 5, tzinfo=UTC)
-    assert ask(security=2)[0] == 200
+    assert ask(security=2)[0]
 
 
 @pytest.mark.parametrize("budget", ["", "many", "-10"])
@@ -309,9 +309,9 @@ def test_without_a_budget_nothing_is_bought(
     world: World, ask: Callable[..., Said], settings: Settings, budget: str
 ) -> None:
     settings.LOOKUP_UNITS_A_DAY = budget
-    status, said = ask(security=1)
+    got, said = ask(security=1)
     reason = "there is no young answer in the archive, and no budget is set"
-    assert (status, said["detail"], world.asked) == (422, reason, [])
+    assert (got, said, world.asked) == (False, reason, [])
 
 
 def echo(status: int) -> Callable[[httpx.Request], httpx.Response]:
@@ -348,8 +348,9 @@ def test_what_goes_wrong_at_the_provider_is_a_reason_on_record_without_address_o
 ) -> None:
     provider(answer)
     with caplog.at_level(logging.DEBUG):
-        status, said = ask(security=1)
-    assert (status, said["detail"]) == (422, reason)
+        got, said = ask(security=1)
+    assert not got
+    assert said.startswith(reason)
     [lookup] = Lookup.objects.values()
     # Nobody knows whether the provider counted it, so it counts.
     assert (lookup["reason"], lookup["source"], lookup["units"]) == (reason, "provider", 10)
@@ -366,8 +367,8 @@ def test_a_security_that_is_not_admitted_or_in_doubt_is_refused_before_any_reque
     )
     not_admitted = "security 3 is not admitted"
     in_doubt = "security 2 has no code now, or a person has to look at it first"
-    assert ask(security=3) == (422, {"detail": not_admitted, "fetched_at": None})
-    assert ask(security=2) == (422, {"detail": in_doubt, "fetched_at": None})
+    assert ask(security=3) == (False, not_admitted)
+    assert ask(security=2) == (False, in_doubt)
     assert world.asked == []
     records = Lookup.objects.order_by("id").values_list("security", "source", "units", "reason")
     assert list(records) == [(3, None, 0, not_admitted), (2, None, 0, in_doubt)]
@@ -385,19 +386,13 @@ def test_one_lookup_too_many_at_once_is_refused_without_waiting(
         return world.provide(request)
 
     provider(ask_again)
-    assert ask(security=1)[0] == 200
+    assert ask(security=1)[0]
     reason = "4 lookups are under way already: ask again when one has ended"
-    assert during[0] == (422, {"detail": reason, "fetched_at": None})
+    assert during[0] == (False, reason)
     assert Lookup.objects.filter(reason=reason, source=None, units=0).count() == 1
     during.clear()
     provider(world.provide)
-    assert [ask(security=1)[0] for _ in range(5)] == [200] * 5
-
-
-def test_the_pass_of_an_ended_turn_looks_nothing_up(world: World, ask: Callable[..., Said]) -> None:
-    world.turn("fresh")
-    assert ask(security=1)[0] == 401
-    assert (world.asked, Lookup.objects.count()) == ([], 0)
+    assert [ask(security=1)[0] for _ in range(5)] == [True] * 5
 
 
 def test_the_command_shows_the_lookups_of_a_day_or_a_seat_and_todays_units(

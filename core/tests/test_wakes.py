@@ -18,7 +18,7 @@ from poros.thinking.models import Claim, Turn, Update
 from poros.thinking.turns import Caps, Waker, add_update
 from poros.thinking.wakes import Prices, PricesError, newest_prices
 from poros.warehouse.identity.models import Security
-from tests.conftest import MARKET_DATA, Agent, InTurn, NoUpdateError
+from tests.conftest import MARKET_DATA, Agent, InTurn, NoUpdateError, use
 
 MONDAY, TUESDAY, WEDNESDAY = (date(2027, 1, day) for day in (4, 5, 6))
 
@@ -90,25 +90,32 @@ def claims(world: World, in_turn: InTurn) -> Callable[..., list[Claim]]:
             {"statement": f"Invented {n}", "due": str(day), "probability": "0.65"}
             for n, day in enumerate(due)
         ]
-        thesis = {"security": 1, "view": "A view", "wrong_if": "Invented", "claims": claims}
+        thesis = {
+            "security": 1,
+            "price_assumes": "Invented",
+            "view": "A view",
+            "wrong_if": "Invented",
+            "horizon": "2027-06-30",
+            "claims": claims,
+        }
         world.now = morning(MONDAY)
-        turn = in_turn(seat, lambda agent: post(agent, "theses", thesis))
+        turn = in_turn(seat, lambda agent: do(agent, "hand_in_thesis", **thesis))
         Turn.objects.filter(id=turn).update(started_at=datetime(2026, 1, 1, tzinfo=UTC))
         return list(Claim.objects.filter(thesis__turn=turn))
 
     return write
 
 
-def post(agent: Browser, path: str, body: object) -> None:
-    answer = agent.post(f"/seats/{path}", body, content_type="application/json")
-    assert answer.status_code == 201, answer.content
+def do(agent: Browser, tool: str, **given: object) -> None:
+    done, said = use(agent, tool, **given)
+    assert done, said
 
 
 def rule(api_pass: str) -> None:
     """Rule on the turn's claim, if it has one."""
     if claim := Turn.objects.latest("id").update.claim_id:
         agent = Browser(headers={"Authorization": f"Bearer {api_pass}"})
-        post(agent, f"claims/{claim}/verdict", {"outcome": "did_not", "evidence": "Invented"})
+        do(agent, "rule_on_claim", claim=claim, outcome="did_not", evidence="Invented")
 
 
 def given(updates: list[Update]) -> list[tuple[str, int | None]]:
@@ -175,7 +182,7 @@ def test_while_the_prices_cannot_be_read_only_updates_by_hand_get_turns(
     assert world.said.count(f"no seat is woken by its file: {refused.value}") == 1
 
 
-def test_a_claim_wakes_one_seat_which_gets_what_the_api_gives_and_neither_probability_nor_view(
+def test_a_claim_wakes_one_seat_which_gets_what_the_tool_gives_and_neither_probability_nor_view(
     world: World, claims: Callable[..., list[Claim]], in_turn: InTurn
 ) -> None:
     [claim] = claims(TUESDAY)
@@ -188,7 +195,7 @@ def test_a_claim_wakes_one_seat_which_gets_what_the_api_gives_and_neither_probab
     heading, _, known = update.text.partition("\n\n")
     assert heading == f"Claim {claim.id} can be ruled on."
     got: list[Any] = []
-    in_turn("other", lambda agent: got.append(agent.get(f"/seats/claims/{claim.id}").json()))
+    in_turn("other", lambda agent: got.append(use(agent, "read_claim", claim=claim.id)[1]))
     assert [json.loads(known)] == got
     assert set(got[0]) == {"id", "statement", "security", "written_on", "due", "verdict"}
 

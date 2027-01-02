@@ -27,6 +27,8 @@ class Version(models.Model):
     prompt = models.TextField()
     # What wakes it beside a person. Nothing did before there was such a list.
     wakes_on = ArrayField(models.TextField(), default=list)
+    # Whose members its theses are on. None when any company will do.
+    universe = models.TextField(null=True)
     recorded_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -210,9 +212,15 @@ class Thesis(models.Model):
     security = models.ForeignKey(Security, models.PROTECT, related_name="+")
     # Given by the code that checks the claims' days against it, so that both are one moment.
     written_at = models.DateTimeField()
+    # What the price of that day assumed. Like the horizon None for a thesis from before both were
+    # asked for.
+    price_assumes = models.TextField(null=True)
+    # What the seat believes instead.
     view = models.TextField()
     # What would prove the view wrong.
     wrong_if = models.TextField()
+    # The day in New York by when the price should have come round to the view.
+    horizon = models.DateField(null=True)
     # An earlier one of the seat about the same security. One that is replaced is not current.
     replaces = models.OneToOneField("self", models.PROTECT, null=True, related_name="replaced_by")
 
@@ -222,6 +230,11 @@ class Thesis(models.Model):
             models.CheckConstraint(
                 condition=~Q(seat="") & ~Q(view="") & ~Q(wrong_if=""),
                 name="thinking_thesis_has_its_texts",
+            ),
+            models.CheckConstraint(
+                condition=Q(price_assumes__isnull=True, horizon__isnull=True)
+                | Q(price_assumes__isnull=False, horizon__isnull=False) & ~Q(price_assumes=""),
+                name="thinking_thesis_price_and_horizon",
             ),
             # With one first thesis, and each replaced once at most, they are one line with one end:
             # the current one.

@@ -8,7 +8,7 @@ import signal
 import subprocess
 import sys
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
@@ -25,6 +25,7 @@ from poros.thinking.models import Conversation, Message, Note, Turn, Update, Ver
 from poros.thinking.seats import Definition, version_of
 from poros.thinking.turns import Caps, ProgramError, Waker, add_update
 from poros.warehouse.management.records import configure_logfire
+from poros.warehouse.universe.models import Universe
 from tests.conftest import Alert, Logfire
 
 STAND_IN = Path(__file__).parents[2] / "sandbox" / "stand_in" / "claude"
@@ -235,11 +236,14 @@ def test_the_program_gets_the_model_the_effort_and_the_prompt_of_its_seat(
         pytest.param({"resume": False}, id="resume"),
         pytest.param({"prompt": "You are another."}, id="prompt"),
         pytest.param({"wakes_on": ["day"]}, id="wakes_on"),
+        pytest.param({"universe": "invented"}, id="universe"),
     ],
 )
 def test_a_changed_value_gives_a_new_version_and_conversation_and_leaves_the_other_seat_alone(
     run: Run, seats: Path, change: dict[str, object]
 ) -> None:
+    day = date(2027, 1, 4)
+    Universe.objects.create(name="invented", first_day=day, last_day=day)
     run(("steady", "1"), ("fresh", "2"))
     define(seats, "steady", STEADY | change)
     run(("steady", "3"), ("fresh", "4"))
@@ -247,8 +251,8 @@ def test_a_changed_value_gives_a_new_version_and_conversation_and_leaves_the_oth
     first, _, third, _ = Turn.objects.order_by("id")
     assert first.conversation != third.conversation
     versions = Version.objects.filter(seat="steady").order_by("number")
-    kept = list(versions.values("model", "effort", "resume", "prompt", "wakes_on"))
-    by_hand: dict[str, object] = {"wakes_on": []}
+    kept = list(versions.values("model", "effort", "resume", "prompt", "wakes_on", "universe"))
+    by_hand: dict[str, object] = {"wakes_on": [], "universe": None}
     assert kept == [STEADY | by_hand, STEADY | by_hand | change]
 
 
@@ -285,7 +289,7 @@ GOOD = yaml.safe_dump(STEADY)
         pytest.param("model: a\nresume: true\nprompt: b", "effort missing", id="a value missing"),
         pytest.param(
             "Invented words: x\n" + GOOD,
-            "line 1 has a key that is none of model, effort, resume, prompt, wakes_on",
+            "line 1 has a key that is none of model, effort, resume, prompt, wakes_on, universe",
             id="an unknown key",
         ),
         pytest.param("model: x\n" + GOOD, "model is there twice", id="a key twice"),
@@ -304,6 +308,12 @@ GOOD = yaml.safe_dump(STEADY)
             "wakes_on has a word that is none of day, claim",
             id="an unknown wake-up",
         ),
+        pytest.param(
+            GOOD + "universe: unheard-of",
+            "universe names none that is loaded",
+            id="a universe that there is not",
+        ),
+        pytest.param(GOOD + "universe: 5", "universe is not a text, or is empty", id="no name"),
         pytest.param(GOOD + "wakes_on: day", "wakes_on is not a list", id="no list of wake-ups"),
         pytest.param(
             GOOD.replace("model-a", '"\\0"'),
@@ -634,7 +644,7 @@ def test_an_update_goes_from_the_command_to_a_turn_that_the_command_shows(
     call_command("waker", "versions", "steady", stdout=versions)
     listed = json.loads(versions.getvalue())
     del listed["recorded_at"]
-    assert listed == {"seat": "steady", "version": 1, **STEADY, "wakes_on": []}
+    assert listed == {"seat": "steady", "version": 1, **STEADY, "wakes_on": [], "universe": None}
 
 
 def received(turn: Turn) -> str:

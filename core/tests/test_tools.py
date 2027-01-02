@@ -35,7 +35,14 @@ SANDBOX = Path(__file__).parents[2] / "sandbox"
 WRITTEN, LATER = datetime(2027, 1, 4, 15, tzinfo=UTC), datetime(2027, 1, 6, 15, tzinfo=UTC)
 ADMITTED = datetime(2026, 12, 1, tzinfo=UTC)
 CLAIM = {"statement": "An invented claim", "due": "2027-01-05", "probability": "0.65"}
-THESIS = {"security": 1, "view": "An invented view", "wrong_if": "Invented", "claims": [CLAIM]}
+THESIS = {
+    "security": 1,
+    "price_assumes": "An invented assumption",
+    "view": "An invented view",
+    "wrong_if": "Invented",
+    "horizon": "2027-06-30",
+    "claims": [CLAIM],
+}
 
 type Turns = Callable[..., Turn]
 
@@ -179,6 +186,7 @@ def test_a_thesis_and_a_verdict_by_the_tools_are_on_record_as_their_seats(
     thesis, claim = Thesis.objects.get(), Claim.objects.get()
     [handed_in] = given(wrote)
     assert (thesis.seat, thesis.turn, thesis.view) == ("steady", wrote, "An invented view")
+    assert (thesis.price_assumes, str(thesis.horizon)) == ("An invented assumption", "2027-06-30")
     assert (handed_in["id"], handed_in["security"]) == (thesis.id, 1)
     assert handed_in["claims"] == [{"id": claim.id, **CLAIM, "verdict": None}]
     at(LATER)
@@ -286,7 +294,8 @@ def test_a_wrong_input_is_refused_with_its_field_before_our_code_runs(
         pytest.param(
             "hand_in_thesis",
             THESIS | {"claims": [CLAIM, CLAIM | {"due": "2027-01-04"}]},
-            "claim 2 is due on 2027-01-04, which is not later than today, 2027-01-04 in New York",
+            "the due day of claim 2 is 2027-01-04, which is not later than today, 2027-01-04 in "
+            "New York",
             id="a claim that is due today",
         ),
         pytest.param(

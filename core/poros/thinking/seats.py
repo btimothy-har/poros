@@ -12,6 +12,7 @@ from typing import Any
 import yaml
 
 from poros.thinking.models import Version
+from poros.warehouse.universe.models import Universe
 
 # The levels that the agent's program knows.
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -19,7 +20,7 @@ EFFORTS = ("low", "medium", "high", "xhigh", "max")
 DAY, CLAIM = "day", "claim"
 WAKES = (DAY, CLAIM)
 _NEEDED = ("model", "effort", "resume", "prompt")
-_KEYS = (*_NEEDED, "wakes_on")
+_KEYS = (*_NEEDED, "wakes_on", "universe")
 # It becomes a folder's name.
 _NAME = re.compile(r"[a-z][a-z0-9-]{0,49}")
 
@@ -35,6 +36,8 @@ class Definition:
     resume: bool
     prompt: str
     wakes_on: list[str] = field(default_factory=list)
+    # Whose members its theses are on. Without one, on any company.
+    universe: str | None = None
 
 
 def names(folder: Path) -> list[str]:
@@ -101,6 +104,12 @@ def _check(values: dict[str, Any]) -> None:
         raise DefinitionError(f"wakes_on has a word that is none of {', '.join(WAKES)}")
     if len(set(wakes)) < len(wakes):
         raise DefinitionError("wakes_on has a word twice")
+    if "universe" in values:
+        name = values["universe"]
+        if not _storable(name):
+            raise DefinitionError("universe is not a text, or is empty")
+        if not Universe.objects.filter(name=name).exists():
+            raise DefinitionError("universe names none that is loaded")
 
 
 def _storable(value: object) -> bool:

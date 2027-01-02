@@ -135,6 +135,7 @@ class Command(BaseCommand):
                 "effort": version.effort,
                 "resume": version.resume,
                 "wakes_on": version.wakes_on,
+                "universe": version.universe,
                 "prompt": version.prompt,
             }
             self.stdout.write(json.dumps(shown, indent=2))
@@ -163,8 +164,10 @@ class Command(BaseCommand):
         if thesis is None:
             raise CommandError(f"there is no thesis {number}")
         shown = _head(thesis) | {
+            "price_assumes": thesis.price_assumes,
             "view": thesis.view,
             "wrong_if": thesis.wrong_if,
+            "horizon": thesis.horizon.isoformat() if thesis.horizon else None,
             "claims": [_shown(claim) for claim in thesis.claims.select_related("verdict")],
         }
         self.stdout.write(json.dumps(shown, indent=2))
