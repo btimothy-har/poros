@@ -250,18 +250,56 @@ same(
 print(run("podman", "version", "--format", "{{.Client.Version}}"), flush=True)
 at_the_gate = {"POROS_WAKER": "on", "POROS_GATE_HOLDS_LOGIN": "on"}
 start = ("--profile", "thinking", "up", "--detach", "--no-recreate")
-for number in range(14):
+WATCH = r"""
+import socket, struct, threading, time, random
+def stamp(): return time.strftime("%H:%M:%S", time.gmtime()) + f"{time.time() % 1:.2f}"[1:]
+ns = [l.split()[1] for l in open("/etc/resolv.conf") if l.startswith("nameserver")]
+print(open("/etc/resolv.conf").read(), flush=True)
+def whole():
+    while True:
+        t = time.monotonic()
+        try: said = socket.getaddrinfo("postgres", 5432, type=socket.SOCK_STREAM)[0][4][0]
+        except OSError as e: said = repr(e)
+        took = time.monotonic() - t
+        if took > 0.5: print(stamp(), "getaddrinfo", said, round(took, 2), flush=True)
+        time.sleep(0.2)
+def raw(kind, name):
+    while True:
+        q = struct.pack(">HHHHHH", random.randrange(65536), 256, 1, 0, 0, 0)
+        for part in name.split("."): q += bytes([len(part)]) + part.encode()
+        q += b"\0" + struct.pack(">HH", kind, 1)
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(2)
+        s.connect((ns[0], 53))
+        try:
+            s.send(q); a = s.recv(600)
+        except OSError as e: print(stamp(), "raw", kind, name, s.getsockname()[1], repr(e), flush=True)
+        s.close(); time.sleep(0.2)
+for target, args in ((whole, ()), (raw, (1, "postgres")), (raw, (28, "postgres")), (raw, (1, "postgres.dns.podman"))):
+    threading.Thread(target=target, args=args, daemon=True).start()
+time.sleep(3000)
+"""
+watching = subprocess.Popen(["podman", "exec", "poros-server_api_1", "python", "-c", WATCH], stdout=open("/tmp/watch", "w"), stderr=subprocess.STDOUT)
+def stamp(): return datetime.now(UTC).strftime("%H:%M:%S.%f")[:-4]
+def show(*command):
+    print("$", *command, flush=True); subprocess.run(command, stderr=subprocess.STDOUT, check=False); sys.stdout.flush()
+show("sh", "-c", "dpkg -l | grep -E 'aardvark|netavark|slirp|passt' | tr -s ' ' | cut -d' ' -f2,3")
+for number in range(8):
+    print(stamp(), "removes", flush=True)
     for name in (WAKER, "poros-server_gate_1"):
         run("podman", "rm", "--force", "--time", "5", name)
     compose(*start, "gate", **at_the_gate)
     compose(*start, "waker", **at_the_gate, CLAUDE_CODE_OAUTH_TOKEN="")
+    print(stamp(), "both are up", flush=True)
     began = time.monotonic()
     for again in range(2):
         held = tell("run: true")
         state = ended(held)
         [first_line] = [m for m in messages(held) if m["type"] == "system"]
-        print(number, again, state, first_line["mcp_servers"], round(time.monotonic() - began, 1), flush=True)
+        print(stamp(), number, again, state, first_line["mcp_servers"], round(time.monotonic() - began, 1), flush=True)
         if first_line["mcp_servers"][0]["why"]["all took"] > 1:
-            inside = "cat /etc/resolv.conf; for n in $(grep ^nameserver /etc/resolv.conf | cut -d' ' -f2); do for q in a aaaa; do time nslookup -type=$q api $n; done; done"
-            print(subprocess.run(["podman", "exec", "poros-server_gate_1", "sh", "-c", inside], capture_output=True, text=True, check=False), flush=True)
+            show("podman", "unshare", "--rootless-netns", "sh", "-c", "ss -ulpn; ip -br addr")
+            show("sh", "-c", "ps -eo pid,lstart,args | grep [a]ardvark; head -50 /run/user/*/containers/networks/aardvark-dns/*")
+show("cat", "/tmp/watch")
+show("sh", "-c", "podman logs poros-server_api_1 2>&1 | grep -vE 'GET|POST' | tail -60")
+show("sh", "-c", "journalctl --no-pager -t aardvark-dns --since -15min | tail -60; journalctl --user --no-pager --since -15min | grep -i -E 'aardvark|netavark|dns' | tail -40")
 sys.exit(1)
