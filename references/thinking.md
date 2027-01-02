@@ -494,14 +494,14 @@ Three turns of two seats used [the tools](#the-tools) on 2 January 2027, with ve
 
 - **Each turn's first line** has the server as `connected`, with all ten tools.
 - **Nine of the ten were called,** and the thesis and its claim were stored with their seat and turn. The tenth is `rule_on_claim`: told to rule with an invented evidence on a claim that was not due, the model declined.
-- **A resumed conversation still has them.** In it the seat listed the note of the turn before, and struck it.
+- **A resumed conversation still has them.** In it the seat listed the note of the turn before, and struck it. Its text began with the one line about notes that a later turn gets.
 - **A refusal is understood.** A lookup without a budget came back as an error with our reason, and the model said so and did not try again.
 - **The gate refused nothing,** and the pass was in none of the stored turns.
 - **`tables` had nothing to say,** because that stack's tables were not built by dbt.
 
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
-1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
+1. **Not yet tried with the real program:** a changed file that becomes a new version, and a file that cannot be used.
 2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
