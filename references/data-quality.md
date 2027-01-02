@@ -227,7 +227,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 - **Means:** the test needs no answer from the provider, so it can find what the comparison cannot. It says where to look, and not that the value is wrong. A check of this kind is not built.
 - **Not checked:**
   - What the whole-market daily request gives now for the old days that changed.
-  - The four other falls of the five: whether each is a spin-off, and whether the provider has changed those days.
+  - Of the five, the four besides the member above: whether each is a spin-off, and whether the provider has changed those days.
   - The six smaller falls.
   - Whether the ten are reverse splits. That is read from the size of the fall alone, and none was held against a list of splits.
   - Securities that are not members.
