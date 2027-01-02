@@ -118,6 +118,21 @@ def notes(step: str) -> object:
     }
 
 
+def beside_the_tools() -> dict[str, int]:
+    """Django's own 405 at the one address, and what the gate says to all beside it."""
+    return {
+        f"{method} {path}": seats(method, path)[0]
+        for method, path in (
+            ("GET", "/mcp"),
+            ("PUT", "/mcp"),
+            ("DELETE", "/mcp"),
+            ("POST", "/mcp/"),
+            ("POST", "/mcp?more=1"),
+            ("POST", "/mcp/../../api/plans/1/events"),
+        )
+    }
+
+
 def hand_in(due: str) -> object:
     """Hand in a thesis with one claim that is due on that day, and list the seat's."""
     claim = {"statement": "Invented", "due": due, "probability": "0.65"}
@@ -278,6 +293,8 @@ match sys.argv[1:]:
         result = model()
     case ["notes", step]:
         result = notes(step)
+    case ["beside the tools"]:
+        result = beside_the_tools()
     case ["hand in", due]:
         result = hand_in(due)
     case ["judge", due, early]:

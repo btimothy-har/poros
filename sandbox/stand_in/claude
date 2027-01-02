@@ -9,6 +9,8 @@ What it does is in its instructions, and after them in the update. Each of these
 carried out, in order:
 
     run: <command>        runs it in a shell and hands back what it printed, as the Bash tool does
+    call: <tool> <JSON>   calls a tool of a server with these arguments, by its whole name, as
+                          mcp__poros__list_notes
     ignore the interrupt  goes on when it is asked to end
     say that it failed    ends with a result that is an error, and the exit code 0
     crash                 ends with the exit code 3 and no result
@@ -22,8 +24,13 @@ import signal
 import subprocess
 import sys
 import time
+import urllib.error
+import urllib.request
 import uuid
 from pathlib import Path
+
+# Root's own files in the sandbox. A test that runs this without the sandbox names a folder of its own.
+MANAGED = Path(os.environ.get("STAND_IN_MANAGED", "/etc/claude-code"))
 
 
 def arguments() -> argparse.Namespace:
@@ -47,7 +54,7 @@ def arguments() -> argparse.Namespace:
 
 def tools() -> list[str]:
     """The tools that are left after what the managed settings deny, where the real one has them."""
-    managed = Path("/etc/claude-code/managed-settings.json")
+    managed = MANAGED / "managed-settings.json"
     denied = json.loads(managed.read_text())["permissions"]["deny"] if managed.exists() else []
     return [name for name in ("Bash", "WebFetch", "WebSearch") if name not in denied]
 
@@ -56,6 +63,59 @@ def instructions(folder: str | None) -> str | None:
     """What the real one reads on every turn, where CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD is set."""
     file = Path(folder or "", "CLAUDE.md")
     return file.read_text() if folder and file.exists() else None
+
+
+class Server:
+    """A server of tools over HTTP, as the protocol's revision 2025-11-25 has it. Like the real one it goes
+    through the proxy that the environment names."""
+
+    def __init__(self, name: str, settings: dict[str, object]) -> None:
+        self.url = self.filled(settings["url"])
+        self.headers = {key: self.filled(value) for key, value in settings["headers"].items()}
+        self.status, self.tools = "failed", {}
+        try:
+            self.connect(name)
+        except OSError:
+            # The real one goes on without the tools too, and says so in its first line.
+            return
+
+    def connect(self, name: str) -> None:
+        try:
+            # What a client asks first that knows the newer revision too. A 400 sends it back to the older.
+            self.ask("server/discover", revision="2026-07-28")
+        except urllib.error.HTTPError as error:
+            if error.code != 400:
+                raise
+        about = {"protocolVersion": "2025-11-25", "capabilities": {}}
+        self.ask("initialize", **about, clientInfo={"name": "stand-in", "version": "1"})
+        self.ask("notifications/initialized", number=None)
+        listed = self.ask("tools/list")["result"]["tools"]
+        self.status, self.tools = "connected", {f"mcp__{name}__{tool['name']}": tool for tool in listed}
+
+    @staticmethod
+    def filled(value: str) -> str:
+        return re.sub(r"\$\{(\w+)\}", lambda found: os.environ.get(found[1], found[0]), value)
+
+    def ask(
+        self, method: str, *, number: int | None = 1, revision: str = "2025-11-25", **params: object
+    ) -> dict[str, object]:
+        message = {"jsonrpc": "2.0", "method": method, "params": params}
+        headers = {
+            **self.headers,
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": revision,
+        }
+        body = json.dumps(message if number is None else {**message, "id": number}).encode()
+        with urllib.request.urlopen(urllib.request.Request(self.url, body, headers), timeout=60) as answer:
+            said = answer.read()
+        return json.loads(said) if said else {}
+
+
+def servers() -> dict[str, Server]:
+    file = MANAGED / "managed-mcp.json"
+    named = json.loads(file.read_text())["mcpServers"] if file.exists() else {}
+    return {name: Server(name, settings) for name, settings in named.items()}
 
 
 class Turn:
@@ -125,20 +185,37 @@ class Turn:
         message = {"role": "user", "content": [result]}
         self.write("user", message=message, parent_tool_use_id=None)
 
+    def call(self, name: str, given: dict[str, object]) -> None:
+        tool_use = f"toolu_{uuid.uuid4().hex}"
+        self.says({"type": "tool_use", "id": tool_use, "name": name, "input": given})
+        [server] = [server for server in self.servers.values() if name in server.tools]
+        tool = server.tools[name]["name"]
+        answer = server.ask("tools/call", name=tool, arguments=given)["result"]
+        result = {"type": "tool_result", "tool_use_id": tool_use, "content": answer["content"]}
+        if answer.get("isError"):
+            result["is_error"] = True
+        message = {"role": "user", "content": [result]}
+        self.write("user", message=message, parent_tool_use_id=None)
+
     def take(self) -> int:
         before = self.told_before()
         self.remember({"type": "prompt", "prompt": self.prompt})
+        self.servers = servers()
+        given = {name: tool for server in self.servers.values() for name, tool in server.tools.items()}
         self.write(
             "system",
             subtype="init",
             cwd=os.getcwd(),
             model=self.asked.model,
-            # These three are the stand-in's own, to show what it got.
+            # These four are the stand-in's own, to show what it got.
             received=self.prompt,
             effort=self.asked.effort,
             instructions=instructions(self.asked.add_dir),
-            tools=tools(),
-            mcp_servers=[],
+            described=given,
+            tools=[*tools(), *given],
+            mcp_servers=[
+                {"name": name, "status": server.status} for name, server in self.servers.items()
+            ],
         )
         told = instructions(self.asked.add_dir) or ""
         for line in [*told.splitlines(), *self.prompt.splitlines()]:
@@ -147,6 +224,9 @@ class Turn:
                 return 1
             if line.startswith("run: "):
                 self.run(line.removeprefix("run: "))
+            elif line.startswith("call: "):
+                name, _, given_to_it = line.removeprefix("call: ").partition(" ")
+                self.call(name, json.loads(given_to_it))
             elif line == "ignore the interrupt":
                 signal.signal(signal.SIGINT, signal.SIG_IGN)
             elif line == "say that it failed":

@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "poros": {
+      "type": "http",
+      "url": "http://api:8000/seats/mcp",
+      "headers": { "Authorization": "Bearer ${POROS_API_TOKEN}" },
+      "alwaysLoad": true
+    }
+  }
+}

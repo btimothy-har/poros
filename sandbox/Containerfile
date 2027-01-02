@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install --yes --no-install-recommends curl && rm -
 RUN useradd --uid 1000 --no-create-home --home-dir /tmp agent \
   && mkdir /permanent /transcripts /instructions
 # Root's, and so not the agent's to change. No setting of the agent's own can undo what they deny.
-COPY managed-settings.json /etc/claude-code/managed-settings.json
+# While the second file is there, the program takes no server of tools from anywhere else.
+COPY managed-settings.json managed-mcp.json /etc/claude-code/
 ENV HOME=/tmp PYTHONDONTWRITEBYTECODE=1 \
   CLAUDE_CONFIG_DIR=/transcripts \
   CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD=1 \

@@ -3,14 +3,14 @@
 How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial, and no model has had a turn of the seats
 in [`seats/`](../seats/README.md):** the real program has been run [by hand only](#what-real-turns-have-shown), with invented seats. It is off, and no deploy starts it. Why it is built like this is in the decisions
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
-[63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md) and [67](decisions/067-what-wakes-a-seat-is-in-its-file.md).
+[63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md), [67](decisions/067-what-wakes-a-seat-is-in-its-file.md) and [76](decisions/076-a-seats-tools-come-from-an-mcp-server-in-django.md).
 
 ```text
 poros waker tell ──▶ queue ──▶ the waker ── starts one container for each turn ──▶ the sandbox
    the day's prices, due claims ──▶│                                                  │ its only way out
                     each message   ▼                                                  ▼
                                Postgres                                            the gate ──▶ ClickHouse, to read prices
-                                                                                      ├──────▶ Django's API, for a seat's requests: plans, notes, theses, claims, lookups
+                                                                                      ├──────▶ Django's API, for a seat's requests: plans, notes, theses, claims, lookups, tools
                                                                                       └──────▶ the model's host
 ```
 
@@ -202,7 +202,7 @@ texts that a seat writes are stored as it wrote them ([see the login](#the-login
 | `POROS_WAKER_TURN_SECONDS`, `POROS_WAKER_TURN_STEPS` | A turn's limits. The program itself counts the steps |
 | `POROS_SEATS_DIR` | Another folder of [seats' files](#a-seat) than `seats/`, on the machine that podman runs on, by its full path. [A deploy](deploying.md#the-seats-files) ignores it |
 | `CLAUDE_CODE_OAUTH_TOKEN` | The login of the program. `claude setup-token` makes one |
-| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only. The gate adds it to the agent's queries, and the waker reads with it when the prices are in. That user can only read, and only `market_data` |
+| `POROS_SANDBOX_CLICKHOUSE_PASSWORD`, `…_SHA256` | Of the user `sandbox`, as for [the engine's](joint.md#in-the-stack). Letters and digits only. The gate adds it to the agent's queries, the waker reads with it when the prices are in, and the API for [the tools `query` and `tables`](#the-tools). That user can only read, and only `market_data` |
 | `POROS_GATE_HOLDS_LOGIN` | `on` to keep the login out of the sandbox, [below](#the-login) |
 
 **None of the limits has a default,** and the waker refuses to start without one and names it. The seats' folder has one: `seats/`, which in the stack is the one beside `compose.yml`. They hold for the whole harness, and no seat has limits of its own.
@@ -254,7 +254,7 @@ The container is the boundary, and Claude Code's own permissions are not: it run
 | The machine | Nothing of it is mounted but those two and the instructions, read-only. Podman's socket is not there |
 | Network | `poros-sandbox`, which has no route out and no names from outside. Only the gate is on it too |
 | Secrets | Two: the pass of its turn, and the program's login. **A shell in the sandbox can read both.** While the gate holds the login, only the first |
-| Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, [the program's own memory](#the-programs-own-memory) is off, and web fetch is denied. Web search is not: it runs on the side of the model's host |
+| Settings | `sandbox/managed-settings.json`, which belongs to root: transcripts are kept for 100 years, [the program's own memory](#the-programs-own-memory) is off, and web fetch is denied. Web search is not: it runs on the side of the model's host. Beside it `managed-mcp.json` names [the one server of tools](#the-tools) |
 
 ### The pass
 
@@ -268,7 +268,7 @@ A Squid with the rules in [`sandbox/gate/squid.conf`](../sandbox/gate/squid.conf
 | To | What |
 | --- | --- |
 | `clickhouse:8123` | Queries, as the user `sandbox`, who reads `market_data` and nothing else. The gate adds the login itself, so the sandbox never has it |
-| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), the four for [theses, claims and verdicts](#theses-claims-and-verdicts), and `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company). Nothing else |
+| `api:8000` | `POST /seats/plans`, which takes [a plan](joint.md#a-plan) without a `seat`, which the server fills in, the three requests for [notes](#notes), the four for [theses, claims and verdicts](#theses-claims-and-verdicts), `POST /seats/fundamentals`, which [looks up a company](#looking-up-a-company), and `/seats/mcp`, the one address of [the tools](#the-tools). Nothing else |
 | `api.anthropic.com:443` | An encrypted tunnel that the gate cannot look into. Refused while [the gate holds the login](#the-login) |
 
 **A seat reads the news** in [`market_data.news`](silver.md#market_datanews): a company's by its ID, that of some days, and a search by word. The seats' files give each command.
@@ -290,6 +290,80 @@ In both, the words of a web search go on from there to a search service.
 **While the sandbox holds the login, a seat can put it into a note, a thesis, a claim, a verdict, a plan or the part that it names in a lookup, and it stays in Postgres.** Nothing checks for that, because the API would have to hold the login to know it. The gate holding the login closes it, and that is the way for unattended use.
 
 In the second way the sandbox can still use the login through the gate, but not read it, and can use no other. `compose.yml` gives the value in the env file to both services in either case. **The real program [has worked both ways](#what-real-turns-have-shown).**
+
+## The tools
+
+A tool is a door of a seat that the program itself knows, with a description and a type for each field, so that no prompt has to explain it. Django serves them as an MCP server (the protocol by which Claude Code gets tools from elsewhere) at one
+address, `/seats/mcp`, with the pass of the turn. **The requests by `curl` stay beside them, and no seat's prompt speaks of the tools yet.** The agent sees each with `mcp__poros__` in front of its name.
+
+| Tool | Does | The same as |
+| --- | --- | --- |
+| `query` | Sends one statement to ClickHouse, and gives the answer as text | A query through the gate |
+| `tables` | Lists the tables that the seat can read and what each holds, or says what the columns of one mean | |
+| `fundamentals` | [Looks a company up](#looking-up-a-company) | `POST /seats/fundamentals` |
+| `list_theses`, `hand_in_thesis` | The seat's own [theses](#theses-claims-and-verdicts), and a new one with its claims | `GET` and `POST /seats/theses` |
+| `list_notes`, `write_note`, `strike_note` | The seat's [notes](#notes) | `GET` and `POST /seats/notes`, `POST /seats/notes/{id}/strike` |
+| `read_claim`, `rule_on_claim` | A claim of any seat, and the verdict on another seat's | `GET /seats/claims/{id}`, `POST /seats/claims/{id}/verdict` |
+
+There is none for a plan, as no seat writes one yet.
+
+- **A tool runs the same function as the request,** so its rules, its refusals and its records are the same. What a field is for and what limits it has stand on the field, in the schema that both share.
+- **A wrong input is refused before our code runs,** with the field's name and the reason. A refusal by our code, such as a note that is too long, comes the same way: as the tool's result, marked as an error.
+- **What `tables` says is written once, beside dbt's models** in `dbt/models`. Each build puts it into ClickHouse as comments ([dbt](dbt.md#writing-a-model)), so a table says nothing of itself until its first build by a version after 0.9.1. ClickHouse shows a user only the tables that it can read.
+- **A query's answer has 30,000 characters at most.** One that was cut ends with a whole row, and its first line begins with `CUT`. Claude Code puts a result of over 50,000 into a file by itself, so ours comes first. **A part of a company's answer can be longer, up to 100,000,** and then the agent finds it in such a file.
+- **A query may take 30 seconds,** and three may run at once. With [the four lookups](#what-the-api-service-holds) that leaves one of the API's eight threads. Django stops waiting after that time, but ClickHouse may still work on it.
+- **Who may read what is ClickHouse's to say.** Django reads no statement. It logs in as the user `sandbox`, and asks for read-only as well, so a wrong user in the service's settings could not write either.
+- **A tool's call is a message like any other.** The [pages](#the-pages) show it as a shell command: its name, each field on its own, and the text of the result.
+
+### How the agent gets them
+
+`sandbox/managed-mcp.json` is in the image as `/etc/claude-code/managed-mcp.json`, and belongs to root. It has the server's address, and the name of the variable that holds the pass, never the pass. The waker gives no argument for it, so a
+resumed conversation has the tools as a new one does.
+
+**The real program has used them,** [in three turns](#what-real-turns-have-shown). It connects through the gate, and asks for no tunnel and no other path. `claude mcp list` needs no login.
+
+What its documentation says, read on 2 January 2027. **Most of it was not tried by itself,** such as whether another server is really shut out:
+
+| Said | Where, under `code.claude.com/docs/en/` |
+| --- | --- |
+| While that file is there, no server comes from the agent's own files, a plugin or an argument | `managed-mcp` |
+| `${POROS_API_TOKEN}` in a header is filled from the environment. A server whose file does so has to be in `allowedMcpServers`, which `managed-settings.json` has, with `allowManagedMcpServersOnly` | `managed-mcp` |
+| `alwaysLoad` gives a server's tools with their descriptions from the start. Without it the program shows only names, and looks the rest up when it wants a tool | `mcp` |
+| A server of the program's own for artifacts could still load. `enableArtifact: false` in the managed settings turns it off | `cli-reference`, `network-config` |
+| From 2.1.323 on it asks for the protocol's revision 2026-07-28 first, and falls back to the older ones, which ours speaks | `mcp` |
+| A 403 can make it take a server for one that wants a login. So the gate lets its `GET` through too, and Django answers with the 405 that the protocol wants | `mcp` |
+
+### Adding a tool
+
+1. Write its input as a schema: each field with a type and a description, which is what the agent reads. A rule about a field stands there. When the seats' API has a request for it, both take the same schema, which is beside the rules, as `NewThesis` is in `theses.py`.
+2. Add it to `TOOLS` in `core/poros/thinking/tools.py`, with a description of the whole and what it runs: a function of the turn and the input that gives a text. It calls what the request calls, and a refusal is that function's own error.
+3. Nothing else changes: not the gate, the image or the waker.
+4. Test it in `core/tests/test_tools.py`.
+
+### Trying the tools
+
+The stand-in calls a tool for a line `call: <tool> <JSON>` in an update or its instructions, and shows in its first line what it was given, under `described`. In the stack of [a turn by hand](#a-turn-by-hand):
+
+```sh
+echo 'call: mcp__poros__query {"sql": "SELECT 1 AS one"}' | podman exec -i poros-server_waker_1 poros waker tell first -
+```
+
+**The real program can show that it connects without calling a model.** The server answers only to the pass of a running turn. So the stand-in holds one open, and the real program, in an image of its own tag that is built as [below](#a-turn-by-hand), borrows its environment.
+The model's address is set to a host that the gate refuses.
+
+```sh
+echo 'run: sleep 60' | podman exec -i poros-server_waker_1 poros waker tell first -
+real() {
+  podman run --rm -i --network poros-sandbox \
+    --env-file <(podman inspect -f '{{range .Config.Env}}{{println .}}{{end}}' poros-sandbox) \
+    -e ANTHROPIC_BASE_URL=http://example.invalid -e CLAUDE_CODE_MAX_RETRIES=0 \
+    --read-only --tmpfs /tmp --tmpfs /transcripts:mode=1777 localhost/poros-sandbox:claude "$@"
+}
+real mcp list                                                                      # poros, connected
+echo hi | real -p --output-format stream-json --verbose --max-turns 1 | head -1    # the server, and its tools by name
+```
+
+If it does not connect, a new line `api:8000` in [the gate's log](#the-gate) means that it asked for a tunnel or another path, and no new line that it went past the gate.
 
 ## Looking up a company
 
@@ -327,7 +401,7 @@ curl -s "$POROS_API_URL/seats/fundamentals" -H "Authorization: Bearer $POROS_API
 
 ### What the API service holds
 
-The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** It already had Poros's database and the engine's token.
+The service `api` in `compose.yml` serves the engine too. **For the lookup it also has the provider's key and address, the budget, and the archive, writable.** For the tools `query` and `tables` it has ClickHouse's address with the login of the user `sandbox`, who can only read, and of ClickHouse nothing more. It already had Poros's database and the engine's token.
 Nothing of the agent's runs in it, and the gate lets only a seat's own requests through. It answers with eight threads, of which [lookups take four at most](#looking-up-a-company), so lookups that wait for the provider do not hold up the engine.
 
 ## What is checked, and where
@@ -339,6 +413,7 @@ Nothing of the agent's runs in it, and the gate lets only a seat's own requests 
 | Who may submit a plan, as which seat, and with which pass | `core/tests/test_seats_api.py` |
 | Notes: whose they are, the limits, and what the database refuses | `core/tests/test_notes.py` |
 | Theses, claims and verdicts: what is taken and refused, who sees what, which day counts, and what the database refuses | `core/tests/test_theses.py` |
+| The tools: what the agent is given of them, what a call does, and what is refused | `core/tests/test_tools.py` |
 | What a lookup gives, files, buys and records, and how it fails | `core/tests/test_lookups.py` |
 | What each page shows, who sees it, and what their service does not answer | `core/tests/test_pages.py` |
 | All that the sandbox can and cannot reach, another seat's files and the pages among it, from inside real turns | `sandbox/tests/reach.sh`, in CI's job `sandbox` |
@@ -348,7 +423,7 @@ stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1`
 
 On a Mac whose podman names a registry login helper that is missing, set `REGISTRY_AUTH_FILE` as the `Makefile` does for `make stores`.
 
-**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments and input, shows in its first line the effort, the instructions and the text that it got, keeps a transcript, and carries out commands that its instructions or an update name.
+**No test and no CI job runs the real program.** [`sandbox/stand_in/claude`](../sandbox/stand_in/claude) takes its place: it takes the same arguments and input, shows in its first line the effort, the instructions and the text that it got, keeps a transcript, and carries out commands and calls of tools that its instructions or an update name.
 
 ## A turn by hand
 
@@ -415,14 +490,24 @@ Three turns of two seats looked companies up that day, with the real provider. O
 - **The records** had the right source, units and capture for each lookup.
 - **The key stayed in Django.** The sandbox's environment had nothing of the provider, and the gate refused the provider's host. The key was in no manifest, answer, record, stored turn or log.
 
+Three turns of two seats used [the tools](#the-tools) on 2 January 2027, with version 2.1.352, a small model and the login at the gate. All ended well:
+
+- **Each turn's first line** has the server as `connected`, with all ten tools.
+- **Nine of the ten were called,** and the thesis and its claim were stored with their seat and turn. The tenth is `rule_on_claim`: told to rule with an invented evidence on a claim that was not due, the model declined.
+- **A resumed conversation still has them.** In it the seat listed the note of the turn before, and struck it. Its text began with the one line about notes that a later turn gets.
+- **A refusal is understood.** A lookup without a budget came back as an error with our reason, and the model said so and did not try again.
+- **The gate refused nothing,** and the pass was in none of the stored turns.
+- **`tables` had nothing to say,** because that stack's tables were not built by dbt.
+
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
-1. **Not yet tried with the real program:** the one line that a later turn of a running conversation gets, a changed file that becomes a new version, a file that cannot be used, and seats while the gate holds the login.
+1. **Not yet tried with the real program:** a changed file that becomes a new version, and a file that cannot be used.
 2. **The model:** the program has a message for falling back to another model, `model_fallback`, and the waker does not look at it.
 3. **The exit codes,** which were not looked at. The waker does not rely on the one after an interrupt.
 4. **The last allowed step:** what the program says and does there.
 5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns. Its [notes](#notes) it is told of in every turn.
 6. **Lookups with the real provider:** the day's budget running out, an answer that is bought again after 12 hours, a provider that fails, and four lookups at once. Tests with a made-up provider cover these.
+7. **The tools:** `rule_on_claim`, what `tables` says of a table that dbt has described, a result of over 50,000 characters, and a wrong input that is refused by its field. Tests with the stand-in cover all but the third.
 
 ## What the server will need
 

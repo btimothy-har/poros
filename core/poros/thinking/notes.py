@@ -8,9 +8,11 @@ from datetime import UTC, datetime
 
 from django.db import transaction
 from django.db.models import QuerySet
+from ninja import Schema
+from pydantic import ConfigDict, Field
 
 from poros.thinking.models import Note, Turn
-from poros.thinking.texts import fault_of
+from poros.thinking.texts import fault_of, longest
 
 # The most characters of a note, and of the reason that one is struck with.
 LONGEST_NOTE = 1_000
@@ -20,6 +22,35 @@ MOST_NOTES = 50
 
 class NoteError(Exception):
     """A note cannot be written or struck. The message says why, and what to do."""
+
+
+class NewNote(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(
+        description="What a later turn of yours needs and would not find again.",
+        json_schema_extra=longest(LONGEST_NOTE),
+    )
+
+
+class Strike(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    reason: str = Field(
+        description="Why it no longer holds.", json_schema_extra=longest(LONGEST_NOTE)
+    )
+
+
+class Kept(Schema):
+    """A note as its seat gets it."""
+
+    id: int
+    text: str
+    written_at: datetime
+    written_turn_id: int
+    struck_at: datetime | None
+    struck_turn_id: int | None
+    reason: str | None
 
 
 def notes_of(seat: str, *, struck: bool) -> QuerySet[Note]:

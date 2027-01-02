@@ -14,11 +14,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 from clickhouse_connect.driver.client import Client
 from django.conf import settings
 from django.core.management import call_command
 from pytest_django.fixtures import Settings
 
+from poros.thinking.query import QueryError, about
 from poros.warehouse.capture.datasets import DATASETS
 from poros.warehouse.capture.landing import land
 from poros.warehouse.identity.register import admit
@@ -120,6 +122,35 @@ def test_a_members_numbers_come_out_exactly_as_they_went_into_bronze(
     build(tmp_path)
     columns = f"security_id, date, {', '.join(PRICES)}".replace("adjusted", "provider_adjusted")
     assert prices(store, columns) == [(1, MONDAY, *numbers)]
+
+
+def test_what_is_said_of_a_model_and_its_columns_is_in_clickhouse(
+    store: Client, tmp_path: Path
+) -> None:
+    add_bars(store, MONDAY, ("AAA", 1, 1, 1, 1, 1, 1))
+    build(tmp_path)
+    build(tmp_path)  # A later build swaps another table in.
+    [said] = yaml.safe_load((PROJECT / "models" / "daily_prices.yml").read_text())["models"]
+    here = {"database": MARKET_DATA}
+    of = "FROM system.{} WHERE database = {{database:String}} AND {} = 'daily_prices'".format
+    [(table,)] = store.query(f"SELECT comment {of('tables', 'name')}", here).result_rows
+    assert table.strip() == said["description"].strip()
+    columns = store.query(f"SELECT name, comment {of('columns', 'table')}", here).result_rows
+    described = {column["name"]: column.get("description", "") for column in said["columns"]}
+    assert {name: comment.strip() for name, comment in columns} == {
+        name: text.strip() for name, text in described.items()
+    }
+    # And so a seat is told of them, by its tool.
+    told = about("market_data.daily_prices").splitlines()
+    assert told[:2] == ["market_data.daily_prices", " ".join(said["description"].split())]
+    assert [line.split(" ", 1)[0] for line in told[3:]] == list(described)
+    for line, text in zip(told[3:], described.values(), strict=True):
+        assert line.endswith(": " + (" ".join(text.split()) or "Nothing is said of it."))
+    every = {file.stem for file in (PROJECT / "models").glob("*.sql")}
+    listed = about(None).split("\n\n")
+    assert {one.splitlines()[0].removeprefix("market_data.") for one in listed} == every
+    with pytest.raises(QueryError, match="no such table that you can read. There are: daily_pric"):
+        about("nowhere")
 
 
 def test_a_day_captured_twice_has_the_newer_captures_row(store: Client, tmp_path: Path) -> None:

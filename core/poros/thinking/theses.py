@@ -12,10 +12,10 @@ from zoneinfo import ZoneInfo
 from django.db import transaction
 from django.db.models import QuerySet
 from ninja import Schema
-from pydantic import ConfigDict
+from pydantic import ConfigDict, Field
 
 from poros.thinking.models import Claim, Thesis, Turn, Verdict
-from poros.thinking.texts import fault_of
+from poros.thinking.texts import fault_of, longest
 from poros.warehouse.identity.models import Security
 
 # The most characters of each text.
@@ -41,10 +41,22 @@ class ThesisError(Exception):
 class NewClaim(Schema):
     model_config = ConfigDict(extra="forbid")
 
-    statement: str
+    statement: str = Field(
+        description="What will be so by the due day. Another seat rules on it from these words "
+        "alone.",
+        json_schema_extra=longest(LONGEST_STATEMENT),
+    )
     # Both are texts here, so that a wrong one gets a reason of ours that names the claim.
-    due: str
-    probability: str
+    due: str = Field(
+        description="The day by whose end it is settled, as 2027-03-31: later than today in New "
+        f"York, and {FURTHEST_DUE} days after today at most.",
+        json_schema_extra={"format": "date"},
+    )
+    probability: str = Field(
+        description="How likely you think it is to come true: a decimal above 0 and below 1, as a "
+        'text with at most 4 digits after the point, such as "0.65".',
+        json_schema_extra={"pattern": "^0\\.[0-9]{1,4}$"},
+    )
 
 
 class NewThesis(Schema):
@@ -52,11 +64,40 @@ class NewThesis(Schema):
 
     model_config = ConfigDict(extra="forbid")
 
-    security: int
-    view: str
-    wrong_if: str
-    claims: list[NewClaim]
-    replaces: int | None = None
+    security: int = Field(
+        description="The company, by its `security_id` in market_data.securities."
+    )
+    view: str = Field(
+        description="What you believe of the company, and why.",
+        json_schema_extra=longest(LONGEST_VIEW),
+    )
+    wrong_if: str = Field(
+        description="What would show that the view is wrong.",
+        json_schema_extra=longest(LONGEST_WRONG_IF),
+    )
+    claims: list[NewClaim] = Field(
+        description="What can be checked of the view. Each is ruled on by another seat after its "
+        "due day, also when the thesis was replaced by then.",
+        json_schema_extra={"minItems": 1, "maxItems": MOST_CLAIMS},
+    )
+    replaces: int | None = Field(
+        None,
+        description="The `id` of your current thesis about this company, whose place this one "
+        "takes. Left out when you have none about it.",
+    )
+
+
+class Ruling(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    outcome: str = Field(
+        description="Whether the statement was true by the end of the due day.",
+        json_schema_extra={"enum": list(Verdict.Outcome.values)},
+    )
+    evidence: str = Field(
+        description="What shows it, and where you found that.",
+        json_schema_extra=longest(LONGEST_EVIDENCE),
+    )
 
 
 class Ruled(Schema):
@@ -86,6 +127,36 @@ class ClaimToJudge(Schema):
     @staticmethod
     def resolve_written_on(claim: Claim) -> date:
         return day_of(claim.thesis.written_at)
+
+
+class OwnClaim(Schema):
+    id: int
+    statement: str
+    due: date
+    probability: str
+    # Left out of what Django gives while there is none.
+    verdict: Ruled | None = None
+
+    @staticmethod
+    def resolve_probability(claim: Claim) -> str:
+        return probability_text(claim.probability)
+
+
+class OwnThesis(Schema):
+    id: int
+    security: int = Field(alias="security_id")
+    written_at: datetime
+    turn_id: int
+    view: str
+    wrong_if: str
+    replaces: int | None = Field(alias="replaces_id")
+    replaced_by: int | None
+    claims: list[OwnClaim]
+
+    @staticmethod
+    def resolve_replaced_by(thesis: Thesis) -> int | None:
+        later = getattr(thesis, "replaced_by", None)
+        return later.id if later else None
 
 
 def now() -> datetime:
