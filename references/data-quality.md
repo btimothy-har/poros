@@ -31,6 +31,7 @@ The samples named below:
 - **Three whole ID mappings:** of 28 October, 15 November and 30 December 2026. The first two are from the archive of Argus, the repository before this one.
 - **2 Jan 2027, dividends against the provider's own adjustment:** read on the server, counts only. The members' dividends in USD since 2015 whose `dividend` equals `unadjustedValue` and that have one amount in all captures: 14,363 events, 427 of them with more than 3 decimals.
 - **1 Jan 2027, the first night of 0.9.0 on the server:** its first `daily`, the builds of all seven models, and one run of `poros adjusted`. Counts, days and sizes only.
+- **2 Jan 2027, the run under 0.9.1:** one more run of `poros adjusted` on the server, then the build of the prices. For one member, its two series answers, a night apart, were read side by side. Also the provider's adjusted close over its close, in all 1.9 million price rows. Counts, days and ratios only.
 
 ## Flaws that the owner accepted
 
@@ -131,6 +132,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 - **Seen:** 30 Dec 2026, one name: RTX beside UTX on 2012-06-15.
 - **Detail:** the row under today's code looks adjusted for later spin-offs. That is a reading of the two rows, and how often it happens is not known.
 - **Means:** a `close` in an old day may carry what happened after that day, which matters wherever a seat or a score needs the price as it was.
+- **2 Jan 2027:** the provider was seen to [rewrite the old closes of a member](#the-provider-changes-old-days-between-two-fetches-the-close-too) from one night to the next.
 
 ### Old closes matched the known ones, where compared
 
@@ -176,7 +178,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 
 - **Seen:** 28 Dec 2026, two sessions.
 - **Detail:** prices are not strings. Volume is adjusted as of the day of the fetch, and can have decimals.
-- **Means:** prices have to be parsed as exact decimals from the numbers. The same session fetched on two days can differ in volume, and an old volume carries later splits.
+- **Means:** prices have to be parsed as exact decimals from the numbers. The same session fetched on two days can differ in volume, [and in its prices](#the-provider-changes-old-days-between-two-fetches-the-close-too), and an old volume carries later splits.
 
 ### The numbers are short, and never have an exponent
 
@@ -198,6 +200,36 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
   - **An event that the provider posts late.** A day's splits and dividends are asked for once, on the day after or soon after, and `--missing` does not ask again. One that the provider adds to a day later is missing from ours until somebody captures that day again with `--session`.
   - **A day whose splits or dividends were never captured,** as after more than 10 weekdays without a daily run. Nothing in ClickHouse tells such a day from one without an event.
   - **What is neither a split nor a dividend,** such as a spin-off. Whether the provider sends one as either is not known.
+  - **An error in the provider's value** on the day of the fetch, which an old row starts from. [One was seen over a spin-off](#the-providers-adjusted-close-can-go-the-wrong-way-over-a-spin-off).
+
+### The provider's adjusted close can go the wrong way over a spin-off
+
+- **Seen:** 2 Jan 2027, one member and one day in 2015, in the [series](landing.md#the-price-series-of-one-security) that the provider gave on 1 Jan. Our rows, fetched on 30 Dec, hold the same.
+- **Detail:** the company spun off a part of itself that day. The close, as traded, fell by about 13% from the day before, and the adjusted close by about 24%. So the adjustment went the wrong way, and the adjusted series shows a large loss on a day when a holder lost nothing. Before that day the adjusted close is too high by 30 to 43%.
+- **Means:** returns across such a day are wrong in `provider_adjusted_close`, and in [our `adjusted_close`](silver.md#the-adjusted-close) of an old row, which starts from it. **Nothing is corrected yet,** and how a correction gets in is not decided.
+
+### The provider changes old days between two fetches, the close too
+
+- **Seen:** 2 Jan 2027, the same member, its series of 1 and of 2 Jan held against each other.
+- **Detail:** in the second, the adjusted close is all but continuous over the day of the spin-off, within 0.4%. The provider reached that by scaling its **close** before the day by about 0.77, the square of the wrong step. So the close of those days is no longer as traded: of 2,674 closes only 39 still have whole cents. Open, high, low and volume changed too.
+- **Means:** a fetch is what the provider said that day, of the adjusted close and of every other number of an old day. Two fetches of one day can differ, and a later one need not be nearer to what was traded. Our rows hold the first state.
+
+### A comparison with the provider cannot find an error that both have
+
+- **Seen:** 1 and 2 Jan 2027, the same member, in two runs of [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series).
+- **Detail:** on 1 Jan it agreed on every day, while ours and the provider's were both wrong. On 2 Jan, after the provider had changed its series, it differed on 1,626 of 4,486 days, all before that day in 2015, by up to 43%.
+- **Means:** an agreement says that we and the provider reckon alike. It is no evidence that a number is right, and a member that agrees today can differ tomorrow.
+
+### The adjusted close over the close falls where no reverse split explains it
+
+- **Seen:** 2 Jan 2027, all 1.9 million price rows, `provider_adjusted_close` over `close` from one session to the next.
+- **Detail:** splits and dividends alone never make that ratio fall, unless shares were merged (a reverse split). It falls by more than 2% on 15 days, in 15 securities. Ten are falls by a round fraction, which are reverse splits. Five are not, each on one day between 2007 and 2026, the member above among them. Another of the five is the security with [the one differing day in 2020](#the-comparison-left-three-securities-in-doubt), and the fall is on the day after it. Six more days fall by 0.5 to 2%.
+- **Means:** the test needs no answer from the provider, so it can find what the comparison cannot. It says where to look, and not that the value is wrong. A check of this kind is not built.
+- **Not checked:**
+  - What the whole-market daily request gives now for the old days that changed.
+  - The four other falls that are no round fraction: whether each is a spin-off, and whether the provider has changed those days.
+  - The six smaller falls.
+  - Securities that are not members.
 
 ### The provider applies some dividends days after their ex-day
 
@@ -219,11 +251,12 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 
 - **Seen:** 1 Jan 2027, on the server, one run of [`poros adjusted`](silver.md#the-comparison-with-the-providers-own-series) over the 80 securities with an event since 15 Dec 2026.
 - **Detail:** it settled 59 events. Before it, 180,453 rows of 62 securities said `provider_in_doubt`, and after the next build 13,639 rows of 3. No adjusted close was missing or at zero. The three, each with one event:
-  - **The benchmark's:** the provider's step at the ex-day differs from our factor by less than one part in a million, which was more than the command allowed for rounding. The provider's value holds the event. **Explained on 2 Jan 2027:** the step is that of [the dividend rounded to 3 decimals](#the-provider-can-adjust-by-a-fresh-dividend-rounded-to-3-decimals), to nine digits, and the command allows for it since.
+  - **The benchmark's:** the provider's step at the ex-day differs from our factor by less than one part in a million, which was more than the command allowed for rounding. The provider's value holds the event. **Explained and settled on 2 Jan 2027:** the step is that of [the dividend rounded to 3 decimals](#the-provider-can-adjust-by-a-fresh-dividend-rounded-to-3-decimals), to nine digits, and the command allows for it since.
   - **A step on another day:** the provider's series steps one session before the day that its own dividend feed gives.
   - **No one moment fits:** of the days that were fetched within one minute on 30 Dec, the one before the weekend held the event and the one after it did not. The provider's own series holds it on that day now, so ours differs there by 0.20%.
 - **One more difference,** of a security that is not in doubt: one day in 2020, by 0.10%. The bulk value of that day is unlike its neighbours'.
-- **Means:** the provider's whole-market answers of two days, fetched in the same minute, need not hold the same events. And its dividend feed and its adjusted series can disagree on the day. **What becomes of the three,** as the owner decided on 2 Jan 2027: the benchmark's event is left to the next run of the command, which has not been made yet with the new allowance. The other two stay in doubt as they are, and no answer is written by hand. Their old rows say `provider_in_doubt`.
+- **Means:** the provider's whole-market answers of two days, fetched in the same minute, need not hold the same events. And its dividend feed and its adjusted series can disagree on the day. **What becomes of the three,** as the owner decided on 2 Jan 2027: the benchmark's event is left to the next run of the command, which has settled it since, as below. The other two stay in doubt as they are, and no answer is written by hand. Their old rows say `provider_in_doubt`.
+- **The next run, 2 Jan 2027,** under 0.9.1, over the same 80 securities: 60 events settled. The benchmark's is one, and it agrees on every day. After the build 8,114 rows of 2 securities say `provider_in_doubt`, and no row lacks an adjusted close. Three securities differ and not two: the third agreed the evening before, and [the provider had changed its series since](#a-comparison-with-the-provider-cannot-find-an-error-that-both-have).
 
 ### The provider can adjust by a fresh dividend rounded to 3 decimals
 
@@ -588,7 +621,7 @@ The checks of [`market_data.daily_prices`](silver.md#what-is-checked) fail the b
   when it is moved or renamed; in what order the pages of an answer come; what a request costs.
 - **How soon after the close a session's file is complete.**
 - **Whether splits and dividends agree with a source outside EODHD.** Only FIGIs have been compared with one, [OpenFIGI](#a-figi-can-be-out-of-date). That no price was is [accepted](#flaws-that-the-owner-accepted).
-- **Whether the provider's own adjustment of the history is right.** Ours starts from it.
+- **How often the provider's own adjustment of the history is wrong.** Ours starts from it. [It was seen wrong over one spin-off](#the-providers-adjusted-close-can-go-the-wrong-way-over-a-spin-off), and [other falls are not checked](#the-adjusted-close-over-the-close-falls-where-no-reverse-split-explains-it).
 - **Whether a dividend on the day of a split is paid on a new share or an old one.** [Ours](silver.md#the-adjusted-close) takes it as paid on a new one.
 - **How late the provider adds a split or a dividend to a day.**
 - **How long the provider takes at most to apply a dividend,** and whether its own series ever leaves out one that its list has. [Silver](silver.md#an-event-in-doubt) takes one from more than 14 days before a fetch as applied.
