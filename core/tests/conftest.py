@@ -6,7 +6,7 @@ from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, Protocol
 
 import clickhouse_connect
 import httpx
@@ -40,8 +40,14 @@ type Answer = Callable[[httpx.Request], httpx.Response]
 type Provider = Callable[[Answer], None]
 # An alert's title and how many hours ago the records came, to the rows that its query finds.
 type Alert = Callable[[str, int], list[tuple[Any, ...]]]
-# A seat, and what its agent does in a turn with the turn's pass, to the turn's number.
-type InTurn = Callable[[str, Callable[[Browser], object]], int]
+
+
+class InTurn(Protocol):
+    """A seat, and what its agent does in a turn with the turn's pass, to the turn's number."""
+
+    def __call__(
+        self, seat: str, act: Callable[[Browser], object], universe: str | None = None
+    ) -> int: ...
 
 
 @dataclass
@@ -242,15 +248,29 @@ class Agent:
     def clear(self) -> None: ...
 
 
+def use(agent: Browser, tool: str, **given: object) -> tuple[bool, Any]:
+    """Call a tool as the agent's program does. Gives whether it did it, and what it gave, or why
+    not."""
+    call = {"name": tool, "arguments": given}
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": call}
+    answer = agent.post("/seats/mcp", body, content_type="application/json")
+    assert answer.status_code == 200, answer.content
+    result = answer.json()["result"]
+    [block] = result["content"]
+    return (False, block["text"]) if result["isError"] else (True, json.loads(block["text"]))
+
+
 @pytest.fixture
 def in_turn(db: None, tmp_path: Path) -> InTurn:  # noqa: ARG001
-    """Give the seat a turn, in which it calls the API with the turn's pass. Gives its number."""
+    """Give the seat a turn, in which it calls the tools with the turn's pass. Gives its number."""
 
-    def run(seat: str, act: Callable[[Browser], object]) -> int:
+    def run(seat: str, act: Callable[[Browser], object], universe: str | None = None) -> int:
         def pause(_seconds: float) -> None:
             raise NoUpdateError
 
         definition = "model: invented\neffort: low\nresume: true\nprompt: Invented\n"
+        if universe:
+            definition += f"universe: {universe}\n"
         (tmp_path / f"{seat}.yaml").write_text(definition)
         add_update(tmp_path, seat, "Invented")
         agent = Agent(

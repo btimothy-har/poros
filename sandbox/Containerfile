@@ -4,7 +4,6 @@
 # The container is the boundary, so what this file says of a user and of the settings counts:
 # references/thinking.md.
 FROM docker.io/library/python:3.13-slim-trixie AS base
-RUN apt-get update && apt-get install --yes --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
 # poros/thinking/sandbox.py maps this number to the account that owns the volumes.
 RUN useradd --uid 1000 --no-create-home --home-dir /tmp agent \
   && mkdir /permanent /transcripts /instructions

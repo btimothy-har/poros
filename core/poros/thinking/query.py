@@ -1,8 +1,8 @@
 """A seat's read of ClickHouse through Django: one statement, sent on as it is, and the start of its
 answer. And what the tables are that it can read.
 
-Who may read what is ClickHouse's to say. In the stack this is the user `sandbox`, whom the gate
-takes for a seat's own requests too (`clickhouse/sandbox.xml`). Nothing here reads the statement.
+Who may read what is ClickHouse's to say. In the stack this is the user `sandbox`
+(`clickhouse/sandbox.xml`). Nothing here reads the statement.
 """
 
 import json

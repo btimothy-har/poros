@@ -1,6 +1,6 @@
-<!-- The user that the agent in the sandbox reads the prices with, as engine.xml is the engine's. The gate
-     adds its login to each request, and the agent never sees it. The waker reads with it too, to see when
-     the day's prices are in. -->
+<!-- The user that Django asks as when a seat's tool reads our tables, as engine.xml is the engine's. The agent
+     never sees its login, and cannot reach ClickHouse. The waker reads with it too, to see when the day's
+     prices are in. -->
 <clickhouse>
   <users>
     <sandbox>

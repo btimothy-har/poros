@@ -70,13 +70,13 @@ def _result(turn: Turn, method: str, params: Any) -> dict[str, Any]:
         case "ping":
             return {}
         case "tools/list":
-            return {"tools": [_described(name) for name in TOOLS]}
+            return {"tools": [described(name) for name in TOOLS]}
         case "tools/call":
             return _called(turn, params.get("name"), params.get("arguments") or {})
     raise _RefusedError(_NO_METHOD, "there is no such method")
 
 
-def _described(name: str) -> dict[str, Any]:
+def described(name: str) -> dict[str, Any]:
     tool = TOOLS[name]
     schema = tool.asked.model_json_schema()
     # Of the class, and so for who reads the code.

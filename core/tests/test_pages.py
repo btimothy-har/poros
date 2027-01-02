@@ -118,7 +118,13 @@ def rows() -> dict[str, int]:
     judging = turn_of("judge")
     today = datetime.now(UTC).date()
     old = thesis_of(writing, "The first invented view")
-    thesis = thesis_of(writing, "The invented view", replaces=old)
+    thesis = thesis_of(
+        writing,
+        "The invented view",
+        replaces=old,
+        price_assumes="An invented assumption",
+        horizon=date(2027, 6, 30),
+    )
     claim_of(thesis, "An open claim", today + timedelta(days=30))
     claim_of(thesis, "A later claim that waits", today - timedelta(days=3))
     claim_of(thesis, "An older claim that waits", today - timedelta(days=9))
@@ -251,7 +257,13 @@ def test_a_thesis_page(reader: Client, rows: dict[str, int]) -> None:
         f'href="/theses/{rows["old"]}/"',
     ):
         assert text in html
-    assert f'href="/theses/{rows["thesis"]}/"' in page(reader, f"/theses/{rows['old']}/")
+    in_order(html, "<dt>Horizon</dt><dd>2027-06-30<", "An invented assumption", "The invented view")
+    # It is from before the two were asked for.
+    old = page(reader, f"/theses/{rows['old']}/")
+    assert f'href="/theses/{rows["thesis"]}/"' in old
+    in_order(
+        old, "<dd>Not asked for when", "<h2>What the price assumes", '<p class="quiet">Not asked'
+    )
 
 
 def test_the_claims_that_wait(reader: Client, rows: dict[str, int]) -> None:

@@ -217,7 +217,7 @@ services:
       EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
       POROS_LOOKUP_UNITS_A_DAY: ${POROS_LOOKUP_UNITS_A_DAY:-}
-      # For a seat's query by its tool, as the user that the gate takes for the seat's own: it can only read.
+      # For a seat's query by its tool, as a user of its own, which can only read.
       # Without the password ClickHouse refuses each query, and nothing else of the API stops.
       POROS_CLICKHOUSE_URL: http://sandbox:${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
     volumes:
@@ -282,8 +282,7 @@ services:
       POROS_WAKER_TURN_SECONDS: ${POROS_WAKER_TURN_SECONDS:-}
       POROS_WAKER_TURN_STEPS: ${POROS_WAKER_TURN_STEPS:-}
       POROS_DATABASE_URL: postgresql://poros:${POROS_DATABASE_PASSWORD:?is the env file there?}@postgres/poros
-      # To see when the day's prices are in, as the user that can only read them. The gate, without which
-      # this does not start, needs the same password.
+      # To see when the day's prices are in, as the user that can only read them.
       POROS_CLICKHOUSE_URL: http://sandbox:${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
       LOGFIRE_TOKEN: ${LOGFIRE_TOKEN:-}
       LOGFIRE_ENVIRONMENT: *logfire-environment
@@ -328,7 +327,6 @@ services:
       default:
       sandbox:
     environment:
-      POROS_SANDBOX_CLICKHOUSE_PASSWORD: ${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}
       POROS_GATE_HOLDS_LOGIN: ${POROS_GATE_HOLDS_LOGIN:-}
       CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:-}
     volumes:

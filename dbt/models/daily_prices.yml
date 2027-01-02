@@ -5,7 +5,9 @@ models:
       the project's variable names: what the provider said, as
       the newest capture of that day has it, and beside it an adjusted close of our own. When that capture lacks the member, or came while its code was in doubt, the row of the
       capture before stays. Nothing else is computed, filled in or repaired. The checks below run when the
-      table is already in place, so rely on it only when its build has passed. A row does
+      table is already in place, so rely on it only when its build has passed. Compare two days by adjusted_close.
+      SPY is here too, as the market to compare with. A day without a row is no session, which trading_days
+      tells, or a gap, which price_gaps lists. A row does
       not say which universe it is from, and not every security here may be traded.
       references/silver.md says more.
     data_tests:
@@ -67,7 +69,7 @@ models:
             condition: "events_since > 0 or adjusted_close = if(adjusted_from = 'close', close, provider_adjusted_close)"
     columns:
       - name: security_id
-        description: Poros's own number for the security, which never changes hands.
+        description: Our own number for the security, which never changes hands.
       - name: date
         description: The day that the prices are about.
       - name: open
@@ -75,12 +77,13 @@ models:
       - name: high
       - name: low
       - name: close
+        description: As traded that day, so a split between two days looks like a crash or a jump.
       - name: volume
         description: The provider adjusts it for later splits, so it can have decimals. It can be zero.
       - name: adjusted_close
         description: >
-          Ours, as of today: a base times the factor of every split and dividend that came after it. It is
-          rounded to 18 places.
+          Ours, as of today, and the one to compare days by: a base times the factor of every split and
+          dividend that came after it. It is rounded to 18 places.
       - name: provider_adjusted_close
         description: >
           The provider's own, as it came, so as of arrived_at. No check covers it, and it can be negative.

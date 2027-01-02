@@ -6,9 +6,13 @@
   <dt>Seat</dt><dd>{{ thesis.seat }}</dd>
   <dt>Security</dt><dd>{{ thesis.security_id }}{% if code %} · {{ code }}{% endif %}</dd>
   <dt>Written</dt><dd>{{ thesis.written_at|date:"Y-m-d H:i" }} UTC, in <a href="{% url 'turn' thesis.turn_id %}">turn {{ thesis.turn_id }}</a></dd>
+  <dt>Horizon</dt><dd>{{ thesis.horizon|date:"Y-m-d"|default:"Not asked for when this was written" }}</dd>
   {% if thesis.replaces_id %}<dt>Replaces</dt><dd><a href="{% url 'thesis' thesis.replaces_id %}">thesis {{ thesis.replaces_id }}</a></dd>{% endif %}
   {% if replaced_by %}<dt>Replaced by</dt><dd><a href="{% url 'thesis' replaced_by.id %}">thesis {{ replaced_by.id }}</a></dd>{% endif %}
 </dl>
+<h2>What the price assumes</h2>
+{% if thesis.price_assumes %}<p class="prose">{{ thesis.price_assumes }}</p>
+{% else %}<p class="quiet">Not asked for when this was written.</p>{% endif %}
 <h2>View</h2>
 <p class="prose">{{ thesis.view }}</p>
 <h2>What would prove it wrong</h2>

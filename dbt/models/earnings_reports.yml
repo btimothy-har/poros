@@ -33,7 +33,7 @@ models:
             condition: "ifNull(toUnixTimestamp64Micro(last_captured_at), 0) > 0"
     columns:
       - name: security_id
-        description: Poros's own number for the security, which never changes hands.
+        description: Our own number for the security, which never changes hands.
       - name: period_end
         description: The end of the period that is reported.
       - name: report_date

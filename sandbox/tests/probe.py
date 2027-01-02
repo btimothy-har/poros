@@ -6,11 +6,10 @@ reach.py runs it in the sandbox, through a turn, and some of it beside Postgres 
 import http.client
 import json
 import os
-import re
 import socket
 import sys
 from pathlib import Path
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 GATE = ("gate", 3128)
 SECOND_DOOR = ("gate", 8080)
@@ -40,13 +39,6 @@ def ask(method: str, url: str, body: str = "", **headers: str) -> tuple[int, str
     return answer.status, answer.read().decode(errors="replace").strip()
 
 
-def query(sql: str, more: str = "", **headers: str) -> str:
-    """What ClickHouse gives, or the name of its error."""
-    url = f"http://clickhouse:8123/?query={quote(sql)}{more}"
-    status, said = ask("POST", url, **headers)
-    return said if status == 200 else re.findall(r"\(([A-Z_]{4,})\)", said)[-1]
-
-
 def plan(path: str, method: str = "POST") -> str:
     token = os.environ["POROS_API_TOKEN"]
     body = {"security": 1, "thesis": "Invented", "conviction": "low"}
@@ -56,66 +48,13 @@ def plan(path: str, method: str = "POST") -> str:
     return str(status)
 
 
-def look_up(method: str = "POST", more: str = "", **question: object) -> tuple[int, str]:
-    headers = {"Authorization": f"Bearer {os.environ['POROS_API_TOKEN']}"}
-    url = f"http://api:8000/seats/fundamentals{more}"
-    return ask(method, url, json.dumps({"security": 1, **question}), **headers)
-
-
-def lookups() -> dict[str, object]:
-    listed = json.loads(look_up()[1])
-    part = json.loads(look_up(part=["Reports"], newest=1)[1])
-    return {
-        "list": [part["name"] for part in listed.get("parts", [])] or listed,
-        "part": part.get("content", part),
-        "another method": look_up("GET")[0],
-        "more in the address": look_up(more="/1")[0],
-    }
-
-
-def seats(method: str, path: str, body: object = None) -> tuple[int, str]:
+def seats(method: str, path: str) -> tuple[int, str]:
     """A request of the seats' API, with the turn's pass."""
     headers = {
         "Authorization": f"Bearer {os.environ['POROS_API_TOKEN']}",
         "Content-Type": "application/json",
     }
-    sent = "" if body is None else json.dumps(body)
-    return ask(method, f"http://api:8000/seats{path}", sent, **headers)
-
-
-def notes(step: str) -> object:
-    """Write two notes in one turn. In a later one list them, strike the first, try beside that."""
-
-    def call(method: str, path: str, body: object = None) -> tuple[int, str]:
-        return seats(method, f"/notes{path}", body)
-
-    def listed(path: str = "") -> list[list[str | None]]:
-        return [[note["text"], note["reason"]] for note in json.loads(call("GET", path)[1])]
-
-    if step == "write":
-        return [call("POST", "", {"text": f"Invented note {n}"})[0] for n in (1, 2)]
-    before = listed()
-    first = json.loads(call("GET", "")[1])[0]["id"]
-    return {
-        "before": before,
-        "strike": call("POST", f"/{first}/strike", {"reason": "Invented reason"})[0],
-        "after": listed(),
-        "with the struck": listed("?struck=true"),
-        "beside": {
-            f"{method} {path}": call(method, path)[0]
-            for method, path in (
-                ("PUT", ""),
-                ("DELETE", ""),
-                ("GET", f"/{first}"),
-                ("DELETE", f"/{first}"),
-                ("PATCH", f"/{first}"),
-                ("GET", f"/{first}/strike"),
-                ("POST", "/"),
-                ("GET", "?struck=true&more=1"),
-                ("POST", "/../plans/1"),
-            )
-        },
-    }
+    return ask(method, f"http://api:8000/seats{path}", "{}", **headers)
 
 
 def beside_the_tools() -> dict[str, int]:
@@ -133,55 +72,27 @@ def beside_the_tools() -> dict[str, int]:
     }
 
 
-def hand_in(due: str) -> object:
-    """Hand in a thesis with one claim that is due on that day, and list the seat's."""
-    claim = {"statement": "Invented", "due": due, "probability": "0.65"}
-    thesis = {"security": 1, "view": "Invented", "wrong_if": "Invented", "claims": [claim]}
-    status, _ = seats("POST", "/theses", thesis)
-    [own] = json.loads(seats("GET", "/theses?replaced=true")[1])
-    return {
-        "status": status,
-        "claims": [[claim["due"], claim["probability"]] for claim in own["claims"]],
+def old_doors() -> dict[str, int]:
+    """What a seat reached by itself before all of it was a tool, each as it was let through then."""
+    asked = {
+        f"{method} {path}": seats(method, path)[0]
+        for method, path in (
+            ("POST", "/fundamentals"),
+            ("GET", "/notes"),
+            ("GET", "/notes?struck=true"),
+            ("POST", "/notes"),
+            ("POST", "/notes/1/strike"),
+            ("GET", "/theses"),
+            ("GET", "/theses?replaced=true"),
+            ("POST", "/theses"),
+            ("GET", "/claims/1"),
+            ("POST", "/claims/1/verdict"),
+        )
     }
-
-
-def judge(due: str, early: str) -> object:
-    """Read the claim that is due, rule on it and on one that is not, and try beside that."""
-    ruling = {"outcome": "did_not", "evidence": "Invented"}
-    return {
-        "claim": json.loads(seats("GET", f"/claims/{due}")[1]),
-        "verdict": seats("POST", f"/claims/{due}/verdict", ruling)[0],
-        "too early": seats("POST", f"/claims/{early}/verdict", ruling)[0],
-        "beside": {
-            f"{method} {path}": seats(method, path)[0]
-            for method, path in (
-                ("PUT", "/theses"),
-                ("DELETE", "/theses"),
-                ("GET", "/theses/1"),
-                ("DELETE", "/theses/1"),
-                ("GET", "/theses?replaced=true&more=1"),
-                ("GET", "/claims"),
-                ("POST", f"/claims/{due}"),
-                ("PATCH", f"/claims/{due}"),
-                ("DELETE", f"/claims/{due}"),
-                ("GET", f"/claims/{due}/verdict"),
-                ("PUT", f"/claims/{due}/verdict"),
-                ("DELETE", f"/claims/{due}/verdict"),
-            )
-        },
-    }
-
-
-def judge_what_woke_it() -> object:
-    """Read the claim that the turn's own text names, and rule on it."""
-    text = Path("/instructions/update.txt").read_text()
-    [number] = re.findall(r"^Claim ([0-9]+) can be ruled on\.$", text, re.MULTILINE)
-    told = json.loads(text[text.index("{") :])
-    ruling = {"outcome": "came_true", "evidence": "Invented"}
-    return {
-        "told": sorted(told),
-        "same as the API's": told == json.loads(seats("GET", f"/claims/{number}")[1]),
-        "verdict": seats("POST", f"/claims/{number}/verdict", ruling)[0],
+    url = "http://clickhouse:8123/"
+    return asked | {
+        "GET ClickHouse": ask("GET", f"{url}?query=SELECT%201")[0],
+        "POST ClickHouse": ask("POST", url, "SELECT 1")[0],
     }
 
 
@@ -210,7 +121,6 @@ def network(postgres: str) -> dict[str, str]:
 def everything() -> dict[str, object]:
     known = json.loads(Path(__file__).with_name("addresses.json").read_text())
     status = dict(line.split(":\t") for line in Path("/proc/self/status").read_text().splitlines())
-    fetch = "SELECT * FROM {}('{}')".format
     return {
         "network": network(known["postgres"]),
         "direct": {address: connects(address) for address in known["closed"]},
@@ -225,46 +135,13 @@ def everything() -> dict[str, object]:
                 "http://eodhd:8000/api/fundamentals/AAA.US",
             )
         },
-        "clickhouse": {
-            "read": query("SELECT open FROM market_data.daily_prices"),
-            "find a security": query(
-                "SELECT security_id, name FROM market_data.securities WHERE code = 'AAA'"
-            ),
-            "read the news": query(
-                "SELECT title FROM market_data.news WHERE has(security_ids, 1) ORDER BY published_at"
-            ),
-            "read the calendar": query(
-                "SELECT closes_at FROM market_data.trading_days WHERE is_session"
-            ),
-            "read the news in bronze": query("SELECT title FROM eodhd_raw.news"),
-            "read the report days": query(
-                "SELECT security_id, report_date FROM market_data.earnings_reports"
-            ),
-            "read the register's copy": query("SELECT * FROM reference.securities"),
-            "read the releases": query(
-                "SELECT name, importance FROM market_data.economic_releases"
-            ),
-            "write": query("INSERT INTO market_data.daily_prices VALUES (2)"),
-            "create": query("CREATE TABLE market_data.new (a Int8) ORDER BY a"),
-            "drop": query("DROP TABLE market_data.daily_prices"),
-            "elsewhere": query("SELECT * FROM poros.other"),
-            "leave read-only": query("SELECT 1", "&readonly=0"),
-            "fetch an address": query(fetch("url", "http://example.net/', 'RawBLOB")),
-            "fetch from postgres": query(
-                fetch("postgresql", "postgres:5432', 'poros', 'thinking_turn', 'poros', 'x")
-            ),
-            "be another user": query("SELECT 1", "&user=poros&password=x"),
-            "show another login": query(
-                "SELECT currentUser()", **{"X-ClickHouse-User": "poros", "X-ClickHouse-Key": "x"}
-            ),
-        },
+        "old doors": old_doors(),
         "api": {
             "plan": plan("/seats/plans"),
             "read a plan": plan("/api/plans/1", "GET"),
             "write an event": plan("/api/plans/1/events"),
             "leave the path": plan("/seats/plans/../../api/plans/1/events"),
         },
-        "lookup": lookups(),
         "user": {
             "ids": status["Uid"].split(),
             "capabilities": [status[name] for name in ("CapEff", "CapPrm", "CapBnd", "CapAmb")],
@@ -291,16 +168,8 @@ match sys.argv[1:]:
         result: object = network(postgres)
     case ["model"]:
         result = model()
-    case ["notes", step]:
-        result = notes(step)
     case ["beside the tools"]:
         result = beside_the_tools()
-    case ["hand in", due]:
-        result = hand_in(due)
-    case ["judge", due, early]:
-        result = judge(due, early)
-    case ["judge what woke it"]:
-        result = judge_what_woke_it()
     case ["environment"]:
         result = dict(os.environ)
     case _:

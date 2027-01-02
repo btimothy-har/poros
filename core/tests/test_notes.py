@@ -1,8 +1,7 @@
-"""A seat's notes: through the API, with the pass of a turn, and what the database holds to."""
+"""A seat's notes: through the tools, in a turn, and what the database holds to."""
 
 import json
 from io import StringIO
-from typing import Any
 
 import pytest
 from django.core.management import call_command
@@ -11,34 +10,26 @@ from django.test import Client
 
 from poros.thinking.models import Note, Turn
 from poros.thinking.notes import LONGEST_NOTE, MOST_NOTES
-from tests.conftest import InTurn
+from tests.conftest import InTurn, use
 
 
-def write(agent: Client, text: str) -> tuple[int, Any]:
-    answer = agent.post("/seats/notes", {"text": text}, content_type="application/json")
-    return answer.status_code, answer.json()
-
-
-def strike(agent: Client, note: int, reason: str) -> tuple[int, Any]:
-    address = f"/seats/notes/{note}/strike"
-    answer = agent.post(address, {"reason": reason}, content_type="application/json")
-    return answer.status_code, answer.json()
-
-
-def texts(agent: Client, query: str = "") -> list[str]:
-    return [note["text"] for note in agent.get(f"/seats/notes{query}").json()]
+def texts(agent: Client, **given: object) -> list[str]:
+    return [note["text"] for note in use(agent, "list_notes", **given)[1]]
 
 
 def test_a_later_turn_of_the_seat_gets_its_note_and_another_seat_does_not(
     in_turn: InTurn,
 ) -> None:
     written: list[int] = []
-    in_turn("steady", lambda agent: written.append(write(agent, "An invented note")[1]["id"]))
+    in_turn(
+        "steady",
+        lambda agent: written.append(use(agent, "write_note", text="An invented note")[1]["id"]),
+    )
 
     def other(agent: Client) -> None:
-        assert texts(agent, "?struck=true") == []
-        refusal = {"detail": f"you have no standing note {written[0]}"}
-        assert strike(agent, written[0], "Invented") == (422, refusal)
+        assert texts(agent, struck=True) == []
+        struck = use(agent, "strike_note", note=written[0], reason="Invented")
+        assert struck == (False, f"you have no standing note {written[0]}")
 
     in_turn("fresh", other)
     listed: list[list[str]] = []
@@ -48,17 +39,17 @@ def test_a_later_turn_of_the_seat_gets_its_note_and_another_seat_does_not(
 
 def test_a_struck_note_leaves_the_list_and_stays_on_record(in_turn: InTurn) -> None:
     def two(agent: Client) -> None:
-        write(agent, "The first")
-        write(agent, "The second")
+        use(agent, "write_note", text="The first")
+        use(agent, "write_note", text="The second")
 
     wrote = in_turn("steady", two)
     first = Note.objects.earliest("id").id
 
     def strikes(agent: Client) -> None:
-        assert strike(agent, first, "An invented reason")[0] == 200
-        assert strike(agent, first, "Again")[0] == 422
+        assert use(agent, "strike_note", note=first, reason="An invented reason")[0]
+        assert not use(agent, "strike_note", note=first, reason="Again")[0]
         assert texts(agent) == ["The second"]
-        gone, _ = agent.get("/seats/notes?struck=true").json()
+        gone, _ = use(agent, "list_notes", struck=True)[1]
         turn = Turn.objects.latest("id").id
         assert (gone["text"], gone["reason"]) == ("The first", "An invented reason")
         assert (gone["written_turn_id"], gone["struck_turn_id"]) == (wrote, turn)
@@ -85,7 +76,8 @@ def test_a_struck_note_leaves_the_list_and_stays_on_record(in_turn: InTurn) -> N
 )
 def test_the_database_refuses_to_change_or_delete_a_note(in_turn: InTurn, statement: str) -> None:
     def write_and_strike(agent: Client) -> None:
-        strike(agent, write(agent, "Invented")[1]["id"], "Invented")
+        _, note = use(agent, "write_note", text="Invented")
+        use(agent, "strike_note", note=note["id"], reason="Invented")
 
     in_turn("steady", write_and_strike)
     with connection.cursor() as cursor:
@@ -100,18 +92,18 @@ def test_the_database_refuses_to_change_or_delete_a_note(in_turn: InTurn, statem
 
 def test_a_note_too_long_or_one_too_many_is_refused_and_not_stored(in_turn: InTurn) -> None:
     def act(agent: Client) -> None:
-        status, said = write(agent, "x" * (LONGEST_NOTE + 1))
-        assert (status, said["detail"]) == (
-            422,
+        assert use(agent, "write_note", text="x" * (LONGEST_NOTE + 1)) == (
+            False,
             "a note has 1,000 characters at most, and this one has 1,001: write a shorter one",
         )
         assert not Note.objects.exists()
         for _ in range(MOST_NOTES):
-            assert write(agent, "x" * LONGEST_NOTE)[0] == 201
-        full = {"detail": "50 notes stand, which is the most: strike one first"}
-        assert write(agent, "One more") == (422, full)
+            assert use(agent, "write_note", text="x" * LONGEST_NOTE)[0]
+        full = "50 notes stand, which is the most: strike one first"
+        assert use(agent, "write_note", text="One more") == (False, full)
         assert Note.objects.count() == MOST_NOTES
-        strike(agent, Note.objects.earliest("id").id, "Invented")
-        assert write(agent, "One more")[0] == 201
+        oldest = Note.objects.earliest("id").id
+        use(agent, "strike_note", note=oldest, reason="Invented")
+        assert use(agent, "write_note", text="One more")[0]
 
     in_turn("steady", act)

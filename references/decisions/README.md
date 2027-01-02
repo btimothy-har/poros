@@ -136,6 +136,7 @@ date. When a choice is reversed, the old file keeps its words, under one line th
 - 68. [The pages are read-only, behind a login, and a service of their own](068-the-pages-are-read-only-and-behind-a-login.md): `core/poros/thinking`, `core/poros/project`
 - 69. [A seat reads the news by security, in one model](069-a-seat-reads-the-news-by-security.md): `dbt`, `core/poros/warehouse/raw`, `airflow`
 - 76. [A seat's tools come from an MCP server in Django](076-a-seats-tools-come-from-an-mcp-server-in-django.md): `core/poros/thinking`, `sandbox`, `dbt`
+- 77. [A prompt says what a seat is for, and the information is the tools'](077-a-prompt-says-what-a-seat-is-for.md): `seats`, `core/poros/thinking`, `sandbox`, `dbt`
 - 71. [The news has one row for each article, and a search by word](071-the-news-has-one-row-for-each-article.md): `dbt`, `seats`
 
 ## Superseded

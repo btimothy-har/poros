@@ -317,6 +317,9 @@ class Waker:
             message = _parsed(kept)
             kind = str(message.get("type") or "text")
             Message.objects.create(turn=turn, number=number, kind=kind, line=kept)
+            if _without_tools(message):
+                # The caller removes the program, before it spends a turn that can hand nothing in.
+                raise ProgramError("the program did not reach the server of its tools")
             if kind == "result":
                 result = message
         return result
@@ -365,6 +368,17 @@ def _parsed(line: str) -> dict[str, Any]:
     except (ValueError, RecursionError):
         return {}
     return message if isinstance(message, dict) else {}
+
+
+def _without_tools(message: dict[str, Any]) -> bool:
+    """The program's first line names its servers. One still `pending` can come yet, and one that
+    has `failed` stays away for the whole turn."""
+    if message.get("type") != "system" or message.get("subtype") != "init":
+        return False
+    servers = message.get("mcp_servers")
+    return isinstance(servers, list) and any(
+        isinstance(server, dict) and server.get("status") == "failed" for server in servers
+    )
 
 
 def _failure(result: dict[str, Any], code: int) -> str | None:

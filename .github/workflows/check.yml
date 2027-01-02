@@ -87,7 +87,9 @@ jobs:
   # What the agent in the sandbox can reach, and cannot. A stand-in takes the agent's place, so no model
   # is called. Nothing is published.
   sandbox:
-    runs-on: ubuntu-24.04
+    # Not 24.04: after a container starts again, the name server of its podman 4.9 can leave the ones that
+    # run already without an answer, and the API then finds no Postgres.
+    runs-on: ubuntu-26.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

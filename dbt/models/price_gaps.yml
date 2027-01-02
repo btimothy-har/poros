@@ -11,7 +11,7 @@ models:
             column_name: "(security_id, date)"
     columns:
       - name: security_id
-        description: Poros's own number for the security.
+        description: Our own number for the security.
       - name: date
         description: The day without a row.
       - name: days_ago
