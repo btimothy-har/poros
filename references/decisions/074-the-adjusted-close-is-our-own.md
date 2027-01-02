@@ -42,6 +42,10 @@ are also the days whose splits, dividends and bars we have together.
 history of that member lacked the dividend. The rows up to 18 December held it, and only that of 21 December did not, although the rows of both days
 were fetched within one minute. Nothing changes in the decision, and its reason is stronger: the provider's answers for two days need not hold the same events.
 
+**Added on 2 January 2027:** the provider can first adjust by [a fresh dividend rounded to 3 decimals](../data-quality.md#the-provider-can-adjust-by-a-fresh-dividend-rounded-to-3-decimals). The owner
+decided that the command allows for that, and that our own arithmetic stays on the full amount. Rounding our prices or the dividend was weighed and dropped, because the
+provider itself comes to the full amount.
+
 **Weighed, and why not:**
 
 - **Telling from our own fresh rows whether the provider had taken an event up,** and trusting that. They were fetched at another moment than

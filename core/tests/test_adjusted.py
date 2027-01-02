@@ -4,6 +4,7 @@ import contextlib
 import json
 from collections.abc import Mapping
 from datetime import UTC, date, datetime, timedelta
+from decimal import Decimal
 from pathlib import Path
 
 import httpx
@@ -268,6 +269,76 @@ def test_an_event_on_whose_day_the_series_has_no_price_is_not_settled(
     assert (
         f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series has no price"
         in capsys.readouterr().out
+    )
+    assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
+
+
+@pytest.mark.parametrize(
+    ("fetched", "series", "held", "after"),
+    [
+        pytest.param("98.766", 98.766, 1, "98.766", id="both have it rounded"),
+        pytest.param("100", 98.766, 0, "98.76551", id="the old price lacks it"),
+        pytest.param("98.766", 98.7655, 1, "98.766", id="the series has it in full by now"),
+    ],
+)
+def test_a_dividend_that_the_provider_first_rounds_to_three_decimals_is_settled_and_agrees(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    fetched: str,
+    series: float,
+    held: int,
+    after: str,
+) -> None:
+    """The dividend is 1.23449 after a close of 100, so 98.76551 is left, or 98.766 with 1.234."""
+    bar = ("AAA", 100, 100, 100, 100, Decimal(fetched), 0)
+    add_bars(members, HISTORY, bar, arrived=MORNING)
+    closes(members, (MONDAY, 100), (TUESDAY, 100))
+    add_dividend(members, TUESDAY, "1.23449")
+    build(tmp_path)
+    days = {HISTORY: (100, series), MONDAY: (100, series), TUESDAY: (100, 100)}
+    serve(provider, AAA=days)
+    call_command("adjusted", since=MONDAY)
+    assert capsys.readouterr().out.splitlines()[:2] == [
+        f"security 1: the event of {TUESDAY} is settled for 1 days that were fetched soon after:"
+        f" {held} were seen to hold it",
+        "security 1: agrees on 3 days",
+    ]
+    build(tmp_path)
+    assert prices(members, "adjusted_close, adjusted_from")[0] == (Decimal(after), "provider")
+
+
+@pytest.mark.parametrize(
+    ("close", "paid", "adjusted"),
+    [
+        pytest.param(100, "1.23449", "100", id="no step"),
+        pytest.param(900, "0.01", "900", id="no step for a cent on a high price"),
+        pytest.param(100, "1.23449", "98.7665", id="a step that is off by a tenth of a cent"),
+    ],
+)
+def test_a_step_that_rounding_to_three_decimals_does_not_explain_is_not_settled(
+    members: Client,
+    provider: Provider,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    close: int,
+    paid: str,
+    adjusted: str,
+) -> None:
+    """The old price is the series' own, so it looks right beside it."""
+    bar = ("AAA", close, close, close, close, Decimal(adjusted), 0)
+    add_bars(members, HISTORY, bar, arrived=MORNING)
+    closes(members, (MONDAY, close), (TUESDAY, close))
+    add_dividend(members, TUESDAY, paid)
+    build(tmp_path)
+    before = (close, float(adjusted))
+    serve(provider, AAA={HISTORY: before, MONDAY: before, TUESDAY: (close, close)})
+    with pytest.raises(CommandError, match="1 of 1 securities differ"):
+        call_command("adjusted", since=MONDAY)
+    assert (
+        f"the event of {TUESDAY} stays in doubt on 1 days: the provider's own series does not"
+        " change by it, so a person has to decide" in capsys.readouterr().out
     )
     assert members.command(f"SELECT count() FROM {REFERENCE}.provider_adjustments") == 0
 
