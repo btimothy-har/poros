@@ -58,6 +58,7 @@ table is built whole each day, so a new event changes every row before it at the
 - **Whose event it is** goes by the code at the moment its capture arrived, as for a price. One that arrived while the code was
   in doubt is missing until a person closes the flag.
 - **All factors are decimals** with 36 places, and the result is rounded to 18.
+- **An old row is only as right as the provider's value was on the day of its fetch.** That value was seen [wrong over a spin-off](data-quality.md#the-providers-adjusted-close-can-go-the-wrong-way-over-a-spin-off). Nothing of ours finds or corrects that.
 - **It is no record of an earlier day.** It holds what came later, so a replay must not read it. From `close` and the events that had
   arrived by then, a replay can make its own.
 
@@ -97,6 +98,7 @@ December 2026, and 15 December is 14 days before the first of these. It costs 1 
 
 **It was run on the server on 1 January 2027:** 80 securities, so 80 call units, in 20 minutes. It settled 59 events, and after the next build
 3 of the 62 securities in doubt were left. [Which and why, and what becomes of them,](data-quality.md#the-comparison-left-three-securities-in-doubt) is in data quality.
+**It was run again on 2 January 2027,** under 0.9.1: it settled 60 events, and 2 securities are left in doubt.
 
 It takes each security of this table that had a split or dividend on that day or later, asks the provider for the
 security's own series, files the answer in [landing](landing.md#the-price-series-of-one-security), and holds ours against it. **Each
@@ -117,7 +119,7 @@ runs it on a schedule. It needs both stores, the archive and the provider's key.
   each is first divided by what it has on the last day that both have and that is not in doubt. Without such a day it is not compared. An event after that day makes no difference.
 - **An answer says since when the provider's value held the event,** since it can be taken up while the history is
   fetched. Days that fit both ways, as with a tiny dividend on a low price, agree with any moment.
-- **An agreement says that we and the provider reckon alike,** and not that either is right.
+- **An agreement says that we and the provider reckon alike,** and not that either is right. [Both were seen wrong at once](data-quality.md#a-comparison-with-the-provider-cannot-find-an-error-that-both-have).
 - **What a price held is read from the series alone,** and not from our own adjusted close, which rests on the guess.
 - **When it cannot tell, it writes nothing and says so,** for every event in doubt of the security together. That is so when
   - the series does not change by one of them on its ex-day, or has no price on that day or none before it,
