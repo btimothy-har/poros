@@ -146,9 +146,11 @@ def test_what_is_said_of_a_model_and_its_columns_is_in_clickhouse(
     assert [line.split(" ", 1)[0] for line in told[3:]] == list(described)
     for line, text in zip(told[3:], described.values(), strict=True):
         assert line.endswith(": " + (" ".join(text.split()) or "Nothing is said of it."))
-    every = {file.stem for file in (PROJECT / "models").glob("*.sql")}
-    listed = about(None).split("\n\n")
-    assert {one.splitlines()[0].removeprefix("market_data.") for one in listed} == every
+    files = [PROJECT / "models" / f"{sql.stem}.yml" for sql in (PROJECT / "models").glob("*.sql")]
+    every = [yaml.safe_load(file.read_text())["models"][0] for file in files]
+    assert dict(one.split("\n") for one in about(None).split("\n\n")) == {
+        f"market_data.{model['name']}": " ".join(model["description"].split()) for model in every
+    }
     with pytest.raises(QueryError, match="no such table that you can read. There are: daily_pric"):
         about("nowhere")
 
