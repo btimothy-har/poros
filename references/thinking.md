@@ -1,7 +1,7 @@
 # The thinking side
 
-How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial, and no model has had a turn of the seats
-in [`seats/`](../seats/README.md):** the real program has been run [by hand only](#what-real-turns-have-shown), with invented seats. It is off, and no deploy starts it. Why it is built like this is in the decisions
+How the seats get their turns, what is kept of them, and what they can reach. One harness runs any number of seats. **So far this is a trial. The real program has been run
+[by hand only](#what-real-turns-have-shown),** with invented seats and with those in [`seats/`](../seats/README.md). It is off, and no deploy starts it. Why it is built like this is in the decisions
 [59](decisions/059-the-thinking-side-is-an-agent-in-a-sandbox.md), [60](decisions/060-a-seat-is-a-file-with-recorded-versions.md), [61](decisions/061-a-seat-keeps-notes-through-django.md),
 [63](decisions/063-fundamentals-are-looked-up-not-captured.md), [65](decisions/065-a-thesis-has-claims-that-another-seat-rules-on.md), [67](decisions/067-what-wakes-a-seat-is-in-its-file.md), [76](decisions/076-a-seats-tools-come-from-an-mcp-server-in-django.md) and [77](decisions/077-a-prompt-says-what-a-seat-is-for.md).
 
@@ -325,7 +325,7 @@ There is none for a plan, as no seat writes one yet. Its request, `POST /seats/p
 `sandbox/managed-mcp.json` is in the image as `/etc/claude-code/managed-mcp.json`, and belongs to root. It has the server's address, and the name of the variable that holds the pass, never the pass. The waker gives no argument for it, so a
 resumed conversation has the tools as a new one does.
 
-**The real program has used them,** [in three turns](#what-real-turns-have-shown). It connects through the gate, and asks for no tunnel and no other path. `claude mcp list` needs no login.
+**The real program has used them,** [in turns by hand](#what-real-turns-have-shown). It connects through the gate, and asks for no tunnel and no other path. `claude mcp list` needs no login.
 
 What its documentation says, read on 2 January 2027. **Most of it was not tried by itself,** such as whether another server is really shut out:
 
@@ -513,6 +513,15 @@ Three turns of two seats used [the tools](#the-tools) on 2 January 2027, with ve
 - **The gate refused nothing,** and the pass was in none of the stored turns.
 - **`tables` had nothing to say,** because that stack's tables were not built by dbt.
 
+Three turns of the two seats in [`seats/`](../seats/README.md) were run on a Mac on 2 January 2027, with their files as decision [77](decisions/077-a-prompt-says-what-a-seat-is-for.md) has them, version 2.1.352, real rows and the login at the gate.
+The Researcher's file ran under a fresh seat name, so that it began with no thesis and no note. The judge's two claims were written by hand and dated back. All ended well, and the owner read the two files and the result:
+
+- **The Researcher handed in a thesis** with `price_assumes`, `horizon` and claims, one of them due within 30 days, on a member of its universe. It wrote notes, made a web search, and named at its end the companies that it had passed over, with why.
+- **It read what `tables` says before its first query:** the list, and then four tables.
+- **`rule_on_claim` works,** once in each of the judge's turns. It ruled `came_true` on a claim about prices, with the prices as evidence. It ruled `cannot_tell` on one that named no figure, day or threshold, said what the claim leaves open, and did not weigh where the price leaned.
+- **Each turn's first line** has the server as `connected`. It lists the program's own tools beside ours. The program used one of these, `ToolSearch`, before its web search.
+- **The gate refused nothing.**
+
 **Still open:** the gate's login no longer is. A real turn has run with it since the gate's fix, on 31 December 2026 with version 2.1.352, as above.
 
 1. **Not yet tried with the real program:** a changed file that becomes a new version, and a file that cannot be used.
@@ -521,7 +530,10 @@ Three turns of two seats used [the tools](#the-tools) on 2 January 2027, with ve
 4. **The last allowed step:** what the program says and does there.
 5. **A seat that does not resume is not quite without a past:** it still finds its own `/permanent`, and whatever the program keeps by itself in `/transcripts`, from earlier turns. Its [notes](#notes) it is told of in every turn.
 6. **Lookups with the real provider:** the day's budget running out, an answer that is bought again after 12 hours, a provider that fails, and four lookups at once. Tests with a made-up provider cover these.
-7. **The tools:** `rule_on_claim`, what `tables` says of a table that dbt has described, a result of over 50,000 characters, and a wrong input that is refused by its field. Tests with the stand-in cover all but the third.
+7. **The tools:** a lookup that gives an answer through `fundamentals`, which in both rounds of the tools was refused because the stack had no budget, a result of over 50,000 characters, and a wrong input that is refused by its field. Tests with the stand-in cover all but the second.
+8. **Theses:** the refusal of a company outside the seat's universe, and of a horizon that is past or too far out. Tests with the stand-in cover both.
+9. **A turn that fails because it does not reach its tools.** A test with the stand-in covers it.
+10. **Whether a seat makes use of the economic releases.** In the round with the seats of `seats/` no turn read that table.
 
 ## What the server will need
 
