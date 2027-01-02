@@ -283,7 +283,7 @@ def stamp(): return datetime.now(UTC).strftime("%H:%M:%S.%f")[:-4]
 def show(*command):
     print("$", *command, flush=True); subprocess.run(command, stderr=subprocess.STDOUT, check=False); sys.stdout.flush()
 show("sh", "-c", "dpkg -l | grep -E 'aardvark|netavark|slirp|passt' | tr -s ' ' | cut -d' ' -f2,3")
-for number in range(8):
+for number in range(14):
     print(stamp(), "removes", flush=True)
     for name in (WAKER, "poros-server_gate_1"):
         run("podman", "rm", "--force", "--time", "5", name)
