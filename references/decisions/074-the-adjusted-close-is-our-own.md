@@ -46,6 +46,10 @@ were fetched within one minute. Nothing changes in the decision, and its reason 
 decided that the command allows for that, and that our own arithmetic stays on the full amount. Rounding our prices or the dividend was weighed and dropped, because the
 provider itself comes to the full amount.
 
+**Added on 2 January 2027, after the comparison ran under 0.9.1:** our rows keep what the provider said on the day of the fetch, and the comparison
+[cannot find an error that the provider shares](../data-quality.md#a-comparison-with-the-provider-cannot-find-an-error-that-both-have). One member agreed on every day while both were wrong [over a spin-off](../data-quality.md#the-providers-adjusted-close-can-go-the-wrong-way-over-a-spin-off).
+Nothing is corrected yet, a check of our own is not built, and how a correction gets in is not decided.
+
 **Weighed, and why not:**
 
 - **Telling from our own fresh rows whether the provider had taken an event up,** and trusting that. They were fetched at another moment than
