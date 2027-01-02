@@ -1,6 +1,7 @@
 """The API that the agent in the sandbox calls. It can submit a plan, look up a company, write, list
 and strike its seat's notes, hand in and list its seat's theses, and read a claim and rule on it.
-Nothing else.
+Nothing else. At one address an MCP server hands out tools (`mcp.py`): its notes, and a read of
+ClickHouse.
 
 It is apart from the engine's (`poros.trading.api`), whose description the Rust types come from. The
 engine has a token. The agent has a pass that the waker made for its turn, and is known by it.
@@ -11,14 +12,15 @@ from datetime import date, datetime
 from typing import Annotated, Any
 
 from django.db import transaction
-from django.http import HttpRequest
+from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
 from ninja.security import HttpBearer
 from pydantic import ConfigDict, Field
 
+from poros.thinking import mcp
 from poros.thinking.lookups import Answer, LookupRefusedError, look_up
 from poros.thinking.models import Claim, Note, Submission, Thesis, Turn, Verdict
-from poros.thinking.notes import NoteError, notes_of, strike, write
+from poros.thinking.notes import Kept, NoteError, notes_of, strike, write
 from poros.thinking.theses import (
     ClaimToJudge,
     NewThesis,
@@ -93,16 +95,6 @@ class Strike(Schema):
     model_config = ConfigDict(extra="forbid")
 
     reason: str
-
-
-class Kept(Schema):
-    id: int
-    text: str
-    written_at: datetime
-    written_turn_id: int
-    struck_at: datetime | None
-    struck_turn_id: int | None
-    reason: str | None
 
 
 @seats.post("/notes", response={201: Kept, 422: Refused})
@@ -250,3 +242,9 @@ def rule_on_claim(
         return Status(201, rule(request.auth, number, ruling.outcome, ruling.evidence))
     except ThesisError as error:
         return Status(422, Refused(detail=str(error)))
+
+
+@seats.post("/mcp")
+def use_tools(request: TurnRequest) -> HttpResponse:
+    """Any other method gets a 405, by which a client knows that there is no stream to open."""
+    return mcp.answer(request, request.auth)

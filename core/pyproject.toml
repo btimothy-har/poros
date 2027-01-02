@@ -130,6 +130,9 @@ type = "layers"
 layers = [
     "poros.thinking.management",
     "poros.thinking.api | poros.thinking.pages",
+    "poros.thinking.mcp",
+    "poros.thinking.tools",
+    "poros.thinking.query",
     "poros.thinking.lookups",
     "poros.thinking.parts",
     "poros.thinking.sandbox",

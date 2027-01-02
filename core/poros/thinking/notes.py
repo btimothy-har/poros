@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 from django.db import transaction
 from django.db.models import QuerySet
+from ninja import Schema
 
 from poros.thinking.models import Note, Turn
 from poros.thinking.texts import fault_of
@@ -20,6 +21,18 @@ MOST_NOTES = 50
 
 class NoteError(Exception):
     """A note cannot be written or struck. The message says why, and what to do."""
+
+
+class Kept(Schema):
+    """A note as its seat gets it."""
+
+    id: int
+    text: str
+    written_at: datetime
+    written_turn_id: int
+    struck_at: datetime | None
+    struck_turn_id: int | None
+    reason: str | None
 
 
 def notes_of(seat: str, *, struck: bool) -> QuerySet[Note]:

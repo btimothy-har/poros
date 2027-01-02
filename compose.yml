@@ -217,6 +217,9 @@ services:
       EODHD_API_KEY: ${EODHD_API_KEY:?is the env file there?}
       EODHD_BASE_URL: ${EODHD_BASE_URL:-}
       POROS_LOOKUP_UNITS_A_DAY: ${POROS_LOOKUP_UNITS_A_DAY:-}
+      # For a seat's query by its tool, as the user that the gate takes for the seat's own: it can only read.
+      # Without the password ClickHouse refuses each query, and nothing else of the API stops.
+      POROS_CLICKHOUSE_URL: http://sandbox:${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}@clickhouse:8123/poros
     volumes:
       # Where it files each answer, and finds it again.
       - ${POROS_ROOT:?is the env file there?}/archive:/archive

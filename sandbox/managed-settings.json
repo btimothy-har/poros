@@ -1,6 +1,9 @@
 {
   "cleanupPeriodDays": 36500,
   "autoMemoryEnabled": false,
+  "enableArtifact": false,
+  "allowManagedMcpServersOnly": true,
+  "allowedMcpServers": [{ "serverUrl": "http://api:8000/seats/mcp" }],
   "env": {
     "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"
   },
