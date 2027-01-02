@@ -195,7 +195,7 @@ texts that a seat writes are stored as it wrote them ([see the login](#the-login
 - **A turn fails** when the program ends with another code than 0, says in its last line that it failed, writes no result, or runs past its limit. Then
   it is interrupted, and removed 10 seconds later. Each turn sends [a record](observability.md#by-turn).
 - **A turn that does not reach its tools fails too, and at once.** The program says in its first line whether it reached their server, and would go on without them: a turn that
-  costs money and can hand nothing in. The waker removes it there. A server that is still `pending` in that line is let be, because the program goes on trying it.
+  costs money and can hand nothing in. The waker removes it there. A server that is still `pending` in that line is let be, because the program goes on trying it, by its documentation. **The update is spent, as that of any failed turn:** nothing gives it another turn.
 - **There is one waker, and one turn at a time.** A second waker refuses to start, and Postgres refuses a second running turn.
 - **One that is stopped ends its turn with it.** One that was killed leaves the turn open, and closes it as failed when it starts again. Podman ends such a container by itself, 20 seconds after its limit.
 
@@ -424,6 +424,16 @@ Nothing of the agent's runs in it, and the gate lets only the tools' address and
 
 `reach.sh` brings up the stack's own services but Airflow, and takes one and a half to two and a half minutes after the images are built, as [the waker looks at the prices](#when-the-prices-are-in) once a minute. It needs `podman-compose`, and that no other
 stack runs on the machine. `KEEP_IMAGES=1` leaves the images, and `SKIP_BUILD=1` uses them the next time.
+
+**The job runs on Ubuntu 26.04, because the podman of 24.04 can leave a running container without names.** On 2 January 2027 a turn in it did not reach its tools: after the gate and the waker were made again, the API got no answer when it
+looked up `postgres`, waited 20 seconds and answered 500. The same restart was then repeated in CI, with two turns after each:
+
+| Runner | Podman, and its name server | Turns | Did not reach the tools | Waited 5 to 23 seconds |
+| --- | --- | --- | --- | --- |
+| Ubuntu 24.04 | 4.9.3, aardvark-dns 1.4.0 | 112 | 19 | 29 |
+| Ubuntu 26.04 | 5.7.0, aardvark-dns 1.16.0 | 112 | 0 | 0 |
+
+What goes wrong inside the old one was not found. The server's podman is newer than both ([deploying](deploying.md)), but the restart was not tried there.
 
 On a Mac whose podman names a registry login helper that is missing, set `REGISTRY_AUTH_FILE` as the `Makefile` does for `make stores`.
 
