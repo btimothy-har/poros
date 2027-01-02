@@ -1,34 +1,32 @@
 """The API that the agent in the sandbox calls. It can submit a plan, look up a company, write, list
 and strike its seat's notes, hand in and list its seat's theses, and read a claim and rule on it.
-Nothing else. At one address an MCP server hands out tools (`mcp.py`): its notes, and a read of
-ClickHouse.
+Nothing else. At one address an MCP server hands out the same doors, but for plans, as tools
+(`mcp.py`).
 
 It is apart from the engine's (`poros.trading.api`), whose description the Rust types come from. The
 engine has a token. The agent has a pass that the waker made for its turn, and is known by it.
 """
 
-from dataclasses import asdict
-from datetime import date, datetime
-from typing import Annotated, Any
+from datetime import datetime
 
 from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from ninja import NinjaAPI, Schema, Status
 from ninja.security import HttpBearer
-from pydantic import ConfigDict, Field
 
 from poros.thinking import mcp
-from poros.thinking.lookups import Answer, LookupRefusedError, look_up
+from poros.thinking.lookups import Found, LookupRefusedError, NotFound, Question, look_up
 from poros.thinking.models import Claim, Note, Submission, Thesis, Turn, Verdict
-from poros.thinking.notes import Kept, NoteError, notes_of, strike, write
+from poros.thinking.notes import Kept, NewNote, NoteError, Strike, notes_of, strike, write
 from poros.thinking.theses import (
     ClaimToJudge,
     NewThesis,
+    OwnThesis,
     Ruled,
+    Ruling,
     ThesisError,
     claim_of,
     hand_in,
-    probability_text,
     rule,
     theses_of,
 )
@@ -85,18 +83,6 @@ def submit_plan(
 # The seat's notes. It is the pass that says whose, so no request names a seat.
 
 
-class NewNote(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    text: str
-
-
-class Strike(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    reason: str
-
-
 @seats.post("/notes", response={201: Kept, 422: Refused})
 def write_note(request: TurnRequest, new: NewNote) -> Status[Note] | Status[Refused]:
     try:
@@ -118,46 +104,6 @@ def strike_note(request: TurnRequest, number: int, why: Strike) -> Status[Note] 
         return Status(422, Refused(detail=str(error)))
 
 
-# One key on the way to a part. Postgres stores no zero byte.
-type Key = Annotated[str, Field(max_length=200, pattern=r"^[^\x00]*$")]
-
-
-class Question(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    security: int = Field(gt=0, lt=2**63)
-    # The keys that lead to the part, from the outside in. Without any, the list of all there is.
-    part: list[Key] | None = Field(None, max_length=20)
-    newest: int | None = Field(None, gt=0, lt=2**31)
-
-
-class Periods(Schema):
-    count: int
-    newest: str
-    oldest: str
-
-
-class Listed(Schema):
-    name: str
-    characters: int
-    periods: Periods | None
-
-
-class Found(Schema):
-    fetched_at: datetime
-    characters: int
-    content: Any
-    parts: list[Listed] | None
-
-    @staticmethod
-    def of(answer: Answer) -> "Found":
-        return Found.model_validate({"fetched_at": answer.fetched_at, **asdict(answer.cut)})
-
-
-class NotFound(Refused):
-    fetched_at: datetime | None
-
-
 @seats.post("/fundamentals", response={200: Found, 422: NotFound})
 def look_up_fundamentals(
     request: TurnRequest, question: Question
@@ -171,43 +117,6 @@ def look_up_fundamentals(
 
 # Theses, their claims, and the verdicts. A seat sees its own theses, and of any claim what a judge
 # is to know.
-
-
-class Ruling(Schema):
-    model_config = ConfigDict(extra="forbid")
-
-    outcome: str
-    evidence: str
-
-
-class OwnClaim(Schema):
-    id: int
-    statement: str
-    due: date
-    probability: str
-    # Left out of what Django gives while there is none.
-    verdict: Ruled | None = None
-
-    @staticmethod
-    def resolve_probability(claim: Claim) -> str:
-        return probability_text(claim.probability)
-
-
-class OwnThesis(Schema):
-    id: int
-    security: int = Field(alias="security_id")
-    written_at: datetime
-    turn_id: int
-    view: str
-    wrong_if: str
-    replaces: int | None = Field(alias="replaces_id")
-    replaced_by: int | None
-    claims: list[OwnClaim]
-
-    @staticmethod
-    def resolve_replaced_by(thesis: Thesis) -> int | None:
-        later = getattr(thesis, "replaced_by", None)
-        return later.id if later else None
 
 
 @seats.post("/theses", response={201: OwnThesis, 422: Refused})

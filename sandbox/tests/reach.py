@@ -389,12 +389,12 @@ same("the seat's prompt is there as its instructions", instructions, "You are st
 [begun] = [message for message in messages(first) if message["type"] == "system"]
 got = [begun["model"], begun["effort"], begun["instructions"]]
 same("the program gets its seat's definition", got, ["model-a", "low", "You are steady.\n"])
-NOTES_TOOL, QUERY_TOOL = TOOLS = ["mcp__poros__notes", "mcp__poros__query"]
 same(
-    "the settings leave web search and not web fetch, and the two tools of Django's are there",
-    begun["tools"],
-    ["Bash", "WebSearch", *TOOLS],
+    "the settings leave web search and not web fetch",
+    [name for name in begun["tools"] if not name.startswith("mcp__")],
+    ["Bash", "WebSearch"],
 )
+same("Django's tools are there", len([x for x in begun["tools"] if x.startswith("mcp__poros__")]), 10)
 CONNECTED = [{"name": "poros", "status": "connected"}]
 same("through the gate the server of the tools is reached", begun["mcp_servers"], CONNECTED)
 settings = json.loads(
@@ -559,30 +559,61 @@ same(
 same("the gate lets nothing else through to the notes", set(noted["beside"].values()), {403})
 
 # The tools, by the program itself, and then what is beside their one address.
+clickhouse("ALTER TABLE market_data.securities MODIFY COMMENT 'Invented companies.'")
+clickhouse("ALTER TABLE market_data.securities COMMENT COLUMN code 'An invented code.'")
+
+
+def use(tool: str, **given: object) -> str:
+    return f"call: mcp__poros__{tool} {json.dumps(given)}"
+
+
 called = tell(
-    f'call: {NOTES_TOOL} {{"action": "write", "text": "Invented, by a tool"}}',
-    f'call: {QUERY_TOOL} {{"sql": "SELECT open FROM market_data.daily_prices"}}',
-    f'call: {QUERY_TOOL} {{"sql": "INSERT INTO market_data.daily_prices (open) VALUES (2)"}}',
-    f'call: {QUERY_TOOL} {{"sql": "SELECT * FROM poros.other"}}',
-    f'call: {QUERY_TOOL} {{"sql": "SELECT currentUser() AS user"}}',
+    use("write_note", text="Invented, by a tool"),
+    use("query", sql="SELECT open FROM market_data.daily_prices"),
+    use("query", sql="INSERT INTO market_data.daily_prices (open) VALUES (2)"),
+    use("query", sql="SELECT * FROM poros.other"),
+    use("query", sql="SELECT currentUser() AS user"),
+    use("tables"),
+    use("tables", table="securities"),
     f"{PROBE} 'beside the tools'",
 )
 same("the turn that calls the tools ended well", ended(called), "ended")
-blocks = [m["message"]["content"][0] for m in messages(called) if m["type"] == "user"]
-[wrote_one, read, *refusals, who] = [(b["content"][0]["text"], "is_error" in b) for b in blocks[:5]]
-same("a note is written by a tool", [json.loads(wrote_one[0])["text"], wrote_one[1]], ["Invented, by a tool", False])
+*by_tools, by_shell = [
+    message["message"]["content"][0] for message in messages(called) if message["type"] == "user"
+]
+[noted_one, read, *refusals, who, listed, one] = [
+    (block["content"][0]["text"], "is_error" in block) for block in by_tools
+]
+same("a tool writes a note", json.loads(noted_one[0])["text"], "Invented, by a tool")
 by_tool = f"""SELECT seat, text FROM thinking_note JOIN thinking_turn t ON t.id = written_turn_id
               WHERE update_id = {called}"""
-same("and is in Postgres with its seat and its turn", sql(by_tool), "steady|Invented, by a tool")
-same("a query by a tool reads the prices", read, ("open\n1.5", False))
+same("and it is in Postgres with its seat and turn", sql(by_tool), "steady|Invented, by a tool")
+same("a tool reads the prices", read, ("open\n1.5", False))
 same(
     "and neither writes nor reads elsewhere",
     [("ACCESS_DENIED" in said, failed) for said, failed in refusals],
     [(True, True)] * 2,
 )
 same("it is the seat's own user who asks", who, ("user\nsandbox", False))
-beside_it = json.loads(blocks[5]["content"])
-same("a stream is refused by Django, as the program expects it", beside_it.pop("GET /mcp"), 405)
+readable = ("daily_prices", "earnings_reports", "economic_releases", "news", "securities")
+same(
+    "a tool lists the tables that the seat can read, and no other",
+    [line for line in listed[0].splitlines() if line.startswith("market_data.")],
+    [f"market_data.{name}" for name in (*readable, "trading_days")],
+)
+same(
+    "and says what the comments in ClickHouse say of one",
+    one[0].splitlines()[:5],
+    [
+        "market_data.securities",
+        "Invented companies.",
+        "",
+        "security_id (Int64): Nothing is said of it.",
+        "code (String): An invented code.",
+    ],
+)
+beside_it = json.loads(by_shell["content"])
+same("a stream is refused by Django, as the program expects", beside_it.pop("GET /mcp"), 405)
 same("the gate lets nothing else through to the tools", set(beside_it.values()), {403})
 
 # A thesis of one seat, and a verdict of the other on its claim. The API takes no claim that is due

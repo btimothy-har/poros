@@ -5,3 +5,10 @@ profile: poros
 vars:
   # The universes whose members the models are about. A misspelt one gives no rows, and no error.
   universes: [sp-500, benchmarks]
+
+models:
+  # The descriptions beside the models become comments of their tables and columns in ClickHouse, where a
+  # seat's tool reads them.
+  +persist_docs:
+    relation: true
+    columns: true

@@ -10,7 +10,7 @@ carried out, in order:
 
     run: <command>        runs it in a shell and hands back what it printed, as the Bash tool does
     call: <tool> <JSON>   calls a tool of a server with these arguments, by its whole name, as
-                          mcp__poros__notes
+                          mcp__poros__list_notes
     ignore the interrupt  goes on when it is asked to end
     say that it failed    ends with a result that is an error, and the exit code 0
     crash                 ends with the exit code 3 and no result

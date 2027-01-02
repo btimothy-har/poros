@@ -39,7 +39,7 @@ fails, fails the run of its own DAG, and [Brian gets an email](observability.md#
 
 **A new model needs, beside its SQL file:**
 
-1. A `.yml` file of the same name, for its description and its tests.
+1. A `.yml` file of the same name, for its description and its tests. **The descriptions of the model and its columns are what a seat is told of them:** dbt makes them comments in ClickHouse (`persist_docs`), and [a seat's tool](thinking.md#the-tools) reads them there. So write them for somebody who sees nothing else.
 2. A line in `MODELS` in [`airflow/dags/models.py`](../airflow/dags/models.py): its table, and the signals that its DAG listens to, which
    are all the tables that the model and its checks read, but for those in `reference`. `make check` holds the list against dbt's own graph, and
    fails when a model has no line, a line no model, or the tables are not the same.

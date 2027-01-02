@@ -78,10 +78,14 @@ def _result(turn: Turn, method: str, params: Any) -> dict[str, Any]:
 
 def _described(name: str) -> dict[str, Any]:
     tool = TOOLS[name]
+    schema = tool.asked.model_json_schema()
+    # Of the class, and so for who reads the code.
+    for ours in ("title", "description"):
+        schema.pop(ours, None)
     return {
         "name": name,
         "description": tool.description,
-        "inputSchema": tool.input.model_json_schema(),
+        "inputSchema": schema,
         "annotations": {"readOnlyHint": tool.only_reads},
     }
 

@@ -6,14 +6,16 @@ No reason here holds an address, a key or a word of the provider's.
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import UTC, datetime, timedelta
 from threading import BoundedSemaphore
-from typing import Any
+from typing import Annotated, Any
 
 from django.conf import settings
 from django.db import connection
 from django.db.models import Sum
+from ninja import Schema
+from pydantic import ConfigDict, Field
 
 from poros.thinking.models import Lookup, Turn
 from poros.thinking.parts import Cut, PartError, cut, parsed
@@ -44,6 +46,60 @@ _places = BoundedSemaphore(AT_ONCE)
 class Answer:
     fetched_at: datetime
     cut: Cut
+
+
+# One key on the way to a part. Postgres stores no zero byte.
+type Key = Annotated[str, Field(max_length=200, pattern=r"^[^\x00]*$")]
+
+
+class Question(Schema):
+    model_config = ConfigDict(extra="forbid")
+
+    security: int = Field(
+        gt=0,
+        lt=2**63,
+        description="The company, by its `security_id` in market_data.securities.",
+    )
+    part: list[Key] | None = Field(
+        None,
+        max_length=20,
+        description="The names that lead to the part, from the outside in, such as "
+        '["Financials", "Income_Statement", "quarterly"]. Left out, you get the list of all parts.',
+    )
+    newest: int | None = Field(
+        None,
+        gt=0,
+        lt=2**31,
+        description="Only the last so many periods, the newest first, for a part that has periods.",
+    )
+
+
+class FoundPeriods(Schema):
+    count: int
+    newest: str
+    oldest: str
+
+
+class FoundPart(Schema):
+    name: str
+    characters: int
+    periods: FoundPeriods | None
+
+
+class Found(Schema):
+    fetched_at: datetime
+    characters: int
+    content: Any
+    parts: list[FoundPart] | None
+
+    @staticmethod
+    def of(answer: Answer) -> "Found":
+        return Found.model_validate({"fetched_at": answer.fetched_at, **asdict(answer.cut)})
+
+
+class NotFound(Schema):
+    detail: str
+    fetched_at: datetime | None
 
 
 class LookupRefusedError(Exception):
