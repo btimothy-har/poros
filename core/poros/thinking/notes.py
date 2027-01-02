@@ -85,7 +85,7 @@ def told(seat: str, *, begun: bool) -> str:
     begins, and one line when it goes on."""
     standing = notes_of(seat, struck=False)
     if begun:
-        return f"Standing notes: {standing.count()}. GET $POROS_API_URL/seats/notes lists them."
+        return f"Standing notes: {standing.count()}. The tool list_notes lists them."
     listed = [f"Note {n.id}, {n.written_at:%Y-%m-%d %H:%M} UTC\n{n.text}" for n in standing]
     return "\n\n".join(["## Your standing notes", *(listed or ["None."])])
 

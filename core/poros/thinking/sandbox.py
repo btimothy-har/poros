@@ -116,9 +116,7 @@ class Sandbox:
         """All that the container gets beside what its image sets. Its test holds the whole list."""
         environment = {
             **dict.fromkeys(("HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"), GATE),
-            "POROS_API_URL": "http://api:8000",
             "POROS_API_TOKEN": api_pass,
-            "POROS_CLICKHOUSE_URL": "http://clickhouse:8123",
             "CLAUDE_CODE_OAUTH_TOKEN": self.login,
         }
         if self.gate_holds_login:

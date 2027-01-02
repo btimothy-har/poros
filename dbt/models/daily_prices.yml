@@ -67,7 +67,7 @@ models:
             condition: "events_since > 0 or adjusted_close = if(adjusted_from = 'close', close, provider_adjusted_close)"
     columns:
       - name: security_id
-        description: Poros's own number for the security, which never changes hands.
+        description: Our own number for the security, which never changes hands.
       - name: date
         description: The day that the prices are about.
       - name: open

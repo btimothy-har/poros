@@ -1,8 +1,7 @@
-"""The tools that a seat's agent is given: each door of the seats' API but the plan's, and
-ClickHouse.
+"""The tools that a seat's agent is given, which are all its doors.
 
 A tool is one entry of `TOOLS`. What the agent is told of a field stands on the field, in the schema
-that the API's request has too, beside the rule that holds it. `mcp.py` hands the tools out.
+beside the rule that holds it. `mcp.py` hands the tools out.
 """
 
 import json
@@ -117,7 +116,7 @@ class RuleOnClaim(Ruling):
 
 
 def _shown(shape: type[Schema], found: object) -> str:
-    """As the API's door gives it, on lines that a person can read."""
+    """On lines that a person can read."""
     return json.dumps(_plain(shape, found), indent=2, ensure_ascii=False)
 
 
@@ -136,7 +135,7 @@ def _look_up(turn: Turn, asked: Question) -> str:
 
 TOOLS: dict[str, Tool[Any]] = {
     "query": Tool[Statement](
-        "Reads Poros's market data in ClickHouse, the database `market_data`. It cannot write. An "
+        "Reads the market data in ClickHouse, the database `market_data`. It cannot write. An "
         f"answer has {MOST_CHARACTERS:,} characters at most, and one that was cut says so in its "
         f"first line. A query may take {SECONDS} seconds.",
         Statement,

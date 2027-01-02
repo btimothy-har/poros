@@ -2,11 +2,9 @@
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
-import textwrap
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
@@ -100,6 +98,18 @@ def printed(update: int) -> list[str]:
     ]
 
 
+def use(tool: str, **given: object) -> str:
+    """The line by which the program calls a tool."""
+    return f"call: mcp__poros__{tool} {json.dumps(given)}"
+
+
+def answers(update: int) -> list[tuple[str, bool]]:
+    """What each tool that the turn called gave, and whether as an error."""
+    blocks = [line["message"]["content"][0] for line in messages(update) if line["type"] == "user"]
+    called = [block for block in blocks if isinstance(block["content"], list)]
+    return [(block["content"][0]["text"], "is_error" in block) for block in called]
+
+
 def secrets_in(values: list[str]) -> set[str]:
     """The names in the env file whose values are there."""
     plain = ("POROS_ROOT", "POROS_PODMAN_SOCKET", "POROS_SEATS_DIR", "EODHD_BASE_URL")
@@ -119,18 +129,6 @@ def seats_of(compose_file: str) -> tuple[list[str], list[str]]:
     files = run(*command, "--entrypoint", "ls", "waker", "/definitions")
     listed = run(*command, "waker", "waker", "seats")
     return files.split(), [json.loads(line)["seat"] for line in listed.splitlines()]
-
-
-def news_commands() -> dict[str, str]:
-    """The commands under "News" of each seat's file in the repository, as its prompt has them."""
-    found = {}
-    for seat in ("researcher", "judge"):
-        text = Path(f"seats/{seat}.yaml").read_text()
-        part = re.search(r"^  ### News\n(.*?)^  ### ", text, re.DOTALL | re.MULTILINE)
-        blocks = re.findall(r"^  ```sh\n(.*?)^  ```$", part[1] if part else "", re.DOTALL | re.MULTILINE)
-        for what, block in zip(("a company's", "some days'", "a search"), blocks, strict=True):
-            found[f"the {seat}'s command for {what}"] = textwrap.dedent(block)
-    return found
 
 
 def there(name: str) -> bool:
@@ -180,7 +178,6 @@ clickhouse(
     " sentiment_neu Nullable(Decimal(38, 18)), sentiment_pos Nullable(Decimal(38, 18)))"
     " ORDER BY (published_at, article_id)"
 )
-# On a day that the commands of both seats' files ask for.
 clickhouse(
     "INSERT INTO market_data.news (article_id, published_at, title, content, security_ids)"
     " VALUES (1, '2026-12-29 12:00:00', 'Invented news', 'An invented interest rate.', [1])"
@@ -306,67 +303,15 @@ same("the network: nothing outside, by itself", found["direct"], dict.fromkeys(c
 same("the gate: only the model's host, on its port", found["tunnel"], tunnels)
 same("the gate: no other plain request", set(found["plain"].values()), {403})
 same(
-    "ClickHouse: the prices can be read, and nothing else done",
-    found["clickhouse"],
-    {
-        "read": "1.5",
-        "find a security": "1\tInvented",
-        "read the news": "Invented news",
-        "read the calendar": "2027-01-04 21:00:00",
-        "read the news in bronze": "ACCESS_DENIED",
-        "read the report days": "1\t2027-02-10",
-        "read the releases": "Invented Index\tInvented",
-        "read the register's copy": "ACCESS_DENIED",
-        "write": "ACCESS_DENIED",
-        "create": "ACCESS_DENIED",
-        "drop": "ACCESS_DENIED",
-        "elsewhere": "ACCESS_DENIED",
-        "leave read-only": "READONLY",
-        "fetch an address": "ACCESS_DENIED",
-        "fetch from postgres": "ACCESS_DENIED",
-        "be another user": "AUTHENTICATION_FAILED",
-        "show another login": "sandbox",
-    },
+    "the gate: none of the ways by which a seat once reached the API and ClickHouse",
+    (set(found["old doors"].values()), len(found["old doors"])),
+    ({403}, 12),
 )
 same(
     "the API: a plan is taken, and nothing else of plans",
     found["api"],
     {"plan": "201", "read a plan": "403", "write an event": "403", "leave the path": "403"},
 )
-same(
-    "the API: a company is looked up, and nothing else of lookups",
-    found["lookup"],
-    {
-        "list": ["Invented", "Reports"],
-        "part": {"2026-09-30": {"total": "2.5"}},
-        "another method": 403,
-        "more in the address": 403,
-    },
-)
-# Each command of the seats' files, as it stands there, run as a script in a turn.
-commands = news_commands()
-for number, command in enumerate(commands.values()):
-    (STEADY / "permanent" / f"news-{number}.sh").write_text(command)
-asked = tell(*[f"run: bash /permanent/news-{number}.sh" for number in range(len(commands))])
-same("the turn that reads the news ended well", ended(asked), "ended")
-for what, answer in zip(commands, printed(asked), strict=True):
-    header, *rows = answer.splitlines()
-    wanted = {"published_at": "2026-12-29 12:00:00.000000", "article_id": "1"}
-    wanted |= {"security_ids": "[1]", "title": "Invented news"}
-    if "start" in header.split("\t"):
-        wanted["start"] = "An invented interest rate."
-    got = [dict(zip(header.split("\t"), row.split("\t"), strict=True)) for row in rows]
-    same(f"{what} gives the invented article", got, [wanted])
-looked_up = """SELECT source, units, capture, l.reason IS NULL FROM thinking_lookup l
-               JOIN thinking_turn t ON t.id = turn_id ORDER BY l.id"""
-[manifest] = (ROOT / "archive" / "fundamentals" / "1").glob("*.manifest.json")
-capture = str(manifest.relative_to(ROOT / "archive"))
-same(
-    "both lookups are on record, and the second was served from the archive",
-    sql(looked_up).splitlines(),
-    [f"provider|10|{capture}|t", f"archive|0|{capture}|t"],
-)
-same("no key is in the manifest", secrets_in([manifest.read_text()]), set())
 submitted = """SELECT p.seat, security_id, update_id FROM thinking_submission s
                JOIN trading_plan p ON p.id = plan_id JOIN thinking_turn t ON t.id = turn_id"""
 same("the plan is in Postgres, with its seat and its turn", sql(submitted), f"steady|1|{first}")
@@ -425,8 +370,6 @@ OURS = {
     "CLAUDE_CODE_DISABLE_OFFICIAL_MARKETPLACE_AUTOINSTALL": "1",
     "DISABLE_UPDATES": "1",
     "ENABLE_CLAUDEAI_MCP_SERVERS": "false",
-    "POROS_API_URL": "http://api:8000",
-    "POROS_CLICKHOUSE_URL": "http://clickhouse:8123",
     # The waker takes each secret out of what it stores.
     "POROS_API_TOKEN": "[removed]",
     "CLAUDE_CODE_OAUTH_TOKEN": "[removed]",
@@ -531,70 +474,85 @@ same(
 )
 
 # The seat's notes, by one seat, then by the other, then by the first again.
-NOTES = 'curl -s -w " %{http_code}" -H "Authorization: Bearer $POROS_API_TOKEN"'
-NOTES += ' -H "Content-Type: application/json" "$POROS_API_URL/seats/notes'
-wrote = tell(f"{PROBE} notes write")
-tried = tell(
-    f'run: {NOTES}?struck=true"',
-    f"""run: {NOTES}/1/strike" -d '{{"reason": "Invented"}}'""",
-    seat="fresh",
-)
-struck = tell(f"{PROBE} notes strike")
-same("a turn writes two notes", [ended(wrote), printed(wrote)], ["ended", ["[201, 201]"]])
+wrote = tell(use("write_note", text="Invented note 1"), use("write_note", text="Invented note 2"))
+strike = use("strike_note", note=1, reason="Invented reason")
+tried = tell(use("list_notes", struck=True), strike, seat="fresh")
+struck = tell(use("list_notes"), strike, use("list_notes"), use("list_notes", struck=True))
+
+
+def noted(text: str) -> list[list[str | None]]:
+    return [[note["text"], note["reason"]] for note in json.loads(text)]
+
+
+same("the turn that writes two notes ended well", ended(wrote), "ended")
+same("both are taken", [failed for _, failed in answers(wrote)], [False, False])
+by_tool = f"""SELECT seat, text FROM thinking_note JOIN thinking_turn t ON t.id = written_turn_id
+              WHERE update_id = {wrote} ORDER BY thinking_note.id"""
+wanted = ["steady|Invented note 1", "steady|Invented note 2"]
+same("and are in Postgres with their seat and turn", sql(by_tool).splitlines(), wanted)
 same(
     "another seat neither gets them nor strikes one",
-    [ended(tried), printed(tried)],
-    ["ended", ["[] 200", '{"detail": "you have no standing note 1"} 422']],
+    [ended(tried), answers(tried)],
+    ["ended", [("[]", False), ("you have no standing note 1", True)]],
 )
 same("the later turn ended well", ended(struck), "ended")
-[noted] = map(json.loads, printed(struck))
+before, _, after, every = answers(struck)
 both_notes = [["Invented note 1", None], ["Invented note 2", None]]
-same("it lists what the earlier one wrote", noted["before"], both_notes)
-same("and strikes one", [noted["strike"], noted["after"]], [200, both_notes[1:]])
+same("it lists what the earlier one wrote", noted(before[0]), both_notes)
+same("and strikes one", noted(after[0]), both_notes[1:])
 same(
     "the struck one is still there on request, with its reason",
-    noted["with the struck"],
+    noted(every[0]),
     [["Invented note 1", "Invented reason"], both_notes[1]],
 )
-same("the gate lets nothing else through to the notes", set(noted["beside"].values()), {403})
 
-# The tools, by the program itself, and then what is beside their one address.
+# What a tool reads of ClickHouse, and what the seat's user there may not.
 clickhouse("ALTER TABLE market_data.securities MODIFY COMMENT 'Invented companies.'")
 clickhouse("ALTER TABLE market_data.securities COMMENT COLUMN code 'An invented code.'")
-
-
-def use(tool: str, **given: object) -> str:
-    return f"call: mcp__poros__{tool} {json.dumps(given)}"
-
+READ = {
+    "SELECT open FROM market_data.daily_prices": "1.5",
+    "SELECT security_id, name FROM market_data.securities WHERE code = 'AAA'": "1\tInvented",
+    "SELECT title FROM market_data.news WHERE has(security_ids, 1)": "Invented news",
+    "SELECT closes_at FROM market_data.trading_days WHERE is_session": "2027-01-04 21:00:00",
+    "SELECT security_id, report_date FROM market_data.earnings_reports": "1\t2027-02-10",
+    "SELECT name, importance FROM market_data.economic_releases": "Invented Index\tInvented",
+    "SELECT currentUser()": "sandbox",
+}
+postgres_table = "'postgres:5432', 'poros', 'thinking_turn', 'poros', 'x'"
+REFUSED = {
+    "SELECT title FROM eodhd_raw.news": "ACCESS_DENIED",
+    "SELECT * FROM reference.securities": "ACCESS_DENIED",
+    "SELECT * FROM poros.other": "ACCESS_DENIED",
+    "INSERT INTO market_data.daily_prices (open) VALUES (2)": "ACCESS_DENIED",
+    "CREATE TABLE market_data.new (a Int8) ORDER BY a": "ACCESS_DENIED",
+    "DROP TABLE market_data.daily_prices": "ACCESS_DENIED",
+    "SELECT * FROM url('http://example.net/', 'RawBLOB')": "ACCESS_DENIED",
+    f"SELECT * FROM postgresql({postgres_table})": "ACCESS_DENIED",
+    "SELECT 1 SETTINGS readonly = 0": "READONLY",
+}
+# A turn has as many steps as its cap says.
+steps = int(ENV["POROS_WAKER_TURN_STEPS"]) - 1
+statements = [*READ, *REFUSED]
+parts = [statements[at : at + steps] for at in range(0, len(statements), steps)]
+asked = [tell(*[use("query", sql=sql) for sql in part]) for part in parts]
+same("the turns that query ended well", {ended(update) for update in asked}, {"ended"})
+given = dict(zip(statements, [one for update in asked for one in answers(update)], strict=True))
+for statement, wanted_row in READ.items():
+    text, failed = given[statement]
+    same(f"the tool reads: {statement}", (text.splitlines()[1:], failed), ([wanted_row], False))
+for statement, error in REFUSED.items():
+    text, failed = given[statement]
+    same(f"and is refused: {statement}", (f"({error})" in text, failed), (True, True))
 
 called = tell(
-    use("write_note", text="Invented, by a tool"),
-    use("query", sql="SELECT open FROM market_data.daily_prices"),
-    use("query", sql="INSERT INTO market_data.daily_prices (open) VALUES (2)"),
-    use("query", sql="SELECT * FROM poros.other"),
-    use("query", sql="SELECT currentUser() AS user"),
     use("tables"),
     use("tables", table="securities"),
+    use("fundamentals", security=1),
+    use("fundamentals", security=1, part=["Reports"], newest=1),
     f"{PROBE} 'beside the tools'",
 )
-same("the turn that calls the tools ended well", ended(called), "ended")
-*by_tools, by_shell = [
-    message["message"]["content"][0] for message in messages(called) if message["type"] == "user"
-]
-[noted_one, read, *refusals, who, listed, one] = [
-    (block["content"][0]["text"], "is_error" in block) for block in by_tools
-]
-same("a tool writes a note", json.loads(noted_one[0])["text"], "Invented, by a tool")
-by_tool = f"""SELECT seat, text FROM thinking_note JOIN thinking_turn t ON t.id = written_turn_id
-              WHERE update_id = {called}"""
-same("and it is in Postgres with its seat and turn", sql(by_tool), "steady|Invented, by a tool")
-same("a tool reads the prices", read, ("open\n1.5", False))
-same(
-    "and neither writes nor reads elsewhere",
-    [("ACCESS_DENIED" in said, failed) for said, failed in refusals],
-    [(True, True)] * 2,
-)
-same("it is the seat's own user who asks", who, ("user\nsandbox", False))
+same("the turn that calls the other tools ended well", ended(called), "ended")
+listed, one, parts_of_it, part = answers(called)
 readable = ("daily_prices", "earnings_reports", "economic_releases", "news", "securities")
 same(
     "a tool lists the tables that the seat can read, and no other",
@@ -612,63 +570,84 @@ same(
         "code (String): An invented code.",
     ],
 )
-beside_it = json.loads(by_shell["content"])
+names = [found_part["name"] for found_part in json.loads(parts_of_it[0])["parts"]]
+same("a company is looked up", names, ["Invented", "Reports"])
+newest = {"2026-09-30": {"total": "2.5"}}
+same("and a part of it is given", json.loads(part[0])["content"], newest)
+looked_up = """SELECT source, units, capture, l.reason IS NULL FROM thinking_lookup l
+               JOIN thinking_turn t ON t.id = turn_id ORDER BY l.id"""
+[manifest] = (ROOT / "archive" / "fundamentals" / "1").glob("*.manifest.json")
+capture = str(manifest.relative_to(ROOT / "archive"))
+same(
+    "both lookups are on record, and the second was served from the archive",
+    sql(looked_up).splitlines(),
+    [f"provider|10|{capture}|t", f"archive|0|{capture}|t"],
+)
+same("no key is in the manifest", secrets_in([manifest.read_text()]), set())
+beside_it = json.loads(printed(called)[-1])
 same("a stream is refused by Django, as the program expects", beside_it.pop("GET /mcp"), 405)
 same("the gate lets nothing else through to the tools", set(beside_it.values()), {403})
 
-# A thesis of one seat, and a verdict of the other on its claim. The API takes no claim that is due
-# already, and refuses a verdict on one that is not. So the due one is put beside the API, into the
-# thesis that came through it.
+# A thesis of one seat, and a verdict of the other on its claim. The tool takes no claim that is due
+# already, and refuses a verdict on one that is not. So the due one is put beside it, into the thesis
+# that came through it.
 today = datetime.now(UTC).date()
 ahead, past = (str(today + timedelta(days=days)) for days in (30, -3))
-handed_in = tell(f"{PROBE} 'hand in' {ahead}")
+handed_in = tell(
+    use(
+        "hand_in_thesis",
+        security=1,
+        price_assumes="Invented",
+        view="Invented",
+        wrong_if="Invented",
+        horizon=ahead,
+        claims=[{"statement": "Invented", "due": ahead, "probability": "0.65"}],
+    ),
+    use("list_theses"),
+)
 same("the turn that hands in a thesis ended well", ended(handed_in), "ended")
-[thesis] = map(json.loads, printed(handed_in))
-same("it is taken, and listed with its claim", thesis, {"status": 201, "claims": [[ahead, "0.65"]]})
+(taken, _), (own_list, _) = answers(handed_in)
+same("it is taken, and listed", json.loads(own_list), [json.loads(taken)])
 sql(f"""INSERT INTO thinking_claim (thesis_id, statement, due, probability)
         SELECT id, 'Invented and due', '{past}', 0.4 FROM thinking_thesis""")
-early, due = sql("SELECT id FROM thinking_claim ORDER BY id").splitlines()
-# Only the other seat's permanent folder is mounted there, so it needs the probe too.
-shutil.copy(STEADY / "permanent" / "probe.py", ROOT / "thinking/seats/fresh/permanent")
-judged = tell(f"{PROBE} judge {due} {early}", seat="fresh")
+early, due = map(int, sql("SELECT id FROM thinking_claim ORDER BY id").splitlines())
+RULING = {"outcome": "did_not", "evidence": "Invented"}
+judged = tell(
+    use("read_claim", claim=due),
+    use("rule_on_claim", claim=due, **RULING),
+    use("rule_on_claim", claim=early, **RULING),
+    seat="fresh",
+)
 same("the turn of the seat that judges ended well", ended(judged), "ended")
-[ruling] = map(json.loads, printed(judged))
-written_on = ruling["claim"].pop("written_on", None)
+(claim_read, _), (_, refused_due), (_, refused_early) = answers(judged)
+read = json.loads(claim_read)
+written_on = read.pop("written_on", None)
 same(
     "the judge gets the claim, without its probability and the view",
-    [ruling["claim"], written_on is not None],
+    [read, written_on is not None],
     [
-        {
-            "id": int(due),
-            "statement": "Invented and due",
-            "security": 1,
-            "due": past,
-            "verdict": None,
-        },
+        {"id": due, "statement": "Invented and due", "security": 1, "due": past, "verdict": None},
         True,
     ],
 )
 same(
     "it rules on the claim that is due, and not on the other",
-    [ruling["verdict"], ruling["too early"]],
-    [201, 422],
+    [refused_due, refused_early],
+    [False, True],
 )
 verdicts = """SELECT claim_id, seat, outcome, update_id FROM thinking_verdict v
               JOIN thinking_turn t ON t.id = turn_id"""
 same("the verdict is in Postgres", sql(verdicts), f"{due}|fresh|did_not|{judged}")
-same("the gate lets nothing else through to the theses", set(ruling["beside"].values()), {403})
 
 # A seat whose file says that a claim wakes it. Nobody tells it anything: the waker finds another claim
 # that is due, and prices that arrived after that.
 sql(f"""INSERT INTO thinking_claim (thesis_id, statement, due, probability)
         SELECT id, 'Invented, for who is woken', '{past}', 0.4 FROM thinking_thesis""")
-claim = sql("SELECT max(id) FROM thinking_claim")
-own = ROOT / "thinking/seats/judge/permanent"
-own.mkdir(parents=True)
-shutil.copy(STEADY / "permanent" / "probe.py", own)
+claim = int(sql("SELECT max(id) FROM thinking_claim"))
+rules = use("rule_on_claim", claim=claim, outcome="came_true", evidence="Invented")
 (ROOT / "seats" / "judge.yaml").write_text(
     "model: model-a\neffort: low\nresume: false\nwakes_on: [claim]\n"
-    f"prompt: |\n  You are a judge.\n  {PROBE} 'judge what woke it'\n"
+    f"prompt: |\n  You are a judge.\n  {use('read_claim', claim=claim)}\n  {rules}\n"
 )
 clickhouse("INSERT INTO market_data.daily_prices VALUES (2, today() - 1, now())")
 waking = f"SELECT id FROM thinking_update WHERE claim_id = {claim}"
@@ -676,16 +655,13 @@ waking = f"SELECT id FROM thinking_update WHERE claim_id = {claim}"
 until("the claim to wake the judge", lambda: sql(waking), seconds=90)
 woken = int(sql(waking))
 same("the turn of the seat that a claim woke ended well", ended(woken), "ended")
-[ruling] = map(json.loads, printed(woken))
-same(
-    "it is told of the claim, without its probability and the view, and rules on it",
-    ruling,
-    {
-        "told": ["due", "id", "security", "statement", "verdict", "written_on"],
-        "same as the API's": True,
-        "verdict": 201,
-    },
-)
+(claim_read, _), (_, refused_it) = answers(woken)
+told = sql(f"SELECT given FROM thinking_turn WHERE update_id = {woken}")
+told_of = json.loads(told[told.index("{") :])
+fields = ["due", "id", "security", "statement", "verdict", "written_on"]
+same("it is told of the claim, without its probability and the view", sorted(told_of), fields)
+same("which is what the tool gives", told_of, json.loads(claim_read))
+same("and it rules on it", refused_it, wanted=False)
 same(
     "that verdict is in Postgres",
     sql(f"{verdicts} WHERE claim_id = {claim}"),
@@ -748,6 +724,6 @@ print(f"the longest turn that was to end took {longest} s, and the stuck one {to
 if failures:
     sys.exit(f"FAILED: {failures} of the checks above")
 print(
-    "ok: the sandbox reaches the prices, a seat's requests of the API and the model's host, "
-    "and no more"
+    "ok: the sandbox reaches the seat's tools, the address for a plan and the model's host, and no "
+    "more"
 )

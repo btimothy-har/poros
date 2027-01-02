@@ -674,7 +674,7 @@ def test_a_conversation_begins_with_the_standing_notes_and_goes_on_with_their_nu
     run(("steady", "6"))
 
     third, fourth, fifth, sixth = Turn.objects.order_by("id")[2:]
-    line = "Standing notes: 1. GET $POROS_API_URL/seats/notes lists them."
+    line = "Standing notes: 1. The tool list_notes lists them."
     assert received(third) == f"{line}\n\nUpdate\n\n3"
     listed = "## Your standing notes\n\n{}\n\nUpdate\n\n{}"
     assert received(fourth) == listed.format(noted(own), "4")

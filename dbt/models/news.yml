@@ -41,7 +41,7 @@ models:
         description: The provider's codes that the article names, with their exchange.
       - name: security_ids
         description: >
-          Poros's own numbers for the securities among them that could be matched. It can be empty,
+          Our own numbers for the securities among them that could be matched. It can be empty,
           and an ID can be the wrong company's for an article from before the register knew the code.
       - name: tags
       - name: sentiment_polarity

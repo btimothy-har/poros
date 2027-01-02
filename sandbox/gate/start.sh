@@ -12,16 +12,8 @@ usable() { # <name> <value>: it goes into a line of Squid's settings, so it may 
   esac
 }
 
-usable POROS_SANDBOX_CLICKHOUSE_PASSWORD "${POROS_SANDBOX_CLICKHOUSE_PASSWORD:-}"
-login=$(printf 'sandbox:%s' "$POROS_SANDBOX_CLICKHOUSE_PASSWORD" | base64 | tr -d '\n')
 mkdir -p /tmp/gate
 {
-  # Whatever login the agent sends is dropped, and the gate's own is put in its place.
-  for header in Authorization X-ClickHouse-User X-ClickHouse-Key; do
-    echo "request_header_access $header deny a_price"
-  done
-  echo "request_header_add Authorization \"Basic $login\" a_price"
-
   if [ "${POROS_GATE_HOLDS_LOGIN:-}" = on ]; then
     usable CLAUDE_CODE_OAUTH_TOKEN "${CLAUDE_CODE_OAUTH_TOKEN:-}"
     # A second door, which leads to the model's host alone, and always with this login. No tunnel goes

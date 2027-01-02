@@ -97,11 +97,6 @@ class Found(Schema):
         return Found.model_validate({"fetched_at": answer.fetched_at, **asdict(answer.cut)})
 
 
-class NotFound(Schema):
-    detail: str
-    fetched_at: datetime | None
-
-
 class LookupRefusedError(Exception):
     """The seat does not get what it asked for. The message says why, and is safe to show."""
 

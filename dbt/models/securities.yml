@@ -24,7 +24,7 @@ models:
             condition: "not code_in_doubt or (name = '' and type = '' and exchange = '')"
     columns:
       - name: security_id
-        description: Poros's own number for the security, which never changes hands.
+        description: Our own number for the security, which never changes hands.
       - name: code
         description: The provider's code that it holds now, also while in doubt. Empty when it holds none.
       - name: code_in_doubt
