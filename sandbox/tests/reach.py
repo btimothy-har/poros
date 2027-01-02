@@ -91,11 +91,9 @@ def messages(update: int) -> list[dict[str, Any]]:
 
 def printed(update: int) -> list[str]:
     """What each command of the turn printed."""
-    return [
-        message["message"]["content"][0]["content"].strip()
-        for message in messages(update)
-        if message["type"] == "user"
-    ]
+    blocks = [line["message"]["content"][0] for line in messages(update) if line["type"] == "user"]
+    # A tool's answer is a list of blocks: `answers` has those.
+    return [block["content"].strip() for block in blocks if isinstance(block["content"], str)]
 
 
 def use(tool: str, **given: object) -> str:
