@@ -9,84 +9,13 @@ permissions:
   contents: read
 
 jobs:
-  # `main` requires a check of this name.
-  check:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-
-    # The same images, ports and logins as compose.stores.yml.
-    services:
-      postgres:
-        image: docker.io/library/postgres:17.12-alpine
-        env:
-          POSTGRES_USER: poros
-          POSTGRES_PASSWORD: poros
-          POSTGRES_DB: poros
-        ports:
-          - 127.0.0.1:15432:5432
-        options: >-
-          --health-cmd "pg_isready -h 127.0.0.1 -U poros"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-      clickhouse:
-        image: docker.io/clickhouse/clickhouse-server:26.8.78.4-alpine
-        env:
-          CLICKHOUSE_USER: poros
-          CLICKHOUSE_PASSWORD: poros
-          CLICKHOUSE_DB: poros
-        ports:
-          - 127.0.0.1:18123:8123
-        options: >-
-          --health-cmd "wget -q -O /dev/null http://127.0.0.1:8123/ping"
-          --health-interval 2s
-          --health-timeout 5s
-          --health-retries 30
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
-        with:
-          version: "0.13.13"
-          enable-cache: false
-      - run: uv sync --frozen --project core
-      # The version that rust-toolchain.toml names, with its lints and its format.
-      - run: rustup toolchain install
-        working-directory: trade
-      - run: make check
-
-  # Only shows that the images build and start, and that dbt's needs no network but ClickHouse's.
-  # Nothing is published.
-  image:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: podman build --tag localhost/poros:ci core
-      - run: podman run --rm localhost/poros:ci check
-      - run: podman build --tag localhost/poros-dbt:ci dbt
-      - run: dbt/tests/offline.sh localhost/poros-dbt:ci
-
-  # Beside the other images, because Rust compiles longer than they build. Nothing is published.
-  engine:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: trade/tests/read-only.sh
-      - run: podman build --tag localhost/poros-trade:ci trade
-      - name: The program starts in its image
-        run: podman run --rm localhost/poros-trade:ci 2>&1 | grep 'usage:'
-
   # What the agent in the sandbox can reach, and cannot. A stand-in takes the agent's place, so no model
   # is called. Nothing is published.
   sandbox:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

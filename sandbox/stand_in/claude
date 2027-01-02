@@ -73,11 +73,20 @@ class Server:
         self.url = self.filled(settings["url"])
         self.headers = {key: self.filled(value) for key, value in settings["headers"].items()}
         self.status, self.tools = "failed", {}
+        import socket
+        began = time.monotonic()
+        self.why = {}
+        try:
+            socket.getaddrinfo("gate", 3128, type=socket.SOCK_STREAM)
+        except OSError as error:
+            self.why["gate's name"] = repr(error)
+        self.why["name took"] = round(time.monotonic() - began, 2)
         try:
             self.connect(name)
-        except OSError:
-            # The real one goes on without the tools too, and says so in its first line.
-            return
+        except OSError as error:
+            self.why["error"] = repr(error)
+            self.why["squid"] = str(getattr(error, "headers", None) and error.headers.get("X-Squid-Error"))
+        self.why["all took"] = round(time.monotonic() - began, 2)
 
     def connect(self, name: str) -> None:
         try:
@@ -214,7 +223,7 @@ class Turn:
             described=given,
             tools=[*tools(), *given],
             mcp_servers=[
-                {"name": name, "status": server.status} for name, server in self.servers.items()
+                {"name": name, "status": server.status, "why": server.why} for name, server in self.servers.items()
             ],
         )
         told = instructions(self.asked.add_dir) or ""
