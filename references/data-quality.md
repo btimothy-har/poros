@@ -205,7 +205,7 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 ### The provider's adjusted close can go the wrong way over a spin-off
 
 - **Seen:** 2 Jan 2027, one member and one day in 2015, in the [series](landing.md#the-price-series-of-one-security) that the provider gave on 1 Jan. Our rows, fetched on 30 Dec, hold the same.
-- **Detail:** the company spun off a part of itself that day. The close, as traded, fell by about 13% from the day before, and the adjusted close by about 24%. So the adjustment went the wrong way, and the adjusted series shows a large loss on a day when a holder lost nothing. Before that day the adjusted close is too high by 30 to 43%.
+- **Detail:** the company spun off a part of itself that day. The close, as traded, fell by about 13% from the day before, and the adjusted close by about 24%. So the adjustment went the wrong way, and the adjusted series shows a large loss on a day when a holder lost nothing. In our rows the adjusted close before that day is too high by 30 to 43%.
 - **Means:** returns across such a day are wrong in `provider_adjusted_close`, and in [our `adjusted_close`](silver.md#the-adjusted-close) of an old row, which starts from it. **Nothing is corrected yet,** and how a correction gets in is not decided.
 
 ### The provider changes old days between two fetches, the close too
@@ -223,12 +223,13 @@ a replay proves mechanics, never edge. No one-off comparison with a second sourc
 ### The adjusted close over the close falls where no reverse split explains it
 
 - **Seen:** 2 Jan 2027, all 1.9 million price rows, `provider_adjusted_close` over `close` from one session to the next.
-- **Detail:** splits and dividends alone never make that ratio fall, unless shares were merged (a reverse split). It falls by more than 2% on 15 days, in 15 securities. Ten are falls by a round fraction, which are reverse splits. Five are not, each on one day between 2007 and 2026, the member above among them. Another of the five is the security with [the one differing day in 2020](#the-comparison-left-three-securities-in-doubt), and the fall is on the day after it. Six more days fall by 0.5 to 2%.
+- **Detail:** splits and dividends alone never make that ratio fall, unless shares were merged (a reverse split). It falls by more than 2% on 15 days, in 15 securities. Ten are taken for reverse splits. Nine are falls by a round fraction: a half, a third, a fifth, an eighth, a tenth or a twentieth. The tenth is a fall to about a quarter, which is no round fraction, and its size fits a reverse split with a spin-off on the same day, adjusted the right way. Five are not, each on one day between 2007 and 2026, the member above among them. Another of the five is the security with [the one differing day in 2020](#the-comparison-left-three-securities-in-doubt), and the fall is on the day after it. Six more days fall by 0.5 to 2%.
 - **Means:** the test needs no answer from the provider, so it can find what the comparison cannot. It says where to look, and not that the value is wrong. A check of this kind is not built.
 - **Not checked:**
   - What the whole-market daily request gives now for the old days that changed.
-  - The four other falls that are no round fraction: whether each is a spin-off, and whether the provider has changed those days.
+  - The four other falls of the five: whether each is a spin-off, and whether the provider has changed those days.
   - The six smaller falls.
+  - Whether the ten are reverse splits. That is read from the size of the fall alone, and none was held against a list of splits.
   - Securities that are not members.
 
 ### The provider applies some dividends days after their ex-day
