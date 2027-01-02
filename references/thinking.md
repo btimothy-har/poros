@@ -197,6 +197,8 @@ texts that a seat writes are stored as it wrote them ([see the login](#the-login
   encoded them.
 - **A turn fails** when the program ends with another code than 0, says in its last line that it failed, writes no result, or runs past its limit. Then
   it is interrupted, and removed 10 seconds later. Each turn sends [a record](observability.md#by-turn).
+- **A turn that does not reach its tools fails too, and at once.** The program says in its first line whether it reached their server, and would go on without them: a turn that
+  costs money and can hand nothing in. The waker removes it there. A server that is still `pending` in that line is let be, because the program goes on trying it.
 - **There is one waker, and one turn at a time.** A second waker refuses to start, and Postgres refuses a second running turn.
 - **One that is stopped ends its turn with it.** One that was killed leaves the turn open, and closes it as failed when it starts again. Podman ends such a container by itself, 20 seconds after its limit.
 

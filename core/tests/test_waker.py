@@ -428,6 +428,18 @@ def test_a_turn_that_fails_is_recorded_and_reported_and_the_next_update_gets_its
     assert [row[2:] for row in alert("A run failed", 0)] == [("turn run", "waker", None, reason)]
 
 
+def test_a_turn_that_does_not_reach_its_tools_fails_at_once(
+    run: Run, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Nothing listens there.
+    nowhere = {"mcpServers": {"poros": {"url": "http://127.0.0.1:1", "headers": {}}}}
+    (tmp_path / "managed-mcp.json").write_text(json.dumps(nowhere))
+    monkeypatch.setenv("STAND_IN_MANAGED", str(tmp_path))
+    run("run: sleep 60")
+    assert outcomes() == [(FAILED, "the program did not reach the server of its tools")]
+    assert Message.objects.get().kind == "system"
+
+
 def test_a_turn_that_does_not_end_when_asked_is_removed(
     run: Run, program: Processes, monkeypatch: pytest.MonkeyPatch
 ) -> None:
