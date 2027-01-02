@@ -74,11 +74,18 @@ class Server:
         self.headers = {key: self.filled(value) for key, value in settings["headers"].items()}
         self.status, self.tools = "failed", {}
         try:
+            self.connect(name)
+        except OSError:
+            # The real one goes on without the tools too, and says so in its first line.
+            return
+
+    def connect(self, name: str) -> None:
+        try:
             # What a client asks first that knows the newer revision too. A 400 sends it back to the older.
             self.ask("server/discover", revision="2026-07-28")
         except urllib.error.HTTPError as error:
             if error.code != 400:
-                return
+                raise
         about = {"protocolVersion": "2025-11-25", "capabilities": {}}
         self.ask("initialize", **about, clientInfo={"name": "stand-in", "version": "1"})
         self.ask("notifications/initialized", number=None)

@@ -389,7 +389,14 @@ same("the seat's prompt is there as its instructions", instructions, "You are st
 [begun] = [message for message in messages(first) if message["type"] == "system"]
 got = [begun["model"], begun["effort"], begun["instructions"]]
 same("the program gets its seat's definition", got, ["model-a", "low", "You are steady.\n"])
-same("the settings leave web search and not web fetch", begun["tools"], ["Bash", "WebSearch"])
+NOTES_TOOL, QUERY_TOOL = TOOLS = ["mcp__poros__notes", "mcp__poros__query"]
+same(
+    "the settings leave web search and not web fetch, and the two tools of Django's are there",
+    begun["tools"],
+    ["Bash", "WebSearch", *TOOLS],
+)
+CONNECTED = [{"name": "poros", "status": "connected"}]
+same("through the gate the server of the tools is reached", begun["mcp_servers"], CONNECTED)
 settings = json.loads(
     run(
         "podman",
@@ -551,6 +558,33 @@ same(
 )
 same("the gate lets nothing else through to the notes", set(noted["beside"].values()), {403})
 
+# The tools, by the program itself, and then what is beside their one address.
+called = tell(
+    f'call: {NOTES_TOOL} {{"action": "write", "text": "Invented, by a tool"}}',
+    f'call: {QUERY_TOOL} {{"sql": "SELECT open FROM market_data.daily_prices"}}',
+    f'call: {QUERY_TOOL} {{"sql": "INSERT INTO market_data.daily_prices (open) VALUES (2)"}}',
+    f'call: {QUERY_TOOL} {{"sql": "SELECT * FROM poros.other"}}',
+    f'call: {QUERY_TOOL} {{"sql": "SELECT currentUser() AS user"}}',
+    f"{PROBE} 'beside the tools'",
+)
+same("the turn that calls the tools ended well", ended(called), "ended")
+blocks = [m["message"]["content"][0] for m in messages(called) if m["type"] == "user"]
+[wrote_one, read, *refusals, who] = [(b["content"][0]["text"], "is_error" in b) for b in blocks[:5]]
+same("a note is written by a tool", [json.loads(wrote_one[0])["text"], wrote_one[1]], ["Invented, by a tool", False])
+by_tool = f"""SELECT seat, text FROM thinking_note JOIN thinking_turn t ON t.id = written_turn_id
+              WHERE update_id = {called}"""
+same("and is in Postgres with its seat and its turn", sql(by_tool), "steady|Invented, by a tool")
+same("a query by a tool reads the prices", read, ("open\n1.5", False))
+same(
+    "and neither writes nor reads elsewhere",
+    [("ACCESS_DENIED" in said, failed) for said, failed in refusals],
+    [(True, True)] * 2,
+)
+same("it is the seat's own user who asks", who, ("user\nsandbox", False))
+beside_it = json.loads(blocks[5]["content"])
+same("a stream is refused by Django, as the program expects it", beside_it.pop("GET /mcp"), 405)
+same("the gate lets nothing else through to the tools", set(beside_it.values()), {403})
+
 # A thesis of one seat, and a verdict of the other on its claim. The API takes no claim that is due
 # already, and refuses a verdict on one that is not. So the due one is put beside the API, into the
 # thesis that came through it.
@@ -648,6 +682,8 @@ same(
 )
 passes.append(turns_pass(raw, held))
 same("that turn ended well", ended(held), "ended")
+[begun] = [message for message in messages(held) if message["type"] == "system"]
+same("and the server of the tools is reached then too", begun["mcp_servers"], CONNECTED)
 environment, model, _ = printed(held)
 added = {
     "CLAUDE_CODE_OAUTH_TOKEN": "held-by-the-gate",
